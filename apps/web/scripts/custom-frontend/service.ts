@@ -10,16 +10,28 @@ import { SERVICE_PORT, refreshStandard, status, toggle, use } from "./frontendSw
 
 /** The desktop app's page origins (production and development builds). */
 const DESKTOP_ORIGIN = /^t3code(?:-dev)?:\/\/app$/;
+/** A rebinding page reaches 127.0.0.1 under its own host name, so only loopback names count. */
+const LOOPBACK_HOST = /^(?:127\.0\.0\.1|localhost):\d+$/;
 
 const readContributions = createContributionsReader();
 
 const server = NodeHttp.createServer((req, res) => {
   const origin = req.headers.origin;
-  if (typeof origin !== "string" || !DESKTOP_ORIGIN.test(origin)) {
+  if (process.env.T3CODE_SERVICE_DEBUG) {
+    res.on("finish", () =>
+      console.log(`[debug] ${req.method} ${req.url} origin=${origin} -> ${res.statusCode}`),
+    );
+  }
+  // Pages on t3code://app send no Origin header. Websites always send theirs, so they stay out.
+  const fromDesktop =
+    origin === undefined
+      ? /\bT3Code/.test(req.headers["user-agent"] ?? "")
+      : DESKTOP_ORIGIN.test(origin);
+  if (!fromDesktop || !LOOPBACK_HOST.test(req.headers.host ?? "")) {
     res.writeHead(403).end();
     return;
   }
-  const headers = { "Access-Control-Allow-Origin": origin, Vary: "Origin" };
+  const headers = { "Access-Control-Allow-Origin": origin ?? "*", Vary: "Origin" };
   const json = (code: number, body: string) => {
     res.writeHead(code, {
       ...headers,
@@ -30,7 +42,13 @@ const server = NodeHttp.createServer((req, res) => {
   };
   const path = req.url?.split("?")[0];
   if (req.method === "OPTIONS") {
-    res.writeHead(204, { ...headers, "Access-Control-Allow-Methods": "GET, POST" }).end();
+    res
+      .writeHead(204, {
+        ...headers,
+        "Access-Control-Allow-Methods": "GET, POST",
+        "Access-Control-Allow-Private-Network": "true",
+      })
+      .end();
     return;
   }
   if (req.method === "GET" && path === "/github-contributions.json") {
