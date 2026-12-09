@@ -33,6 +33,8 @@ export function useThreadContextDrop(
 }
 
 const DROP_TARGET_ATTRIBUTE = "data-thread-context-drop";
+/** A larger area, such as a whole chat, that hands drops anywhere inside it to its drop target. */
+const DROP_ZONE_ATTRIBUTE = "data-thread-context-zone";
 const DROP_OVER_ATTRIBUTE = "data-thread-context-over";
 
 export interface ThreadContextDragGhost {
@@ -51,6 +53,18 @@ function setGhost(next: ThreadContextDragGhost | null) {
   for (const listener of listeners) listener();
 }
 
+/** How many threads are being dragged, or 0. Changes only when a drag starts or ends. */
+export function useThreadContextDragCount(): number {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => ghost?.count ?? 0,
+    () => 0,
+  );
+}
+
 export function useThreadContextDragGhost(): ThreadContextDragGhost | null {
   return useSyncExternalStore(
     (listener) => {
@@ -63,31 +77,43 @@ export function useThreadContextDragGhost(): ThreadContextDragGhost | null {
 }
 
 let overTarget: HTMLElement | null = null;
+let overZone: HTMLElement | null = null;
 
-function findDropTarget(point: { x: number; y: number }): HTMLElement | null {
-  return (
-    document
-      .elementFromPoint(point.x, point.y)
-      ?.closest<HTMLElement>(`[${DROP_TARGET_ATTRIBUTE}]`) ?? null
-  );
+function findDropTarget(point: { x: number; y: number }): {
+  readonly target: HTMLElement | null;
+  readonly zone: HTMLElement | null;
+} {
+  const element = document.elementFromPoint(point.x, point.y);
+  const zone = element?.closest<HTMLElement>(`[${DROP_ZONE_ATTRIBUTE}]`) ?? null;
+  const target =
+    element?.closest<HTMLElement>(`[${DROP_TARGET_ATTRIBUTE}]`) ??
+    zone?.querySelector<HTMLElement>(`[${DROP_TARGET_ATTRIBUTE}]`) ??
+    null;
+  // A zone only counts while it holds a target, so an overlay never promises a drop that does nothing.
+  return { target, zone: target && zone?.contains(target) ? zone : null };
+}
+
+function markOver(current: HTMLElement | null, next: HTMLElement | null): HTMLElement | null {
+  if (next !== current) {
+    current?.removeAttribute(DROP_OVER_ATTRIBUTE);
+    next?.setAttribute(DROP_OVER_ATTRIBUTE, "true");
+  }
+  return next;
 }
 
 export function moveThreadContextDrag(
   point: { x: number; y: number },
   label: { title: string; count: number },
 ) {
-  const target = findDropTarget(point);
-  if (target !== overTarget) {
-    overTarget?.removeAttribute(DROP_OVER_ATTRIBUTE);
-    target?.setAttribute(DROP_OVER_ATTRIBUTE, "true");
-    overTarget = target;
-  }
+  const { target, zone } = findDropTarget(point);
+  overTarget = markOver(overTarget, target);
+  overZone = markOver(overZone, zone);
   setGhost({ x: point.x, y: point.y, ...label });
 }
 
 export function endThreadContextDrag() {
-  overTarget?.removeAttribute(DROP_OVER_ATTRIBUTE);
-  overTarget = null;
+  overTarget = markOver(overTarget, null);
+  overZone = markOver(overZone, null);
   setGhost(null);
 }
 
@@ -95,7 +121,7 @@ export function dropThreadContext(
   point: { x: number; y: number },
   threads: ReadonlyArray<ThreadContextDropRef>,
 ): boolean {
-  const target = findDropTarget(point);
+  const { target } = findDropTarget(point);
   if (!target || threads.length === 0) return false;
   target.dispatchEvent(new CustomEvent(THREAD_CONTEXT_DROP_EVENT, { detail: threads }));
   return true;
@@ -103,4 +129,9 @@ export function dropThreadContext(
 
 export function threadContextDropTargetProps() {
   return { [DROP_TARGET_ATTRIBUTE]: "true" } as const;
+}
+
+/** Spread on an area, such as a whole chat, whose drops go to the drop target inside it. */
+export function threadContextDropZoneProps() {
+  return { [DROP_ZONE_ATTRIBUTE]: "true" } as const;
 }
