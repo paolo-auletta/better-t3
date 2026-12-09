@@ -83,14 +83,16 @@ function installBuild(mode: FrontendMode, staged: string) {
   replaceDir(locationOf(mode), staged);
 }
 
-export function installCustom(source: string) {
+/** `move` renames `source` into place instead of copying it; it must be on the same volume. */
+export function installCustom(source: string, move = false) {
   if (!NodeFS.existsSync(NodePath.join(source, "index.html"))) {
     throw new Error(`No index.html in ${source}`);
   }
   NodeFS.mkdirSync(BUILDS_DIR, { recursive: true });
   const staged = NodePath.join(BUILDS_DIR, `custom.next-${process.pid}`);
   NodeFS.rmSync(staged, { recursive: true, force: true });
-  NodeFS.cpSync(source, staged, { recursive: true });
+  if (move) NodeFS.renameSync(source, staged);
+  else NodeFS.cpSync(source, staged, { recursive: true });
   installBuild("custom", staged);
 }
 
@@ -216,7 +218,7 @@ if (import.meta.main) {
         break;
       case "install-custom":
         if (!argument) throw new Error("Usage: install-custom <build folder>");
-        installCustom(NodePath.resolve(argument));
+        installCustom(NodePath.resolve(argument), process.argv.includes("--move"));
         console.log(`Installed the custom build from ${argument}.`);
         break;
       case "refresh-standard":

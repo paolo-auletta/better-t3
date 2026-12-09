@@ -5,7 +5,7 @@
 # Info.plist changes, at login and every 10 minutes. It is cheap when nothing changed.
 # When the app version or the fork's HEAD changed, it follows "Keep your fork up to date" in
 # docs/user/custom-frontends.md: rebase onto the release tag, install, typecheck, build. The
-# new build replaces apps/web/dist in one move, so the window reloads once, onto the new build.
+# new build replaces the folder the app loads in one move, so the window reloads once.
 # On any failure the previous build stays in place and a notification says what to do.
 #
 #   update.sh           update if needed
@@ -43,7 +43,8 @@ version=$(defaults read "$APP/Contents/Info" CFBundleShortVersionString 2>/dev/n
   exit 0
 }
 tag="v$version"
-dist="$REPO/apps/web/dist"
+installed="$STATE/frontend"
+[ "$(cat "$STATE/mode" 2>/dev/null)" = standard ] && installed="$STATE/builds/custom"
 head=$(git -C "$REPO" rev-parse HEAD 2>/dev/null) || {
   log "Can't read $REPO (allow T3 Code Frontend Updater in System Settings → Privacy & Security → Files & Folders)"
   exit 1
@@ -57,7 +58,7 @@ SWITCH="$STATE/service/apps/web/scripts/custom-frontend/frontendSwitch.ts"
 "$NODE_BIN" "$SWITCH" refresh-standard | grep -q Refreshed && log "Refreshed the standard frontend to $version"
 
 if [ "$FORCE" = 0 ]; then
-  [ "$(cat "$STATE/built" 2>/dev/null)" = "$want" ] && [ -f "$dist/index.html" ] && exit 0
+  [ "$(cat "$STATE/built" 2>/dev/null)" = "$want" ] && [ -f "$installed/index.html" ] && exit 0
   # Retry a failure only once something changes, so one conflict means one notification.
   [ "$(cat "$STATE/failed" 2>/dev/null)" = "$want" ] && exit 0
 fi
@@ -110,11 +111,6 @@ rm -rf "$staging"
 (cd apps/web && vp build --outDir "$staging" --emptyOutDir) && [ -f "$staging/index.html" ] ||
   fail "Build failed" "Run vp build in $REPO/apps/web to see why"
 
-# One rename per side, so the desktop app sees the old build until the new one is complete.
-rm -rf "$STATE/dist-prev"
-[ -d "$dist" ] && mv "$dist" "$STATE/dist-prev"
-mv "$staging" "$dist"
-rm -rf "$STATE/dist-prev"
 
 # The service runs from a copy outside ~/Documents, so launchd needs no folder access.
 mkdir -p "$STATE/service/apps/web/scripts/custom-frontend" "$STATE/service/apps/web/vite"
@@ -123,8 +119,8 @@ cp apps/web/scripts/custom-frontend/service.ts apps/web/scripts/custom-frontend/
 cp apps/web/vite/githubContributionsData.ts "$STATE/service/apps/web/vite/"
 launchctl kickstart -k "gui/$(id -u)/$SERVICE_LABEL" 2>/dev/null
 
-# The app loads a copy too, so switching to the standard frontend never touches this repo.
-"$NODE_BIN" "$SWITCH" install-custom "$dist" || fail "Couldn't install the build" "See $LOG"
+# The build moves straight into place: no copy stays in the repo, and none touches ~/Documents.
+"$NODE_BIN" "$SWITCH" install-custom "$staging" --move || fail "Couldn't install the build" "See $LOG"
 
 echo "$tag $(git rev-parse HEAD)" >"$STATE/built"
 rm -f "$STATE/failed"

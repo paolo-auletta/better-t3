@@ -44,7 +44,8 @@ cp "$REPO/apps/web/scripts/custom-frontend/service.ts" "$REPO/apps/web/scripts/c
   "$SERVICE/apps/web/scripts/custom-frontend/"
 cp "$REPO/apps/web/vite/githubContributionsData.ts" "$SERVICE/apps/web/vite/"
 rm -rf "$STATE/github"
-if [ -f "$REPO/apps/web/dist/index.html" ] && [ ! -e "$STATE/frontend" ]; then
+if [ -f "$REPO/apps/web/dist/index.html" ] && [ ! -e "$STATE/frontend" ] &&
+  [ ! -e "$STATE/builds/custom" ]; then
   "$NODE_BIN" "$SWITCH" install-custom "$REPO/apps/web/dist"
 fi
 "$NODE_BIN" "$SWITCH" refresh-standard >/dev/null
