@@ -7,6 +7,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-status";
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
 import { part, plural, useGT } from "gt-react";
+import { useState } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
@@ -23,13 +24,16 @@ export type SidebarAttention = Readonly<Record<AttentionKind, number>> & {
   readonly kind: AttentionKind | null;
 };
 
-/** Matches the sidebar rows' status colors, as fills. */
+/**
+ * The sidebar rows' status colors, as fills. Amber and emerald are too light for white text at
+ * this size, so they take a dark label instead.
+ */
 const FILL: Record<AttentionKind, string> = {
-  approval: "bg-warning",
-  input: "bg-indigo-500",
-  request: "bg-guest",
-  failed: "bg-error",
-  done: "bg-success",
+  approval: "bg-warning text-amber-950",
+  input: "bg-indigo-500 text-white",
+  request: "bg-guest text-white",
+  failed: "bg-error text-white",
+  done: "bg-success text-emerald-950",
 };
 
 /**
@@ -108,15 +112,26 @@ export function useSidebarAttentionSummary(attention: SidebarAttention): string 
 
 /** A count on the corner of the sidebar toggle, so a collapsed sidebar still tells you. */
 export function SidebarAttentionBadge({ attention }: { attention: SidebarAttention }) {
+  // Pop only when the count grows while you're looking: a new thread is worth a glance, but
+  // collapsing the sidebar (often by shortcut) or opening a thread shouldn't move anything.
+  const [seen, setSeen] = useState({ total: attention.total, arrivals: 0 });
+  if (attention.total !== seen.total) {
+    setSeen({
+      total: attention.total,
+      arrivals: attention.total > seen.total ? seen.arrivals + 1 : seen.arrivals,
+    });
+  }
   if (attention.kind === null) return null;
   return (
     <span
-      // A new count replays the entrance, so each thread that comes in draws the eye once.
-      key={attention.total}
+      key={seen.arrivals}
       aria-hidden="true"
       data-sidebar-attention={attention.kind}
       className={cn(
-        "pointer-events-none absolute -top-0.5 -right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-1 font-semibold text-3xs text-white tabular-nums leading-none ring-2 ring-background motion-safe:animate-step-in",
+        "pointer-events-none absolute top-0 right-0 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-1 font-semibold text-3xs tabular-nums leading-none ring-2 ring-background",
+        // Grows out of the icon's corner; reduced motion keeps only the fade.
+        seen.arrivals > 0 &&
+          "origin-bottom-left transition-[opacity,scale] duration-180 ease-drawer starting:opacity-0 starting:scale-75 motion-reduce:transition-opacity",
         FILL[attention.kind],
       )}
     >
