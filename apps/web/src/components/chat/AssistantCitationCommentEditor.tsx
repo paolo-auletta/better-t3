@@ -13,6 +13,7 @@ import { flushSync } from "react-dom";
 
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { TextFieldSpeechControls, useTextFieldSpeech } from "~/speech/useTextFieldSpeech";
+import { voiceCancelNeedsConfirmation } from "~/speech/voiceCancelConfirmation";
 import { textDirection } from "~/textDirection";
 
 import { ComposerContextActionsContext } from "../composerContextActions";
@@ -86,6 +87,13 @@ export function AssistantCitationCommentEditor({
     return true;
   };
   const cancel = () => {
+    // A long recording asks first; discarding it then cancels the comment as usual.
+    if (voiceCancelNeedsConfirmation(speech)) {
+      speech.requestCancel(() => {
+        if (!confirmDiscard()) onCancel();
+      });
+      return;
+    }
     if (!confirmDiscard()) onCancel();
   };
   // The textarea keeps its caret and selection while blurred, so focusing it resumes exactly there.
@@ -122,7 +130,7 @@ export function AssistantCitationCommentEditor({
         if (event.key === "Escape") {
           event.preventDefault();
           if (confirmingDiscard) keepEditing();
-          else if (speech.state.phase !== "idle") speech.cancel();
+          else if (speech.state.phase !== "idle") speech.requestCancel();
           else cancel();
         }
       }}

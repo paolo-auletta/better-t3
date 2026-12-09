@@ -1,7 +1,8 @@
 import { T, useGT } from "gt-react";
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import {
+  completeVoiceCancelConfirmationClose,
   readVoiceCancelConfirmation,
   resolveVoiceCancelConfirmation,
   subscribeVoiceCancelConfirmation,
@@ -35,31 +36,40 @@ export function VoiceCancelConfirmDialogHost() {
     readVoiceCancelConfirmation,
   );
 
+  // Recordings often run inside popovers (z-130), which would otherwise cover the dialog.
+  const [layer, setLayer] = useState<HTMLDivElement | null>(null);
+
   return (
-    <AlertDialog
-      open={state.open}
-      onOpenChange={(open) => {
-        if (!open) resolveVoiceCancelConfirmation(false);
-      }}
-    >
-      <AlertDialogPopup>
-        <AlertDialogHeader>
-          <AlertDialogTitle>
-            <T>Discard this recording?</T>
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            {gt`You've been recording for ${{ elapsed: formatElapsed(state.elapsedMs) }}. What you've said so far won't be transcribed.`}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="outline" />}>
-            <T>Keep recording</T>
-          </AlertDialogClose>
-          <AlertDialogAction onClick={() => resolveVoiceCancelConfirmation(true)}>
-            <T>Discard</T>
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogPopup>
-    </AlertDialog>
+    <>
+      <div ref={setLayer} className="relative z-140" />
+      <AlertDialog
+        open={state.open}
+        onOpenChange={(open) => {
+          if (!open) resolveVoiceCancelConfirmation(false);
+        }}
+        onOpenChangeComplete={(open) => {
+          if (!open) completeVoiceCancelConfirmationClose();
+        }}
+      >
+        <AlertDialogPopup portalContainer={layer}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              <T>Discard this recording?</T>
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {gt`You've been recording for ${{ elapsed: formatElapsed(state.elapsedMs) }}. What you've said so far won't be transcribed.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogClose render={<Button variant="outline" />}>
+              <T>Keep recording</T>
+            </AlertDialogClose>
+            <AlertDialogAction onClick={() => resolveVoiceCancelConfirmation(true)}>
+              <T>Discard</T>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogPopup>
+      </AlertDialog>
+    </>
   );
 }

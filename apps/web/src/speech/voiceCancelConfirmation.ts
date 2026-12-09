@@ -11,6 +11,9 @@ export type VoiceCancelConfirmationState = {
 
 let state: VoiceCancelConfirmationState = { open: false, elapsedMs: 0 };
 let discard: (() => void) | null = null;
+// Stays set through the close animation: the click or Escape that closes the dialog must not
+// also reach the popover or field underneath.
+let active = false;
 const listeners = new Set<() => void>();
 
 function publish(next: VoiceCancelConfirmationState) {
@@ -23,7 +26,10 @@ export function subscribeVoiceCancelConfirmation(listener: () => void): () => vo
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
-    if (listeners.size === 0) resolveVoiceCancelConfirmation(false);
+    if (listeners.size === 0) {
+      resolveVoiceCancelConfirmation(false);
+      active = false;
+    }
   };
 }
 
@@ -31,8 +37,25 @@ export function readVoiceCancelConfirmation(): VoiceCancelConfirmationState {
   return state;
 }
 
+/** True from the moment the dialog is asked for until it has finished closing. */
 export function isVoiceCancelConfirmationOpen(): boolean {
-  return discard !== null;
+  return active;
+}
+
+export function completeVoiceCancelConfirmationClose(): void {
+  if (discard === null) active = false;
+}
+
+/** Whether cancelling now would ask first: a recording that has run 10 seconds or more. */
+export function voiceCancelNeedsConfirmation(input: {
+  readonly state: VoiceInputState;
+  readonly recordingStartedAt: number | null | undefined;
+}): boolean {
+  return (
+    input.state.phase === "recording" &&
+    input.recordingStartedAt != null &&
+    Date.now() - input.recordingStartedAt >= CONFIRM_VOICE_CANCEL_AFTER_MS
+  );
 }
 
 /**
@@ -44,17 +67,14 @@ export function cancelVoiceInputWithConfirmation(input: {
   readonly recordingStartedAt: number | null | undefined;
   readonly cancel: () => void;
 }): void {
-  const elapsedMs =
-    input.state.phase === "recording" && input.recordingStartedAt != null
-      ? Date.now() - input.recordingStartedAt
-      : 0;
-  if (elapsedMs < CONFIRM_VOICE_CANCEL_AFTER_MS || listeners.size === 0) {
+  if (!voiceCancelNeedsConfirmation(input) || listeners.size === 0) {
     input.cancel();
     return;
   }
-  if (discard) return;
+  if (active) return;
   discard = input.cancel;
-  publish({ open: true, elapsedMs });
+  active = true;
+  publish({ open: true, elapsedMs: Date.now() - (input.recordingStartedAt ?? Date.now()) });
 }
 
 /** `true` throws the recording away; `false` keeps it going. */

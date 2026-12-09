@@ -79,6 +79,44 @@ vi.mock(import("../../speech/browserVoiceInput"), () => ({
     deleteRecording() {},
   })) as never,
 }));
+// Idle unless a test records; a recording's start is set relative to the mocked clock.
+const speech = vi.hoisted(() => ({
+  recording: false,
+  recordingStartedAt: 0,
+  cancel: (() => {}) as () => void,
+}));
+vi.mock(import("../../speech/useTextFieldSpeech"), async (importOriginal) => {
+  const original = await importOriginal();
+  return {
+    ...original,
+    TextFieldSpeechControls: (() => null) as never,
+    useTextFieldSpeech: ((input: Parameters<typeof original.useTextFieldSpeech>[0]) => {
+      const state = speech.recording
+        ? ({ phase: "recording", error: null, errorAction: null } as const)
+        : ({ phase: "idle", error: null, errorAction: null } as const);
+      const recordingStartedAt = speech.recording ? speech.recordingStartedAt : null;
+      return {
+        state,
+        recordingStartedAt,
+        setup: { open: false },
+        preparing: false,
+        blocksSubmission: speech.recording,
+        freezesEditor: speech.recording,
+        submitAfterDictation: (submit: (text: string) => void) => submit(input.text),
+        cancel: () => speech.cancel(),
+        requestCancel: (alsoOnCancel?: () => void) =>
+          cancelVoiceInputWithConfirmation({
+            state,
+            recordingStartedAt,
+            cancel: () => {
+              speech.cancel();
+              alsoOnCancel?.();
+            },
+          }),
+      };
+    }) as never,
+  };
+});
 vi.mock(import("./AssistantCitationSource"), async (importOriginal) => ({
   ...(await importOriginal()),
   observeAssistantCitationCommentSource: mocks.observeSource,
@@ -89,7 +127,9 @@ vi.mock(import("@tanstack/react-router"), async (importOriginal) => ({
   Link: (({ children }: { children: ReactNode }) => <a>{children}</a>) as never,
 }));
 
+import { cancelVoiceInputWithConfirmation } from "../../speech/voiceCancelConfirmation";
 import { AssistantCitationChip } from "./AssistantCitationChip";
+import { VoiceCancelConfirmDialogHost } from "./VoiceCancelConfirmDialogHost";
 
 const citation = {
   version: 1 as const,
@@ -134,6 +174,7 @@ function mount(
     <>
       <Composer />
       <button type="button">Outside</button>
+      <VoiceCancelConfirmDialogHost />
     </>,
   );
 }
@@ -236,5 +277,47 @@ describe("citation comment discard confirmation", () => {
     await clickButton("Discard");
     expect(textarea()).toBeNull();
     expect(onSave).not.toHaveBeenCalled();
+  });
+});
+
+describe("citation comment long recordings", () => {
+  const NOW = 1_800_000_000_000;
+  const dialogShown = () => document.body.textContent?.includes("Discard this recording?");
+
+  it("asks before Cancel throws a long recording away, and stays open to keep it", async () => {
+    using source = setup();
+    using _clock = vi.spyOn(Date, "now").mockReturnValue(NOW);
+    const cancelRecording = vi.fn();
+    Object.assign(speech, {
+      recording: true,
+      recordingStartedAt: NOW - 15_000,
+      cancel: cancelRecording,
+    });
+    using _idle = { [Symbol.dispose]: () => Object.assign(speech, { recording: false }) };
+    await using _screen = await mount(
+      source.sourceAnchor,
+      vi.fn(() => true),
+    );
+
+    await clickButton("Cancel");
+    await expect.poll(dialogShown).toBe(true);
+    const keep = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Keep recording",
+    )!;
+    const layer = (element: Element) => Number(getComputedStyle(element).zIndex) || 0;
+    const zOf = (element: Element | null): number =>
+      element ? Math.max(layer(element), zOf(element.parentElement)) : 0;
+    expect(zOf(keep)).toBeGreaterThan(zOf(textarea()));
+
+    await clickButton("Keep recording");
+    await expect.poll(dialogShown).toBe(false);
+    expect(textarea()).not.toBeNull();
+    expect(cancelRecording).not.toHaveBeenCalled();
+
+    await clickButton("Cancel");
+    await expect.poll(dialogShown).toBe(true);
+    await clickButton("Discard");
+    expect(cancelRecording).toHaveBeenCalledOnce();
+    await expect.poll(() => textarea()).toBeNull();
   });
 });
