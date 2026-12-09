@@ -4699,7 +4699,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                           disabled={dictationDisabled}
                           onStart={() => void speechInput.start()}
                           onStop={() => void speechInput.stop()}
-                          onCancel={() => speechInput.cancel()}
+                          onCancel={() => speechInput.requestCancel()}
                           onSkipPostProcessing={() => speechInput.skipPostProcessing()}
                         />
                         <ComposerSpeechButton

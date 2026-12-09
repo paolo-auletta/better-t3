@@ -6,6 +6,7 @@ import {
   useVoiceInputSessionSnapshot,
   useVoiceOwnerPresented,
 } from "../../speech/voiceInputSession";
+import { cancelVoiceInputWithConfirmation } from "../../speech/voiceCancelConfirmation";
 import { Button } from "../ui/button";
 import { ComposerSpeechRecordingPill } from "./ComposerSpeechButton";
 
@@ -44,7 +45,13 @@ export function GlobalVoiceInputIndicator({ hidden = false }: { hidden?: boolean
           recordingStartedAt={recordingStartedAt}
           onStart={() => void session.start(target)}
           onStop={() => void session.stop()}
-          onCancel={() => session.cancel()}
+          onCancel={() =>
+            cancelVoiceInputWithConfirmation({
+              state,
+              recordingStartedAt,
+              cancel: () => session.cancel(),
+            })
+          }
           onSkipPostProcessing={() => session.skipPostProcessing()}
         />
       </div>

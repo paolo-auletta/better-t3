@@ -6,6 +6,7 @@ import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { useClientSettings } from "../hooks/useSettings";
 import { resolveShortcutCommand, shortcutLabelForCommand } from "../keybindings";
 import { getTerminalFocusOwner } from "../lib/terminalFocus";
+import { isVoiceCancelConfirmationOpen } from "./voiceCancelConfirmation";
 
 const HOLD_THRESHOLD_MS = 300;
 
@@ -20,6 +21,8 @@ type SpeechActions = {
   stop(): Promise<void>;
   bindRecording(): { stop(): Promise<void>; cancel(): void };
   cancel(): void;
+  /** Cancels like `cancel`, but may ask first; runs `alsoOnCancel` once it does cancel. */
+  requestCancel?(alsoOnCancel: () => void): void;
 };
 
 export type DictationKeyHandlers = {
@@ -157,6 +160,8 @@ export function useDictationShortcut(input: ShortcutInput) {
     shortcutTargets.set(id.current, () => current.current);
 
     const onKeyDown = (event: KeyboardEvent) => {
+      // The discard dialog owns Escape while it's up: it closes it and the recording goes on.
+      if (event.key === "Escape" && isVoiceCancelConfirmationOpen()) return;
       if (!ownsShortcut(id.current)) return;
       if (event.isComposing || event.keyCode === 229) return;
       const { speech } = current.current;
@@ -173,8 +178,12 @@ export function useDictationShortcut(input: ShortcutInput) {
       ) {
         event.preventDefault();
         event.stopImmediatePropagation();
-        speech.cancel();
-        cancelHold();
+        if (speech.requestCancel) {
+          speech.requestCancel(cancelHold);
+        } else {
+          speech.cancel();
+          cancelHold();
+        }
         return;
       }
       const { keybindings, terminalOpen, modelPickerOpen, disabled } = current.current;

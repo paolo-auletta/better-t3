@@ -36,6 +36,7 @@ import { useEnvironmentScope, usePreparedConnection } from "../state/session";
 import { useAppleSpeechLocales } from "./appleSpeech";
 import { preferredSpeechLanguages } from "./preferredSpeechLanguages";
 import { runEnvironmentSpeech } from "./runEnvironmentSpeech";
+import { cancelVoiceInputWithConfirmation } from "./voiceCancelConfirmation";
 import { useAudioChoice } from "./voiceConsent";
 import {
   IDLE_VOICE_STATE,
@@ -523,6 +524,11 @@ export function useEnvironmentSpeechInput(input: HookInput) {
         (prepared !== null &&
           (cloudProvider !== undefined ||
             (status?.prepared === prepared && status.value?.supported !== false)));
+  const cancel = useStableCallback(() => {
+    startRequestRef.current += 1;
+    setSetup(INITIAL_SETUP);
+    if (owns) session?.cancel();
+  });
   return {
     available:
       destinationReady &&
@@ -574,10 +580,17 @@ export function useEnvironmentSpeechInput(input: HookInput) {
         },
       };
     }),
-    cancel: useStableCallback(() => {
-      startRequestRef.current += 1;
-      setSetup(INITIAL_SETUP);
-      if (owns) session?.cancel();
+    cancel,
+    /** Cancels as you asked to: a long recording first asks whether to throw it away. */
+    requestCancel: useStableCallback((alsoOnCancel?: () => void) => {
+      cancelVoiceInputWithConfirmation({
+        state,
+        recordingStartedAt: owns ? snapshot.recordingStartedAt : null,
+        cancel: () => {
+          cancel();
+          alsoOnCancel?.();
+        },
+      });
     }),
     skipPostProcessing: useStableCallback(() => {
       if (owns) session?.skipPostProcessing();

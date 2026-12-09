@@ -92,7 +92,7 @@ export function TextFieldSpeechControls({
         disabled={disabled}
         onStart={() => void speech.start()}
         onStop={() => void speech.stop()}
-        onCancel={speech.cancel}
+        onCancel={() => speech.requestCancel()}
         onSkipPostProcessing={speech.skipPostProcessing}
       />
       {speech.available ? (
