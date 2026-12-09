@@ -5,7 +5,7 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { MessagesSquareIcon, QuoteIcon, Volume2Icon } from "lucide-react";
+import { MessageSquareShareIcon, MessagesSquareIcon, QuoteIcon, Volume2Icon } from "lucide-react";
 import { use, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -28,6 +28,7 @@ export function AssistantSelectionToolbar({
   threadRef,
   onCite,
   onAskInSideChat,
+  onAskInMainThread,
   readFromHere,
 }: {
   viewport: HTMLElement | null;
@@ -35,6 +36,11 @@ export function AssistantSelectionToolbar({
   onCite?: (citation: AssistantCitation, sourceAnchor: AssistantCitationSourceAnchor) => boolean;
   /** Starts a side chat whose unsent draft cites the selection; false keeps the selection. */
   onAskInSideChat?: (citation: AssistantCitation) => boolean;
+  /** From a side chat: cites the selection in the main thread's composer, unsent. */
+  onAskInMainThread?: (
+    citation: AssistantCitation,
+    sourceAnchor: AssistantCitationSourceAnchor,
+  ) => boolean;
   /** Reads a reply aloud from the start of the selection. */
   readFromHere?: {
     readonly canRead: (messageId: MessageId) => boolean;
@@ -212,6 +218,11 @@ export function AssistantSelectionToolbar({
     view.getSelection()?.removeAllRanges();
     dismiss();
   };
+  const askInMainThread = () => {
+    if (tooLong || !onAskInMainThread?.(selection.citation, selection.sourceAnchor)) return;
+    view.getSelection()?.removeAllRanges();
+    dismiss();
+  };
   const { messageId } = selection.citation;
   const readable = readFromHere?.canRead(messageId) === true;
   const read = () => {
@@ -220,7 +231,7 @@ export function AssistantSelectionToolbar({
     view.getSelection()?.removeAllRanges();
     dismiss();
   };
-  if (!onCite && !onAskInSideChat && !readable) return null;
+  if (!onCite && !onAskInSideChat && !onAskInMainThread && !readable) return null;
   return createPortal(
     <div
       ref={toolbarRef}
@@ -255,6 +266,18 @@ export function AssistantSelectionToolbar({
         <Button type="button" size="sm" variant="ghost" disabled={tooLong} onClick={askInSideChat}>
           <MessagesSquareIcon aria-hidden="true" />
           {gt`Ask in side chat`}
+        </Button>
+      ) : null}
+      {onAskInMainThread ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={tooLong}
+          onClick={askInMainThread}
+        >
+          <MessageSquareShareIcon aria-hidden="true" />
+          {gt`Ask in main thread`}
         </Button>
       ) : null}
       {readable ? (

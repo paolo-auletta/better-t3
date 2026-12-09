@@ -262,6 +262,11 @@ interface MessagesTimelineProps {
     sourceAnchor: AssistantCitationSourceAnchor,
   ) => boolean;
   onAskAssistantTextInSideChat?: (citation: AssistantCitation) => boolean;
+  /** Set in a side chat: cites a selection in its parent thread's composer. */
+  onAskAssistantTextInMainThread?: (
+    citation: AssistantCitation,
+    sourceAnchor: AssistantCitationSourceAnchor,
+  ) => boolean;
   onReplyToResponse?: TimelineRowSharedState["onReplyToResponse"];
   isWorking: boolean;
   /** The thread is catching up from a cached copy, whose working state may be stale. */
@@ -400,6 +405,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   citationHistory = CITED_HISTORY_LOADING,
   onCiteAssistantText,
   onAskAssistantTextInSideChat,
+  onAskAssistantTextInMainThread,
   onReplyToResponse,
   isWorking,
   syncing = false,
@@ -1714,7 +1720,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
             // Scopes the find ::highlight rules in index.css to a timeline that is searching.
             data-thread-find-highlights={findActive ? "" : undefined}
           >
-            {(onCiteAssistantText || onAskAssistantTextInSideChat || readFromHere) &&
+            {(onCiteAssistantText ||
+              onAskAssistantTextInSideChat ||
+              onAskAssistantTextInMainThread ||
+              readFromHere) &&
             citationThreadRef ? (
               <AssistantSelectionToolbar
                 viewport={timelineViewportElement}
@@ -1722,6 +1731,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
                 {...(onCiteAssistantText ? { onCite: onCiteAssistantText } : {})}
                 {...(onAskAssistantTextInSideChat
                   ? { onAskInSideChat: onAskAssistantTextInSideChat }
+                  : {})}
+                {...(onAskAssistantTextInMainThread
+                  ? { onAskInMainThread: onAskAssistantTextInMainThread }
                   : {})}
                 {...(readFromHere ? { readFromHere } : {})}
               />

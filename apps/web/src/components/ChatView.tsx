@@ -1106,6 +1106,13 @@ export default function ChatView(props: ChatViewProps) {
       ? scopeThreadRef(activeThread.environmentId, activeThread.lineage.parentThreadId)
       : null;
   const sideChatParent = useQuietThreadShell(sideChatParentRef);
+  // A side chat shown in its parent's panel can hand a selection back to the parent's composer.
+  const askInMainThread =
+    sideChatParentRef !== null &&
+    parentPanel?.citeInHost !== undefined &&
+    scopedThreadKey(parentPanel.hostRef) === scopedThreadKey(sideChatParentRef)
+      ? parentPanel.citeInHost
+      : undefined;
   const parentThreadLink = (() => {
     if (sideChatParentRef !== null) {
       const title = sideChatParent?.title ?? gt`Parent thread`;
@@ -3821,6 +3828,7 @@ export default function ChatView(props: ChatViewProps) {
     hostRef: scopeThreadRef(environmentId, threadId),
     openToolDiff: onOpenToolDiffStable,
     runShellCommand: runSideChatShellCommandStable,
+    citeInHost: citeAssistantTextStable,
   };
 
   if (!activeThread) {
@@ -4075,6 +4083,7 @@ export default function ChatView(props: ChatViewProps) {
                   {...(sideChat.available && sideChatDisabledReason === null
                     ? { onAskAssistantTextInSideChat: askInSideChatStable }
                     : {})}
+                  {...(askInMainThread ? { onAskAssistantTextInMainThread: askInMainThread } : {})}
                   onReplyToResponse={replyToResponseStable}
                   {...(activeProject && !runsOutsideHostCheckout
                     ? { onRunShellCommand: parentPanel?.runShellCommand ?? runShellCommandStable }
