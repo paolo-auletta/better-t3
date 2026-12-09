@@ -1,8 +1,11 @@
 #!/bin/bash
-# Installs two launchd agents for this fork's build-folder custom frontend:
-#   local.t3code.custom-frontend.update  rebuilds the fork when the app updates (update.sh)
-#   local.t3code.custom-frontend.github  serves the sidebar's GitHub calendar on 127.0.0.1:5734
-# Rerun after changing update.sh. Remove both with uninstall.sh.
+# Installs this fork's build-folder custom frontend for the desktop app:
+#   local.t3code.custom-frontend.update   rebuilds the fork when the app updates (update.sh)
+#   local.t3code.custom-frontend.service  serves the GitHub calendar and the frontend switch
+#                                         on 127.0.0.1:5734 (service.ts)
+#   ~/.local/bin/t3-frontend              switches between this fork and the standard frontend
+# Point the app once at the folder this prints. Rerun after changing these scripts, and remove
+# everything with uninstall.sh.
 #
 # Environment overrides: T3CODE_APP (default: the Nightly app), T3CODE_BRANCH (default: current
 # branch), T3CODE_NODE_VERSION (default: .nvmrc / 26.14.0).
@@ -18,23 +21,41 @@ STATE="$HOME/Library/Application Support/T3 Code Custom Frontend"
 AGENTS="$HOME/Library/LaunchAgents"
 LOGS="$HOME/Library/Logs"
 UPDATE_LABEL=local.t3code.custom-frontend.update
-GITHUB_LABEL=local.t3code.custom-frontend.github
+SERVICE_LABEL=local.t3code.custom-frontend.service
+SERVICE="$STATE/service"
+SWITCH="$SERVICE/apps/web/scripts/custom-frontend/frontendSwitch.ts"
 LOGIN=$(sed -n 's/^T3CODE_GITHUB_LOGIN=//p' "$REPO/.env" 2>/dev/null | tail -1)
 
 [ -d "$APP" ] || { echo "No app at $APP (set T3CODE_APP)"; exit 1; }
 [ -x "$NODE_BIN" ] || { echo "Missing $NODE_BIN (run: nvm install $NODE_VERSION)"; exit 1; }
 
-mkdir -p "$STATE/github/scripts" "$STATE/github/vite" "$AGENTS" "$LOGS"
+mkdir -p "$SERVICE/apps/web/scripts/custom-frontend" "$SERVICE/apps/web/vite" "$AGENTS" "$LOGS" \
+  "$HOME/.local/bin"
 cat >"$STATE/config" <<EOF
 REPO=$(printf %q "$REPO")
 APP=$(printf %q "$APP")
 BRANCH=$(printf %q "$BRANCH")
 NODE_VERSION=$(printf %q "$NODE_VERSION")
-GITHUB_LABEL=$GITHUB_LABEL
+SERVICE_LABEL=$SERVICE_LABEL
 EOF
 install -m 755 "$REPO/scripts/custom-frontend/update.sh" "$STATE/update.sh"
-cp "$REPO/apps/web/scripts/github-contributions-server.ts" "$STATE/github/scripts/"
-cp "$REPO/apps/web/vite/githubContributionsData.ts" "$STATE/github/vite/"
+# The service runs from a copy outside ~/Documents, so launchd needs no folder access.
+cp "$REPO/apps/web/scripts/custom-frontend/service.ts" "$REPO/apps/web/scripts/custom-frontend/frontendSwitch.ts" \
+  "$SERVICE/apps/web/scripts/custom-frontend/"
+cp "$REPO/apps/web/vite/githubContributionsData.ts" "$SERVICE/apps/web/vite/"
+rm -rf "$STATE/github"
+if [ -f "$REPO/apps/web/dist/index.html" ] && [ ! -e "$STATE/frontend" ]; then
+  "$NODE_BIN" "$SWITCH" install-custom "$REPO/apps/web/dist"
+fi
+"$NODE_BIN" "$SWITCH" refresh-standard >/dev/null
+
+cat >"$HOME/.local/bin/t3-frontend" <<EOF
+#!/bin/bash
+# Switches T3 Code between your fork and the standard frontend. No argument toggles.
+#   t3-frontend [toggle|custom|standard|status]
+exec $(printf %q "$NODE_BIN") $(printf %q "$SWITCH") "\${1:-toggle}"
+EOF
+chmod 755 "$HOME/.local/bin/t3-frontend"
 # The release tag the fork is based on, so the next rebase moves only the fork's own commits.
 [ -f "$STATE/base-tag" ] ||
   git -C "$REPO" describe --tags --abbrev=0 --match 'v*' >"$STATE/base-tag"
@@ -73,16 +94,19 @@ cat >"$AGENTS/$UPDATE_LABEL.plist" <<EOF
 </plist>
 EOF
 
-cat >"$AGENTS/$GITHUB_LABEL.plist" <<EOF
+launchctl bootout "gui/$(id -u)/local.t3code.custom-frontend.github" 2>/dev/null || true
+rm -f "$AGENTS/local.t3code.custom-frontend.github.plist"
+
+cat >"$AGENTS/$SERVICE_LABEL.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>Label</key><string>$GITHUB_LABEL</string>
+  <key>Label</key><string>$SERVICE_LABEL</string>
   <key>ProgramArguments</key>
   <array>
     <string>$(xml "$NODE_BIN")</string>
-    <string>$(xml "$STATE/github/scripts/github-contributions-server.ts")</string>
+    <string>$(xml "$SERVICE/apps/web/scripts/custom-frontend/service.ts")</string>
   </array>
   <key>EnvironmentVariables</key>
   <dict>
@@ -93,16 +117,18 @@ cat >"$AGENTS/$GITHUB_LABEL.plist" <<EOF
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>30</integer>
   <key>ProcessType</key><string>Background</string>
-  <key>StandardOutPath</key><string>$(xml "$LOGS/t3code-github-contributions.log")</string>
-  <key>StandardErrorPath</key><string>$(xml "$LOGS/t3code-github-contributions.log")</string>
+  <key>StandardOutPath</key><string>$(xml "$LOGS/t3code-custom-frontend-service.log")</string>
+  <key>StandardErrorPath</key><string>$(xml "$LOGS/t3code-custom-frontend-service.log")</string>
 </dict>
 </plist>
 EOF
 
-for label in "$GITHUB_LABEL" "$UPDATE_LABEL"; do
+for label in "$SERVICE_LABEL" "$UPDATE_LABEL"; do
   launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
   launchctl bootstrap "gui/$(id -u)" "$AGENTS/$label.plist"
 done
 
-echo "Installed. Build folder: $REPO/apps/web/dist"
+echo "Installed. Point T3 Code at this folder once (View → Use Custom Frontend…):"
+echo "  $STATE/frontend"
+echo "Then press ⌃⌥⌘F in the app, or run t3-frontend, to switch frontends."
 echo "Update log: $LOGS/t3code-custom-frontend.log"

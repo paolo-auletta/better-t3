@@ -11,7 +11,7 @@ import { observeResize } from "../../lib/observeResize";
 import { cn } from "../../lib/utils";
 
 /**
- * Built frontends ask the local service in scripts/github-contributions-server.ts first, then fall
+ * Built frontends ask the local service in scripts/custom-frontend/service.ts first, then fall
  * back to the snapshot taken at build time. The dev server answers the same-origin path itself.
  */
 const GITHUB_CONTRIBUTIONS_SERVER_URL = "http://127.0.0.1:5734/github-contributions.json";

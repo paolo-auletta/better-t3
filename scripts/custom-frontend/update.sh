@@ -14,7 +14,7 @@ set -uo pipefail
 
 STATE="$HOME/Library/Application Support/T3 Code Custom Frontend"
 # shellcheck source=/dev/null
-. "$STATE/config" || exit 1 # REPO, APP, BRANCH, NODE_VERSION, GITHUB_LABEL
+. "$STATE/config" || exit 1 # REPO, APP, BRANCH, NODE_VERSION, SERVICE_LABEL
 
 LOG="$HOME/Library/Logs/t3code-custom-frontend.log"
 exec >>"$LOG" 2>&1
@@ -49,6 +49,13 @@ head=$(git -C "$REPO" rev-parse HEAD 2>/dev/null) || {
   exit 1
 }
 want="$tag $head"
+
+# The standard copy follows the app even when the fork can't, so ⌃⌥⌘F always reaches a
+# frontend that matches the installed version.
+NODE_BIN="$HOME/.nvm/versions/node/v$NODE_VERSION/bin/node"
+SWITCH="$STATE/service/apps/web/scripts/custom-frontend/frontendSwitch.ts"
+"$NODE_BIN" "$SWITCH" refresh-standard | grep -q Refreshed && log "Refreshed the standard frontend to $version"
+
 if [ "$FORCE" = 0 ]; then
   [ "$(cat "$STATE/built" 2>/dev/null)" = "$want" ] && [ -f "$dist/index.html" ] && exit 0
   # Retry a failure only once something changes, so one conflict means one notification.
@@ -109,11 +116,15 @@ rm -rf "$STATE/dist-prev"
 mv "$staging" "$dist"
 rm -rf "$STATE/dist-prev"
 
-# The GitHub service runs from a copy outside ~/Documents, so launchd needs no folder access.
-mkdir -p "$STATE/github/scripts" "$STATE/github/vite"
-cp apps/web/scripts/github-contributions-server.ts "$STATE/github/scripts/"
-cp apps/web/vite/githubContributionsData.ts "$STATE/github/vite/"
-launchctl kickstart -k "gui/$(id -u)/$GITHUB_LABEL" 2>/dev/null
+# The service runs from a copy outside ~/Documents, so launchd needs no folder access.
+mkdir -p "$STATE/service/apps/web/scripts/custom-frontend" "$STATE/service/apps/web/vite"
+cp apps/web/scripts/custom-frontend/service.ts apps/web/scripts/custom-frontend/frontendSwitch.ts \
+  "$STATE/service/apps/web/scripts/custom-frontend/"
+cp apps/web/vite/githubContributionsData.ts "$STATE/service/apps/web/vite/"
+launchctl kickstart -k "gui/$(id -u)/$SERVICE_LABEL" 2>/dev/null
+
+# The app loads a copy too, so switching to the standard frontend never touches this repo.
+"$NODE_BIN" "$SWITCH" install-custom "$dist" || fail "Couldn't install the build" "See $LOG"
 
 echo "$tag $(git rev-parse HEAD)" >"$STATE/built"
 rm -f "$STATE/failed"
