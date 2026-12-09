@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import {
@@ -6,6 +7,7 @@ import {
   resolveThreadListRowStatus,
 } from "@t3tools/client-runtime/state/thread-status";
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import { part, plural, useGT } from "gt-react";
 import { useState } from "react";
 
@@ -42,8 +44,28 @@ const FILL: Record<AttentionKind, string> = {
  * quiet there, so they do here too.
  */
 export function useSidebarAttention(): SidebarAttention {
-  const threads = useAtomValue(environmentThreadShells.quietThreadShellsAtom);
   const delegatedUnderParent = useAtomValue(environmentThreadShells.delegatedUnderParentAtom);
+  return useThreadAttention((thread) => {
+    const ref = { environmentId: thread.environmentId, threadId: thread.id };
+    return !isShownUnderParent(ref, thread.lineage, delegatedUnderParent);
+  });
+}
+
+/**
+ * The same flags for one thread's side chats and subagents, which the sidebar nests out of
+ * sight: the thread details toggle carries them instead.
+ */
+export function useChildThreadAttention(parent: ScopedThreadRef | null): SidebarAttention {
+  return useThreadAttention(
+    (thread) =>
+      parent !== null &&
+      thread.environmentId === parent.environmentId &&
+      thread.lineage.parentThreadId === parent.threadId,
+  );
+}
+
+function useThreadAttention(include: (thread: EnvironmentThreadShell) => boolean) {
+  const threads = useAtomValue(environmentThreadShells.quietThreadShellsAtom);
   const localVisits = useUiStateStore((state) => state.threadLastVisitedAtById);
   const now = useNowMinute();
   const counts: Record<AttentionKind, number> = {
@@ -54,18 +76,17 @@ export function useSidebarAttention(): SidebarAttention {
     done: 0,
   };
   for (const thread of threads) {
-    const ref = { environmentId: thread.environmentId, threadId: thread.id };
     if (
       thread.archivedAt !== null ||
       thread.settledOverride === "settled" ||
       effectiveSnoozed(thread, { now }) ||
-      isShownUnderParent(ref, thread.lineage, delegatedUnderParent)
+      !include(thread)
     ) {
       continue;
     }
     const lastVisitedAt = resolveThreadLastVisitedAt(
       thread.lastVisitedAt,
-      localVisits[threadKey(ref)],
+      localVisits[threadKey({ environmentId: thread.environmentId, threadId: thread.id })],
     );
     const status = resolveThreadListRowStatus({ ...thread, lastVisitedAt });
     if (
@@ -110,7 +131,7 @@ export function useSidebarAttentionSummary(attention: SidebarAttention): string 
   return parts.join(", ");
 }
 
-/** A count on the corner of the sidebar toggle, so a collapsed sidebar still tells you. */
+/** A count on the corner of a panel toggle, so a closed panel still tells you. */
 export function SidebarAttentionBadge({ attention }: { attention: SidebarAttention }) {
   // Pop only when the count grows while you're looking: a new thread is worth a glance, but
   // collapsing the sidebar (often by shortcut) or opening a thread shouldn't move anything.
