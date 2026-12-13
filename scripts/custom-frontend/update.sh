@@ -12,12 +12,15 @@
 set -uo pipefail
 
 STATE="$HOME/Library/Application Support/T3 Code Custom Frontend"
-# shellcheck source=/dev/null
-. "$STATE/config" || exit 1 # REPO, APP, BRANCH, NODE_VERSION, SERVICE_LABEL
-
 LOG="$HOME/Library/Logs/t3code-custom-frontend.log"
 exec >>"$LOG" 2>&1
 FORCE=$([ "${1:-}" = "--force" ] && echo 1 || echo 0)
+staging=
+lock=
+trap 'rc=$?; [ -z "${staging:-}" ] || rm -rf "$staging"; [ -z "${lock:-}" ] || [ "$(cat "$lock/pid" 2>/dev/null)" != "$$" ] || rm -rf "$lock"; [ "$FORCE" = 0 ] && exit 0; exit "$rc"' EXIT
+
+# shellcheck source=/dev/null
+. "$STATE/config" || exit 1 # REPO, APP, BRANCH, NODE_VERSION, SERVICE_LABEL
 
 log() { echo "[$(date '+%F %T')] $*"; }
 notify() {
@@ -28,7 +31,6 @@ end run
 EOF
 }
 
-staging=
 lock="$STATE/update.lock"
 if ! mkdir "$lock" 2>/dev/null; then
   if kill -0 "$(cat "$lock/pid" 2>/dev/null)" 2>/dev/null; then exit 0; fi
@@ -38,7 +40,6 @@ if ! mkdir "$lock" 2>/dev/null; then
   mkdir "$lock" || exit 0
 fi
 echo $$ >"$lock/pid"
-trap '[ -z "${staging:-}" ] || rm -rf "$staging"; [ "$(cat "$lock/pid" 2>/dev/null)" != "$$" ] || rm -rf "$lock"' EXIT
 
 version=$(defaults read "$APP/Contents/Info" CFBundleShortVersionString 2>/dev/null) || {
   log "No app at $APP"
@@ -92,20 +93,49 @@ clean() {
 clean || fail "Update deferred until the fork is clean" "Your edits are safe. The next check retries automatically."
 
 base=$(cat "$STATE/base-tag" 2>/dev/null)
+orig_head=$head
+conflict_key="$tag $orig_head"
+just_merged=0
+
+start_conflict_thread() {
+  local detail_path=$1
+  local prompt=$2
+  if [ "$(cat "$STATE/conflict-thread" 2>/dev/null)" != "$conflict_key" ]; then
+    if t3 thread start --title "Review T3 frontend conflicts for $version" "$HOME/.t3/scratch" "$prompt"; then
+      echo "$conflict_key" >"$STATE/conflict-thread"
+    else
+      fail "Couldn't start conflict review" "See $detail_path. Will retry."
+    fi
+  fi
+}
+
+handle_post_merge_failure() {
+  local stage_name=$1
+  local detail_path=$2
+  local fallback_msg=$3
+  if [ "$just_merged" = 1 ]; then
+    git update-ref "refs/heads/recovery/failed-merge-$tag-$orig_head" "$head" 2>/dev/null || true
+    if clean; then
+      git reset --hard "$orig_head" >/dev/null 2>&1 || true
+    fi
+    head=$orig_head
+    want=$conflict_key
+    start_conflict_thread "$detail_path" \
+      "Read-only review. Merging installed $tag into my custom T3 frontend in $REPO at $orig_head (previous base $base) had no git conflicts, but $stage_name failed. Inspect $detail_path and the saved merge commit at refs/heads/recovery/failed-merge-$tag-$orig_head. Explain what broke, recommend how to preserve my customizations and the new features, and ask me before making changes. Do not edit, build or install anything yet."
+    fail "Frontend conflict with $tag ($stage_name)" "Review the new thread in T3 Code. Your previous build is still installed."
+  fi
+  fail "$stage_name failed" "$fallback_msg"
+}
+
 if ! git rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null; then
   git fetch upstream tag "$tag" || fail "Couldn't fetch $tag" "Will retry automatically"
 fi
 if ! git merge-base --is-ancestor "$tag" HEAD; then
-  if [ "$FORCE" = 0 ] && [ "$(cat "$STATE/conflict-thread" 2>/dev/null)" = "$want" ]; then exit 0; fi
+  if [ "$FORCE" = 0 ] && [ "$(cat "$STATE/conflict-thread" 2>/dev/null)" = "$conflict_key" ]; then exit 0; fi
   git update-ref "refs/heads/recovery/$tag-$head" "$head" || fail "Backup failed" "See $LOG"
   if ! git merge-tree --write-tree --name-only "$head" "$tag" >"$STATE/merge-report"; then
-    if [ "$(cat "$STATE/conflict-thread" 2>/dev/null)" != "$want" ]; then
-      if t3 thread start --title "Review T3 frontend conflicts for $version" "$HOME/.t3/scratch"         "Read-only review. My custom T3 frontend in $REPO at $head conflicts with installed $tag (previous base $base). Inspect $STATE/merge-report and compare both revisions. Explain what changed, recommend how to preserve my customizations and new features, and ask me before making changes. Do not edit, build or install anything yet."; then
-        echo "$want" >"$STATE/conflict-thread"
-      else
-        fail "Couldn't start conflict review" "See $STATE/merge-report. Will retry."
-      fi
-    fi
+    start_conflict_thread "$STATE/merge-report" \
+      "Read-only review. My custom T3 frontend in $REPO at $head conflicts with installed $tag (previous base $base). Inspect $STATE/merge-report and compare both revisions. Explain what changed, recommend how to preserve my customizations and new features, and ask me before making changes. Do not edit, build or install anything yet."
     fail "Frontend conflict with $tag" "Review the new thread in T3 Code. Your previous build is still installed."
   fi
   tree=$(head -1 "$STATE/merge-report")
@@ -114,15 +144,16 @@ if ! git merge-base --is-ancestor "$tag" HEAD; then
   clean && git merge --ff-only "$merged" || fail "Checkout changed" "Will retry automatically"
   head=$merged
   want="$tag $head"
+  just_merged=1
 fi
 
-vp i --frozen-lockfile || fail "Install failed" "See $LOG"
+vp i --frozen-lockfile || handle_post_merge_failure "Install" "$LOG" "See $LOG"
 node_modules/.bin/effect-tsgo tsrs -p apps/web/tsconfig.json --noEmit >"$STATE/typecheck.log" 2>&1 ||
-  fail "Frontend typecheck failed" "See $STATE/typecheck.log"
+  handle_post_merge_failure "Frontend typecheck" "$STATE/typecheck.log" "See $STATE/typecheck.log"
 
 staging=$(mktemp -d "$STATE/dist-next.XXXXXX") || fail "Staging failed" "See $LOG"
 (cd apps/web && vp build --outDir "$staging" --emptyOutDir) && [ -f "$staging/index.html" ] ||
-  fail "Build failed" "Run vp build in $REPO/apps/web to see why"
+  handle_post_merge_failure "Build" "$LOG" "Run vp build in $REPO/apps/web to see why"
 
 
 clean && [ "$(defaults read "$APP/Contents/Info" CFBundleShortVersionString)" = "$version" ] ||
@@ -140,7 +171,7 @@ launchctl kickstart -k "gui/$(id -u)/$SERVICE_LABEL" 2>/dev/null
 
 echo "$tag" >"$STATE/base-tag"
 echo "$want" >"$STATE/built"
-rm -f "$STATE/failed"
+rm -f "$STATE/failed" "$STATE/conflict-thread"
 log "Built $tag"
 [ "$base" != "$tag" ] && notify "Updated to $version" "Your custom frontend now matches the app"
 exit 0

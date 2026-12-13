@@ -66,7 +66,9 @@ chmod 755 "$HOME/.local/bin/t3-frontend"
 UPDATER_APP="$STATE/T3 Code Frontend Updater.app"
 rm -rf "$UPDATER_APP"
 osacompile -o "$UPDATER_APP" \
-  -e "do shell script \"/bin/bash \" & quoted form of \"$STATE/update.sh\""
+  -e "try" \
+  -e "  do shell script \"/bin/bash \" & quoted form of \"$STATE/update.sh\"" \
+  -e "end try"
 defaults write "$UPDATER_APP/Contents/Info" LSBackgroundOnly -bool true
 defaults write "$UPDATER_APP/Contents/Info" CFBundleIdentifier local.t3code.custom-frontend.updater
 defaults write "$UPDATER_APP/Contents/Info" NSDocumentsFolderUsageDescription \
