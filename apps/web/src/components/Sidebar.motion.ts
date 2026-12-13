@@ -11,6 +11,47 @@ function progress(animation: Animation) {
     : (animation.effect?.getComputedTiming().progress ?? 0);
 }
 
+/**
+ * A row laid out at `top` travelling from `fromY` to `toY` while its opacity goes from
+ * `fromOpacity` to `toOpacity`. With `cover`, whatever of the row is above that line is clipped,
+ * so a grouped row slides out from under its heading, or back under it, instead of over it. The
+ * clip changes slope where the row's edges cross the line, so those points get keyframes.
+ */
+function travelFrames(
+  top: number,
+  height: number,
+  fromY: number,
+  toY: number,
+  fromOpacity: number,
+  toOpacity: number,
+  cover?: number,
+): Keyframe[] {
+  const offsets = new Set([0, 1]);
+  if (cover !== undefined && toY !== fromY) {
+    for (const edge of [cover, cover - height]) {
+      const offset = (edge - top - fromY) / (toY - fromY);
+      if (offset > 0 && offset < 1) offsets.add(offset);
+    }
+  }
+  return [...offsets]
+    .toSorted((a, b) => a - b)
+    .map((offset) => {
+      const y = fromY + (toY - fromY) * offset;
+      const frame: Keyframe = {
+        offset,
+        opacity: fromOpacity + (toOpacity - fromOpacity) * offset,
+        transform: `translateY(${y}px)`,
+      };
+      if (cover !== undefined) {
+        const hidden = Math.min(height, Math.max(0, cover - (top + y)));
+        frame.clipPath = `inset(${hidden}px 0px 0px 0px)`;
+      }
+      return frame;
+    });
+}
+
+const GROUP_MEMBER = '[data-sidebar-parent^="group:"]';
+
 /** Position the list so all direct children's offsetTop share an origin. */
 export function createSidebarListMotion(parent: HTMLUListElement) {
   let positions: Map<HTMLElement, RowPosition> | null = null;
@@ -56,8 +97,15 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
     entering.clear();
     exiting.clear();
   };
-  const fadeOut = (node: HTMLElement, position: RowPosition, travel: number, shift: number) => {
+  const fadeOut = (
+    node: HTMLElement,
+    position: RowPosition,
+    travel: number,
+    shift: number,
+    cover?: number,
+  ) => {
     if (position.height === 0) return;
+    const top = position.top + remainingOffset(node) + shift;
     const clone = node.cloneNode(true) as HTMLElement;
     for (const element of [clone, ...clone.querySelectorAll("*")]) {
       for (const attribute of Array.from(element.attributes)) {
@@ -75,7 +123,7 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
     clone.inert = true;
     Object.assign(clone.style, {
       position: "absolute",
-      top: `${position.top + remainingOffset(node) + shift}px`,
+      top: `${top}px`,
       left: `${position.left}px`,
       width: `${position.width}px`,
       height: `${position.height}px`,
@@ -90,10 +138,7 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
     const entry = entering.get(node);
     const entryProgress = entry ? progress(entry.animation) : 1;
     const animation = clone.animate(
-      [
-        { opacity: entryProgress, transform: "translateY(0px)" },
-        { opacity: 0, transform: `translateY(${travel}px)` },
-      ],
+      travelFrames(top, position.height, 0, travel, entryProgress, 0, cover),
       motionTiming,
     );
     exiting.set(clone, animation);
@@ -203,6 +248,25 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
         }
         return undefined;
       };
+      // A grouped row whose heading stays in the list unfolds from under it or folds back under
+      // it, travelling like a settled row does, instead of fading where it lands.
+      let headings: Map<string, HTMLElement> | null = null;
+      const stayingHeading = (node: HTMLElement) => {
+        const member = node.matches(GROUP_MEMBER)
+          ? node
+          : node.querySelector<HTMLElement>(GROUP_MEMBER);
+        const id = member?.dataset.sidebarParent;
+        if (id === undefined) return undefined;
+        headings ??= new Map(
+          nextOrder.flatMap((row) => {
+            const rowId = row.querySelector<HTMLElement>('[data-sidebar-row^="group:"]')?.dataset
+              .sidebarRow;
+            return rowId === undefined ? [] : [[rowId, row] as const];
+          }),
+        );
+        const heading = headings.get(id);
+        return heading !== undefined && positions?.has(heading) ? next.get(heading) : undefined;
+      };
       if (!shouldAnimate) clearFades();
       else {
         for (const [node, position] of next) {
@@ -212,6 +276,12 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
         }
         for (const [node, position] of positions!) {
           if (next.has(node)) continue;
+          const heading = stayingHeading(node);
+          if (heading !== undefined) {
+            const top = position.top + remainingOffset(node) + shift;
+            fadeOut(node, position, heading.top - top, shift, heading.top + heading.height);
+            continue;
+          }
           const delta = ridingDelta(oldOrder, oldOrder.indexOf(node), (n) => next.has(n));
           fadeOut(node, position, delta === undefined ? rowTravel(position.height) : -delta, shift);
         }
@@ -231,13 +301,22 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
           const previousTop = positions!.get(node)?.top;
           if (previousTop === undefined) {
             if (position.height > 0) {
-              const delta = ridingDelta(nextOrder, index, (n) => positions!.has(n));
+              const heading = stayingHeading(node);
+              const delta =
+                heading === undefined
+                  ? ridingDelta(nextOrder, index, (n) => positions!.has(n))
+                  : heading.top - position.top;
               const travel = delta === undefined ? -rowTravel(position.height) : delta;
               const animation = node.animate(
-                [
-                  { opacity: 0, transform: `translateY(${travel}px)` },
-                  { opacity: 1, transform: "translateY(0px)" },
-                ],
+                travelFrames(
+                  position.top,
+                  position.height,
+                  travel,
+                  0,
+                  0,
+                  1,
+                  heading === undefined ? undefined : heading.top + heading.height,
+                ),
                 motionTiming,
               );
               entering.set(node, { animation, travel });

@@ -303,7 +303,11 @@ export function SidebarThreadGroup(props: {
           )}
         >
           <ChevronDownIcon
-            className={cn("size-3 shrink-0 text-icon-muted", collapsed && "-rotate-90")}
+            className={cn(
+              // Turns with the rows' 150 ms unfold, so the heading and its rows move as one.
+              "size-3 shrink-0 text-icon-muted transition-transform duration-150 ease-out motion-reduce:transition-none",
+              collapsed && "-rotate-90",
+            )}
           />
           <span className="min-w-0 flex-1 truncate">{group.name}</span>
           {dot ? (
