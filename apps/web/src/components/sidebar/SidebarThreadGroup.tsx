@@ -257,7 +257,7 @@ export function SidebarThreadGroup(props: {
       ref={setNodeRef}
       // The gap above is padding: the drag preview sums row heights and ignores margins.
       className={cn(
-        "group/thread-group relative flex h-9 shrink-0 list-none items-center pt-1",
+        "relative flex h-9 shrink-0 list-none items-center pt-1",
         dragging && "z-20 rounded-md bg-sidebar shadow-lg",
       )}
       style={{
@@ -279,210 +279,217 @@ export function SidebarThreadGroup(props: {
         setMenuOpen(true);
       }}
     >
-      <button
-        type="button"
-        data-sidebar-row={id}
-        data-sidebar-parent={
-          section === "active" || section === "pinned" ? undefined : `shelf:${section}`
-        }
-        aria-expanded={!collapsed}
-        onClick={props.onToggle}
-        className={cn(
-          // Ends where a card's content does, so the count lines up with the threads' times.
-          "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md ps-1.5 pe-(--sidebar-row-content-inset) text-left text-sm font-medium outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-          active
-            ? "text-sidebar-foreground"
-            : "text-sidebar-foreground/75 hover:text-sidebar-foreground",
-          // The ⋯ button sits over the heading but outside this button, so pointing at it would
-          // drop the heading's hover look; it and the open menu belong to the whole heading.
-          "group-has-[[data-sidebar-action-for]:hover]/thread-group:bg-sidebar-row-hover group-has-[[data-sidebar-action-for]:hover]/thread-group:text-sidebar-foreground",
-          menuOpen && "bg-sidebar-row-hover text-sidebar-foreground",
-        )}
-      >
-        <ChevronDownIcon
-          className={cn("size-3 shrink-0 text-icon-muted", collapsed && "-rotate-90")}
-        />
-        <span className="min-w-0 flex-1 truncate">{group.name}</span>
-        {dot ? (
+      {/* The heading's surface, without the li's top padding: hovering it swaps the count for the
+          ⋯ button, so the swap and the highlight cover the same area. */}
+      <div className="group/thread-group relative flex h-full min-w-0 flex-1 items-center">
+        <button
+          type="button"
+          data-sidebar-row={id}
+          data-sidebar-parent={
+            section === "active" || section === "pinned" ? undefined : `shelf:${section}`
+          }
+          aria-expanded={!collapsed}
+          onClick={props.onToggle}
+          className={cn(
+            // Ends where a card's content does, so the count lines up with the threads' times.
+            "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md ps-1.5 pe-(--sidebar-row-content-inset) text-left text-sm font-medium outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+            active
+              ? "text-sidebar-foreground"
+              : "text-sidebar-foreground/75 hover:text-sidebar-foreground",
+            // The ⋯ button sits over the heading but outside this button, so pointing at it would
+            // drop the heading's hover look; it and the open menu belong to the whole heading.
+            "group-has-[[data-sidebar-action-for]:hover]/thread-group:bg-sidebar-row-hover group-has-[[data-sidebar-action-for]:hover]/thread-group:text-sidebar-foreground",
+            menuOpen && "bg-sidebar-row-hover text-sidebar-foreground",
+          )}
+        >
+          <ChevronDownIcon
+            className={cn("size-3 shrink-0 text-icon-muted", collapsed && "-rotate-90")}
+          />
+          <span className="min-w-0 flex-1 truncate">{group.name}</span>
+          {dot ? (
+            <span
+              className={cn(
+                "size-1.5 rounded-full",
+                dot === "attention"
+                  ? "bg-warning"
+                  : dot === "failed"
+                    ? "bg-error"
+                    : dot === "unread"
+                      ? "bg-success"
+                      : "bg-info",
+              )}
+            />
+          ) : null}
+          {sharedWake ? (
+            <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-info-foreground">
+              <ClockIcon className="size-3" />
+              {sharedWake}
+            </span>
+          ) : null}
+          {/* The status slot of a thread row: the ⋯ button takes its place on hover or focus. Always
+            as wide as the button's icon, so nothing shifts when they swap. */}
           <span
             className={cn(
-              "size-1.5 rounded-full",
-              dot === "attention"
-                ? "bg-warning"
-                : dot === "failed"
-                  ? "bg-error"
-                  : dot === "unread"
-                    ? "bg-success"
-                    : "bg-info",
+              "flex min-w-4 shrink-0 justify-end text-xs font-normal text-secondary-label tabular-nums",
+              // Swapped instantly, behind real hover, as a thread card swaps its time for controls.
+              "group-any-hover/thread-group:invisible group-has-[[data-sidebar-action-for]:focus-visible]/thread-group:invisible pointer-coarse:invisible",
+              menuOpen && "invisible",
             )}
-          />
-        ) : null}
-        {sharedWake ? (
-          <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-info-foreground">
-            <ClockIcon className="size-3" />
-            {sharedWake}
-          </span>
-        ) : null}
-        {/* The status slot of a thread row: the ⋯ button takes its place on hover or focus. Always
-            as wide as the button's icon, so nothing shifts when they swap. */}
-        <span
-          className={cn(
-            "flex min-w-4 shrink-0 justify-end text-xs font-normal text-secondary-label tabular-nums",
-            // Swapped instantly, behind real hover, as a thread card swaps its time for controls.
-            "group-any-hover/thread-group:invisible group-has-[[data-sidebar-action-for]:focus-visible]/thread-group:invisible pointer-coarse:invisible",
-            menuOpen && "invisible",
-          )}
-        >
-          {members.length}
-          {props.outline.partial ? "+" : null}
-        </span>
-      </button>
-      <Menu
-        open={menuOpen}
-        onOpenChange={(open) => {
-          if (open) {
-            setMenuPoint(null);
-            prepareMenu();
-          }
-          setMenuOpen(open);
-        }}
-      >
-        {/* Over the count, outside the toggle button, so a click opens the menu and never folds the
-            group. Below the li's top padding, so it centers on the heading's surface. */}
-        <span
-          className={cn(
-            // Clicks around the button reach the heading; only the button takes its own.
-            "pointer-events-none absolute end-1 top-1 bottom-0 flex items-stretch opacity-0",
-            "group-any-hover/thread-group:opacity-100 has-[:focus-visible]:opacity-100 pointer-coarse:opacity-100",
-            menuOpen && "opacity-100",
-          )}
-        >
-          <MenuTrigger
-            render={
-              // Lights up like a thread row's Snooze and Settle: the icon fills with color and the
-              // heading behind it carries the highlight. Its padding puts the icon's right edge
-              // where the count's is.
-              <button
-                type="button"
-                data-sidebar-action-for={id}
-                aria-label={gt`Group actions for ${{ name: group.name }}`}
-                className="pointer-events-auto inline-flex h-full cursor-pointer items-center rounded-md bg-transparent px-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:text-foreground"
-              />
-            }
           >
-            <EllipsisIcon aria-hidden className="size-4" />
-          </MenuTrigger>
-        </span>
-        <MenuPopup
-          align={menuPoint ? "start" : "end"}
-          {...(menuPoint
-            ? {
-                sideOffset: 0,
-                anchor: {
-                  getBoundingClientRect: () =>
-                    DOMRect.fromRect({ x: menuPoint.x, y: menuPoint.y, width: 0, height: 0 }),
-                },
-              }
-            : {})}
+            {members.length}
+            {props.outline.partial ? "+" : null}
+          </span>
+        </button>
+        <Menu
+          open={menuOpen}
+          onOpenChange={(open) => {
+            if (open) {
+              setMenuPoint(null);
+              prepareMenu();
+            }
+            setMenuOpen(open);
+          }}
         >
-          {destinations.length > 1 ? (
-            <MenuSub>
-              <MenuSubTrigger>
+          {/* Over the count, outside the toggle button, so a click opens the menu and never folds the
+            group. As tall as the heading's surface, so it centers on it. */}
+          <span
+            className={cn(
+              // Clicks around the button reach the heading; only the button takes its own.
+              "pointer-events-none absolute inset-y-0 end-1 flex items-stretch opacity-0",
+              "group-any-hover/thread-group:opacity-100 has-[:focus-visible]:opacity-100 pointer-coarse:opacity-100",
+              menuOpen && "opacity-100",
+            )}
+          >
+            <MenuTrigger
+              render={
+                // Lights up like a thread row's Snooze and Settle: the icon fills with color and the
+                // heading behind it carries the highlight. Its padding puts the icon's right edge
+                // where the count's is.
+                <button
+                  type="button"
+                  data-sidebar-action-for={id}
+                  aria-label={gt`Group actions for ${{ name: group.name }}`}
+                  className="pointer-events-auto inline-flex h-full cursor-pointer items-center rounded-md bg-transparent px-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:text-foreground"
+                />
+              }
+            >
+              <EllipsisIcon aria-hidden className="size-4" />
+            </MenuTrigger>
+          </span>
+          <MenuPopup
+            align={menuPoint ? "start" : "end"}
+            {...(menuPoint
+              ? {
+                  sideOffset: 0,
+                  anchor: {
+                    getBoundingClientRect: () =>
+                      DOMRect.fromRect({ x: menuPoint.x, y: menuPoint.y, width: 0, height: 0 }),
+                  },
+                }
+              : {})}
+          >
+            {destinations.length > 1 ? (
+              <MenuSub>
+                <MenuSubTrigger>
+                  <SquarePenIcon />
+                  <T>New thread in group</T>
+                </MenuSubTrigger>
+                <MenuSubPopup>
+                  {destinations.map(({ projectRef, projectLabel, environmentLabel }) => (
+                    <MenuItem
+                      key={`${projectRef.environmentId}:${projectRef.projectId}`}
+                      onClick={() => props.onNewThread(projectRef)}
+                    >
+                      {projectLabel}
+                      {environmentLabel ? (
+                        <MenuItemDetail>{environmentLabel}</MenuItemDetail>
+                      ) : null}
+                    </MenuItem>
+                  ))}
+                </MenuSubPopup>
+              </MenuSub>
+            ) : (
+              <MenuItem
+                disabled={destinations.length === 0}
+                onClick={() => {
+                  const [destination] = destinations;
+                  if (destination) props.onNewThread(destination.projectRef);
+                }}
+              >
                 <SquarePenIcon />
                 <T>New thread in group</T>
-              </MenuSubTrigger>
-              <MenuSubPopup>
-                {destinations.map(({ projectRef, projectLabel, environmentLabel }) => (
+              </MenuItem>
+            )}
+            <MenuSeparator />
+            {pinnable ? (
+              <MenuItem disabled={!props.canPin} onClick={() => props.onPin(id)}>
+                {section === "pinned" ? <PinOffIcon /> : <PinIcon />}
+                {section === "pinned" ? <T>Unpin group</T> : <T>Pin group</T>}
+              </MenuItem>
+            ) : null}
+            <MenuItem disabled={!props.canSettle} onClick={props.onSettle}>
+              {settled ? <Undo2Icon /> : <CircleCheckIcon />}
+              {settled ? <T>Reopen group</T> : <T>Settle group</T>}
+            </MenuItem>
+            {snoozed ? (
+              <MenuItem disabled={!props.canSettle} onClick={props.onWake}>
+                <AlarmClockOffIcon />
+                <T>Wake group</T>
+              </MenuItem>
+            ) : (
+              <MenuSub>
+                <MenuSubTrigger
+                  disabled={
+                    !props.canSettle ||
+                    !members.every((t) => canSnooze(t, { now: props.snoozeNow }))
+                  }
+                >
+                  <ClockIcon />
+                  <T>Snooze group</T>
+                </MenuSubTrigger>
+                <MenuSubPopup>
+                  {presets.map((preset) => (
+                    <MenuItem
+                      key={preset.id}
+                      onClick={() => {
+                        const choice = pickSnoozePreset(
+                          presets,
+                          preset.id,
+                          props.timestampFormat,
+                          environmentId,
+                          m,
+                        );
+                        if (choice) props.onSnooze(choice);
+                      }}
+                    >
+                      {preset.label}
+                      <MenuItemDetail>{preset.whenLabel}</MenuItemDetail>
+                    </MenuItem>
+                  ))}
+                  {presets.length ? <MenuSeparator /> : null}
                   <MenuItem
-                    key={`${projectRef.environmentId}:${projectRef.projectId}`}
-                    onClick={() => props.onNewThread(projectRef)}
-                  >
-                    {projectLabel}
-                    {environmentLabel ? <MenuItemDetail>{environmentLabel}</MenuItemDetail> : null}
-                  </MenuItem>
-                ))}
-              </MenuSubPopup>
-            </MenuSub>
-          ) : (
-            <MenuItem
-              disabled={destinations.length === 0}
-              onClick={() => {
-                const [destination] = destinations;
-                if (destination) props.onNewThread(destination.projectRef);
-              }}
-            >
-              <SquarePenIcon />
-              <T>New thread in group</T>
-            </MenuItem>
-          )}
-          <MenuSeparator />
-          {pinnable ? (
-            <MenuItem disabled={!props.canPin} onClick={() => props.onPin(id)}>
-              {section === "pinned" ? <PinOffIcon /> : <PinIcon />}
-              {section === "pinned" ? <T>Unpin group</T> : <T>Pin group</T>}
-            </MenuItem>
-          ) : null}
-          <MenuItem disabled={!props.canSettle} onClick={props.onSettle}>
-            {settled ? <Undo2Icon /> : <CircleCheckIcon />}
-            {settled ? <T>Reopen group</T> : <T>Settle group</T>}
-          </MenuItem>
-          {snoozed ? (
-            <MenuItem disabled={!props.canSettle} onClick={props.onWake}>
-              <AlarmClockOffIcon />
-              <T>Wake group</T>
-            </MenuItem>
-          ) : (
-            <MenuSub>
-              <MenuSubTrigger
-                disabled={
-                  !props.canSettle || !members.every((t) => canSnooze(t, { now: props.snoozeNow }))
-                }
-              >
-                <ClockIcon />
-                <T>Snooze group</T>
-              </MenuSubTrigger>
-              <MenuSubPopup>
-                {presets.map((preset) => (
-                  <MenuItem
-                    key={preset.id}
-                    onClick={() => {
-                      const choice = pickSnoozePreset(
-                        presets,
-                        preset.id,
-                        props.timestampFormat,
-                        environmentId,
-                        m,
-                      );
+                    onClick={async () => {
+                      const choice = await requestCustomSnooze();
                       if (choice) props.onSnooze(choice);
                     }}
                   >
-                    {preset.label}
-                    <MenuItemDetail>{preset.whenLabel}</MenuItemDetail>
+                    <T>Custom…</T>
                   </MenuItem>
-                ))}
-                {presets.length ? <MenuSeparator /> : null}
-                <MenuItem
-                  onClick={async () => {
-                    const choice = await requestCustomSnooze();
-                    if (choice) props.onSnooze(choice);
-                  }}
-                >
-                  <T>Custom…</T>
-                </MenuItem>
-              </MenuSubPopup>
-            </MenuSub>
-          )}
-          <MenuSeparator />
-          <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit("rename")}>
-            <PencilIcon />
-            <T>Rename group</T>
-          </MenuItem>
-          <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit("dissolve")}>
-            <UngroupIcon />
-            <T>Ungroup threads</T>
-          </MenuItem>
-        </MenuPopup>
-      </Menu>
+                </MenuSubPopup>
+              </MenuSub>
+            )}
+            <MenuSeparator />
+            <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit("rename")}>
+              <PencilIcon />
+              <T>Rename group</T>
+            </MenuItem>
+            <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit("dissolve")}>
+              <UngroupIcon />
+              <T>Ungroup threads</T>
+            </MenuItem>
+          </MenuPopup>
+        </Menu>
+      </div>
     </li>
   );
 }
