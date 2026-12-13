@@ -32,7 +32,10 @@ import {
   type AssistantCitationCommentEditorHandle,
 } from "./AssistantCitationCommentEditor";
 import { resolveAssistantCitationCommentDismissal } from "./assistantCitationCommentDismissal";
-import { observeAssistantCitationCommentSource } from "./AssistantCitationSource";
+import {
+  assistantCitationAnchorRect,
+  observeAssistantCitationCommentSource,
+} from "./AssistantCitationSource";
 import { composerFloatingLayerProps } from "./composerEventScope";
 import { textDirection } from "~/textDirection";
 import { isVoiceCancelConfirmationOpen } from "~/speech/voiceCancelConfirmation";
@@ -208,9 +211,16 @@ export function AssistantCitationChip({
   const [voiceSetupOpen, setVoiceSetupOpen] = useState(false);
   const [unavailableSourceAnchor, setUnavailableSourceAnchor] =
     useState<AssistantCitationSourceAnchor | null>(null);
+  const [hiddenSourceAnchor, setHiddenSourceAnchor] =
+    useState<AssistantCitationSourceAnchor | null>(null);
   const commentOpen = commentEditor?.open ?? false;
   const sourceAnchor = commentEditor?.sourceAnchor;
-  const activeSourceAnchor = sourceAnchor === unavailableSourceAnchor ? undefined : sourceAnchor;
+  // A source scrolled out of the timeline would fade the popover out while it keeps focus, and
+  // typing would then scroll the whole app to reveal it, so the editor docks at the chip instead.
+  const activeSourceAnchor =
+    sourceAnchor === unavailableSourceAnchor || sourceAnchor === hiddenSourceAnchor
+      ? undefined
+      : sourceAnchor;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drops the uncommitted comment draft held in a ref once the parent closes the comment editor
   useEffect(() => {
     if (!commentOpen) draftCommentRef.current = null;
@@ -239,6 +249,9 @@ export function AssistantCitationChip({
   const onSourceUnavailable = useEffectEvent(() => {
     if (sourceAnchor) setUnavailableSourceAnchor(sourceAnchor);
   });
+  const onSourceVisibleChange = useEffectEvent((visible: boolean) => {
+    setHiddenSourceAnchor(visible ? null : (sourceAnchor ?? null));
+  });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- observes the cited DOM source while the comment editor is open and reacts when it disappears
   useEffect(() => {
     if (!commentOpen || sourceAnchor === unavailableSourceAnchor) return;
@@ -248,23 +261,13 @@ export function AssistantCitationChip({
       anchor,
       citation,
       onUnavailable: onSourceUnavailable,
+      ...(anchor === sourceAnchor ? { onVisibleChange: onSourceVisibleChange } : {}),
     });
   }, [citation, commentOpen, sourceAnchor, unavailableSourceAnchor]);
   const popupAnchor = activeSourceAnchor
     ? {
         contextElement: activeSourceAnchor.source,
-        getBoundingClientRect: () => {
-          const rects = activeSourceAnchor.range.getClientRects();
-          const rect =
-            rects.item(rects.length - 1) ?? activeSourceAnchor.range.getBoundingClientRect();
-          // Code blocks and tables scroll sideways inside the message, so the cited
-          // text can end in their hidden overflow. Base UI only shifts the popup while
-          // it still touches the anchor, so clamp the anchor to the message's width.
-          const bounds = activeSourceAnchor.source.getBoundingClientRect();
-          const left = Math.min(Math.max(rect.left, bounds.left), bounds.right);
-          const right = Math.max(Math.min(rect.right, bounds.right), left);
-          return new DOMRect(left, rect.top, right - left, rect.height);
-        },
+        getBoundingClientRect: () => assistantCitationAnchorRect(activeSourceAnchor),
       }
     : undefined;
   const label = assistantCitationLabel(citation);

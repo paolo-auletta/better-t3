@@ -21,28 +21,68 @@ const COMMENT_HIGHLIGHT_NAME = "t3-assistant-citation-comment";
 /** On the root while a comment quote is painted; its `::highlight` rule matches only under it. */
 const COMMENT_HIGHLIGHT_MARKER = "data-citation-comment-highlights";
 
+/** Where the comment popover attaches: the cited text's last line, kept within its message. */
+export function assistantCitationAnchorRect({
+  source,
+  range,
+}: AssistantCitationSourceAnchor): DOMRect {
+  const rects = range.getClientRects();
+  const rect = rects.item(rects.length - 1) ?? range.getBoundingClientRect();
+  // Code blocks and tables scroll sideways inside the message, so the cited
+  // text can end in their hidden overflow. Base UI only shifts the popup while
+  // it still touches the anchor, so clamp the anchor to the message's width.
+  const bounds = source.getBoundingClientRect();
+  const left = Math.min(Math.max(rect.left, bounds.left), bounds.right);
+  const right = Math.max(Math.min(rect.right, bounds.right), left);
+  return new DOMRect(left, rect.top, right - left, rect.height);
+}
+
 export function observeAssistantCitationCommentSource({
   anchor,
   citation,
   onUnavailable,
+  onVisibleChange,
 }: {
   anchor: AssistantCitationSourceAnchor;
   citation: AssistantCitation;
   onUnavailable: () => void;
+  /** Whether the popover's anchor is inside the timeline's visible area. */
+  onVisibleChange?: (visible: boolean) => void;
 }): () => void {
   const { source, range, viewport } = anchor;
   const registry = typeof CSS !== "undefined" ? CSS.highlights : undefined;
   let highlight: Highlight | null = null;
   let stopped = false;
+  let visible: boolean | null = null;
+  let visibilityFrame: number | null = null;
+  const measureVisibility = () => {
+    visibilityFrame = null;
+    if (stopped || !onVisibleChange) return;
+    const rect = assistantCitationAnchorRect(anchor);
+    const bounds = viewport.getBoundingClientRect();
+    const next = rect.bottom > bounds.top && rect.top < bounds.bottom;
+    if (next === visible) return;
+    visible = next;
+    onVisibleChange(next);
+  };
+  const scheduleVisibility = () => {
+    visibilityFrame ??= requestAnimationFrame(measureVisibility);
+  };
   const observer = new MutationObserver((records) => {
     if (stopped) return;
     const sourceChanged = records.some((record) => source.contains(record.target));
-    validate(sourceChanged);
+    if (validate(sourceChanged)) scheduleVisibility();
   });
+  const stopObservingResize = onVisibleChange
+    ? observeResize(viewport, scheduleVisibility)
+    : () => {};
   const dispose = () => {
     if (stopped) return;
     stopped = true;
     observer.disconnect();
+    stopObservingResize();
+    viewport.removeEventListener("scroll", scheduleVisibility, { capture: true });
+    if (visibilityFrame !== null) cancelAnimationFrame(visibilityFrame);
     if (!highlight) return;
     highlight.delete(range);
     if (highlight.size === 0 && registry?.get(COMMENT_HIGHLIGHT_NAME) === highlight) {
@@ -88,6 +128,11 @@ export function observeAssistantCitationCommentSource({
     }
   }
   observer.observe(viewport, { childList: true, subtree: true, characterData: true });
+  if (onVisibleChange) {
+    // The timeline scrolls inside the viewport, and scroll events only reach it while capturing.
+    viewport.addEventListener("scroll", scheduleVisibility, { capture: true, passive: true });
+    measureVisibility();
+  }
   return dispose;
 }
 
