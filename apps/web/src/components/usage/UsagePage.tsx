@@ -92,6 +92,7 @@ import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageProviderChart } from "./UsageProviderChart";
 import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
 import { makeRangeWindow, UsageDateRangePicker, type UsageDayRange } from "./UsageDateRangePicker";
+import { UsageProviderStrip } from "./UsageProviderStrip";
 import { UsageShareBar } from "./UsageShareBar";
 import {
   breakdownHourLabel,
@@ -105,6 +106,8 @@ import {
   METRIC_OPTIONS,
   WINDOW_OPTIONS,
   resolveUsageShortcut,
+  usageShortcutBlocked,
+  windowOptionForDigit,
   type UsageMetric,
 } from "./usageShortcuts";
 import {
@@ -322,7 +325,9 @@ export function UsagePage() {
       return;
     }
     const metricOption = METRIC_OPTIONS.find((option) => option.command === command);
-    const periodOption = WINDOW_OPTIONS.find((option) => option.command === command);
+    const periodOption =
+      WINDOW_OPTIONS.find((option) => option.command === command) ??
+      (usageShortcutBlocked(event.target) ? undefined : windowOptionForDigit(event));
     if (!metricOption && !periodOption) return;
 
     event.preventDefault();
@@ -414,8 +419,9 @@ export function UsagePage() {
   // One row like the pull requests toolbar: what to measure on the left, which slice of it on the
   // right. Limits are always current, so the period leaves the row there; it sits first on the
   // right so the filters and refresh never move when it does.
+  // On a narrow page the row splits on purpose: the metric on top, the controls left-aligned below.
   const toolbar = (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-col items-start gap-2 @xl/usage-page:flex-row @xl/usage-page:items-center">
       <ToggleGroup
         aria-label={gt`Usage metric`}
         variant="segmented"
@@ -432,16 +438,12 @@ export function UsagePage() {
           </Toggle>
         ))}
       </ToggleGroup>
-      <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+      <div className="flex min-w-0 max-w-full items-center gap-2 @xl/usage-page:ms-auto">
         {showingLimits ? null : (
           <UsageDateRangePicker
             presetDays={windowDays}
             window={shownWindow}
-            shortcutLabel={(option) =>
-              shortcutLabelForCommand(keybindings, option.command, {
-                context: { usagePageOpen: true },
-              })
-            }
+            keybindings={keybindings}
             onSelectPreset={selectWindow}
             onSelectRange={selectRange}
           />
@@ -646,11 +648,11 @@ function UsageOverview({
           {message}
         </p>
       ))}
-      {/* Summary: the total, then each provider in the chart's colors, then the chart across the
-          full width so it lines up with the sections below instead of sitting in a side column. */}
+      {/* Summary: the total on the left and each provider, in the chart's colors, on the same row
+          to its right; the chart follows across the full width. */}
       <section className="flex flex-col gap-6">
-        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
-          <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-x-10 gap-y-5 @3xl/usage-page:flex-row @3xl/usage-page:items-center">
+          <div className="flex shrink-0 flex-col gap-1">
             <p
               className={cn(
                 "text-4xl font-semibold text-foreground tabular-nums",
@@ -691,89 +693,91 @@ function UsageOverview({
                 </Popover>
               )}
             </p>
+            {showChatGptSharing ? (
+              <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+                <span>
+                  <T>ChatGPT shared usage</T>
+                </span>
+                <ChatGptUsageButton size="xs" />
+              </div>
+            ) : null}
           </div>
-          {showChatGptSharing ? (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span>
-                <T>ChatGPT shared usage</T>
-              </span>
-              <ChatGptUsageButton size="xs" />
-            </div>
+          {rankedProviders.length > 0 ? (
+            <UsageProviderStrip className="@3xl/usage-page:flex-1">
+              {rankedProviders.map((provider) => {
+                const totals = merged.providers.find((entry) => entry.provider === provider);
+                const share =
+                  metric === "cost" ? (totals?.costShare ?? 0) : (totals?.tokenShare ?? 0);
+                const providerSessions = totals?.sessions ?? 0;
+                const formatted = formatCount(providerSessions, locale);
+                const sessionLabel = gt`${plural(
+                  { count: providerSessions },
+                  { one: part`${{ formatted }} session`, other: part`${{ formatted }} sessions` },
+                )}`;
+                const providerLoading = loadingProviders.has(provider);
+                const awaitingData = providerLoading && !providersWithData.has(provider);
+                const color = PROVIDER_PRESENTATION[provider].color;
+                return (
+                  <li
+                    key={provider}
+                    className="flex w-(--usage-provider-card) shrink-0 snap-start flex-col gap-2"
+                  >
+                    <div className="flex min-w-0 items-center gap-2 text-sm text-foreground">
+                      <ProviderMark provider={provider} className="size-4" />
+                      <span className="min-w-0 truncate">
+                        {PROVIDER_PRESENTATION[provider].label}
+                      </span>
+                      <span
+                        className={cn(
+                          "ms-auto shrink-0 text-xs text-muted-foreground tabular-nums",
+                          figureClass(providerLoading),
+                          awaitingData && "invisible",
+                        )}
+                      >
+                        {formatPercent(share, undefined, locale)}
+                      </span>
+                    </div>
+                    {/* The provider's share, in its chart color: the legend for the chart below. */}
+                    <div aria-hidden className="h-1 overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full rounded-full transition-[width] duration-300"
+                        style={{
+                          width: `${Math.max(awaitingData ? 0 : share * 100, share > 0 ? 2 : 0)}%`,
+                          backgroundColor: color,
+                        }}
+                      />
+                    </div>
+                    <div className="flex min-w-0 items-baseline justify-between gap-2">
+                      <span
+                        className={cn(
+                          "shrink-0 text-sm font-medium text-foreground tabular-nums",
+                          figureClass(providerLoading),
+                        )}
+                      >
+                        {awaitingData
+                          ? "-"
+                          : metric === "cost"
+                            ? formatUsd(totals?.costUsd ?? 0, locale)
+                            : formatTokens(totals?.totalTokens ?? 0, locale)}
+                      </span>
+                      <span
+                        className={cn(
+                          "min-w-0 truncate text-xs text-muted-foreground tabular-nums",
+                          figureClass(providerLoading),
+                          awaitingData && "invisible",
+                        )}
+                      >
+                        {metric === "cost"
+                          ? gt`${{ sessions: sessionLabel }} · ${{ tokens: formatTokens(totals?.totalTokens ?? 0, locale) }}`
+                          : gt`${{ sessions: sessionLabel }} · ${{ cost: formatUsd(totals?.costUsd ?? 0, locale) }}`}
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
+            </UsageProviderStrip>
           ) : null}
         </div>
-
-        {rankedProviders.length > 0 ? (
-          <ul className="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-x-8 gap-y-5">
-            {rankedProviders.map((provider) => {
-              const totals = merged.providers.find((entry) => entry.provider === provider);
-              const share =
-                metric === "cost" ? (totals?.costShare ?? 0) : (totals?.tokenShare ?? 0);
-              const providerSessions = totals?.sessions ?? 0;
-              const formatted = formatCount(providerSessions, locale);
-              const sessionLabel = gt`${plural(
-                { count: providerSessions },
-                { one: part`${{ formatted }} session`, other: part`${{ formatted }} sessions` },
-              )}`;
-              const providerLoading = loadingProviders.has(provider);
-              const awaitingData = providerLoading && !providersWithData.has(provider);
-              const color = PROVIDER_PRESENTATION[provider].color;
-              return (
-                <li key={provider} className="flex min-w-0 flex-col gap-2">
-                  <div className="flex min-w-0 items-center gap-2 text-sm text-foreground">
-                    <ProviderMark provider={provider} className="size-4" />
-                    <span className="min-w-0 truncate">
-                      {PROVIDER_PRESENTATION[provider].label}
-                    </span>
-                    <span
-                      className={cn(
-                        "ms-auto shrink-0 text-xs text-muted-foreground tabular-nums",
-                        figureClass(providerLoading),
-                        awaitingData && "invisible",
-                      )}
-                    >
-                      {formatPercent(share, undefined, locale)}
-                    </span>
-                  </div>
-                  {/* The provider's share, in its chart color: the legend for the chart below. */}
-                  <div aria-hidden className="h-1 overflow-hidden rounded-full bg-muted">
-                    <div
-                      className="h-full rounded-full transition-[width] duration-300"
-                      style={{
-                        width: `${Math.max(awaitingData ? 0 : share * 100, share > 0 ? 2 : 0)}%`,
-                        backgroundColor: color,
-                      }}
-                    />
-                  </div>
-                  <div className="flex min-w-0 items-baseline justify-between gap-2">
-                    <span
-                      className={cn(
-                        "text-base font-medium text-foreground tabular-nums",
-                        figureClass(providerLoading),
-                      )}
-                    >
-                      {awaitingData
-                        ? "-"
-                        : metric === "cost"
-                          ? formatUsd(totals?.costUsd ?? 0, locale)
-                          : formatTokens(totals?.totalTokens ?? 0, locale)}
-                    </span>
-                    <span
-                      className={cn(
-                        "min-w-0 truncate text-xs text-muted-foreground tabular-nums",
-                        figureClass(providerLoading),
-                        awaitingData && "invisible",
-                      )}
-                    >
-                      {metric === "cost"
-                        ? gt`${{ sessions: sessionLabel }} · ${{ tokens: formatTokens(totals?.totalTokens ?? 0, locale) }}`
-                        : gt`${{ sessions: sessionLabel }} · ${{ cost: formatUsd(totals?.costUsd ?? 0, locale) }}`}
-                    </span>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        ) : null}
 
         <div className="flex min-w-0 flex-col gap-3">
           <h2 className="text-sm font-medium text-foreground">
@@ -1192,9 +1196,20 @@ function UsageEnvironmentFilter({
 
   return (
     <Menu open={menuOpen} onOpenChange={setMenuOpen}>
-      <MenuTrigger render={<Button variant="outline" />} className="min-w-0 max-w-60">
+      {/* On a narrow page the trigger keeps its icon only; a dot says a filter is on. */}
+      <MenuTrigger
+        render={<Button variant="outline" />}
+        aria-label={gt`Environments: ${{ label }}`}
+        className="min-w-0 max-w-60"
+      >
         <ServerIcon aria-hidden className="size-4" />
-        <span className="min-w-0 truncate">{label}</span>
+        {allSelected ? null : (
+          <span
+            aria-hidden
+            className="size-1.5 rounded-full bg-foreground @4xl/usage-page:hidden"
+          />
+        )}
+        <span className="hidden min-w-0 truncate @4xl/usage-page:inline">{label}</span>
         {showUsageStatus && hasIssue ? (
           <CircleAlertIcon
             className="size-3.5 shrink-0 text-warning-foreground"
@@ -1344,9 +1359,19 @@ function UsageProviderFilter({
 
   return (
     <Menu>
-      <MenuTrigger render={<Button variant="outline" />} className="min-w-0 max-w-60">
+      <MenuTrigger
+        render={<Button variant="outline" />}
+        aria-label={gt`Providers: ${{ label }}`}
+        className="min-w-0 max-w-60"
+      >
         <BotIcon aria-hidden className="size-4" />
-        <span className="min-w-0 truncate">{label}</span>
+        {hiddenProviders.size === 0 ? null : (
+          <span
+            aria-hidden
+            className="size-1.5 rounded-full bg-foreground @4xl/usage-page:hidden"
+          />
+        )}
+        <span className="hidden min-w-0 truncate @4xl/usage-page:inline">{label}</span>
         <ChevronDownIcon aria-hidden className="size-3 shrink-0 text-muted-foreground/70" />
       </MenuTrigger>
       <MenuPopup align="end">
