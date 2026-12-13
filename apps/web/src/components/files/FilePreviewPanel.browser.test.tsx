@@ -8,7 +8,7 @@ import {
 import { AsyncResult } from "effect/reactivity";
 import { StrictMode, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { cdp, userEvent } from "vite-plus/test/browser";
+import { cdp, page, userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render } from "../../../test/render";
 import appCss from "~/index.css?inline";
 import { isMacPlatform } from "~/lib/utils";
@@ -892,35 +892,41 @@ it.each(["chart.png", "page.html", "report.pdf"])(
     await vi.waitFor(() => expect(surface()?.getBoundingClientRect().width).toBeGreaterThan(100), {
       timeout: 10000,
     });
-    if (pdf) await userEvent.keyboard("{ControlOrMeta>}{Alt>}c{/Alt}{/ControlOrMeta}");
-    else await userEvent.click(screen.getByRole("button", { name: /Comment on a region/ }));
-    const r = surface()!.getBoundingClientRect();
-    const frame = window.frameElement?.getBoundingClientRect();
-    const client = cdp();
-    expect(document.elementFromPoint(r.left + 10, r.top + 10)?.className).toContain(
-      "cursor-crosshair",
-    );
-    await client.send("Input.dispatchMouseEvent", {
-      type: "mousePressed",
-      x: (frame?.left ?? 0) + r.left + 10,
-      y: (frame?.top ?? 0) + r.top + 10,
-      button: "left",
-      buttons: 1,
-      clickCount: 1,
-    });
-    await client.send("Input.dispatchMouseEvent", {
-      type: "mouseReleased",
-      x: (frame?.left ?? 0) + r.left + 90,
-      y: (frame?.top ?? 0) + r.top + 60,
-      button: "left",
-      clickCount: 1,
-    });
-    await vi.waitFor(() => expect(screen.container.querySelector("textarea")).toBeTruthy());
+    for (let attempt = 0; attempt < (pdf ? 5 : 1); attempt++) {
+      if (pdf) await userEvent.keyboard("{ControlOrMeta>}{Alt>}c{/Alt}{/ControlOrMeta}");
+      else await userEvent.click(screen.getByRole("button", { name: /Comment on a region/ }));
+      const r = surface()!.getBoundingClientRect();
+      const frame = window.frameElement?.getBoundingClientRect();
+      const client = cdp();
+      expect(document.elementFromPoint(r.left + 10, r.top + 10)?.className).toContain(
+        "cursor-crosshair",
+      );
+      await client.send("Input.dispatchMouseEvent", {
+        type: "mousePressed",
+        x: (frame?.left ?? 0) + r.left + 10,
+        y: (frame?.top ?? 0) + r.top + 10,
+        button: "left",
+        buttons: 1,
+        clickCount: 1,
+      });
+      await client.send("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        x: (frame?.left ?? 0) + r.left + 90,
+        y: (frame?.top ?? 0) + r.top + 60,
+        button: "left",
+        clickCount: 1,
+      });
+      await vi.waitFor(() =>
+        expect(document.querySelector('textarea[aria-label="Region comment"]')).toBeTruthy(),
+      );
+      await expect.element(page.getByRole("textbox", { name: "Region comment" })).toHaveFocus();
+      if (pdf && attempt < 4) await userEvent.keyboard("{Escape}");
+    }
     await userEvent.fill(
-      screen.getByRole("textbox", { name: "Region comment" }),
+      page.getByRole("textbox", { name: "Region comment" }),
       "Change this label",
     );
-    await userEvent.click(screen.getByRole("button", { name: "Add to chat" }));
+    await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
     await vi.waitFor(() => {
       const draft = useComposerDraftStore.getState().getComposerDraft(threadRef);
       const note = draft?.previewAnnotations.at(-1);
@@ -933,5 +939,46 @@ it.each(["chart.png", "page.html", "report.pdf"])(
         expect(note?.comment).toContain("viewport");
       } else expect(draft?.images.at(-1)?.id).toBe(note?.id);
     });
+    if (pdf) {
+      const {
+        ComposerContextActionsContext,
+        ComposerContextRecordsContext,
+        ComposerContextReferenceChip,
+        composerContextRecordsFromDraft,
+      } = await import("../composerContextPresentation");
+      const draft = useComposerDraftStore.getState().getComposerDraft(threadRef)!;
+      const note = draft.previewAnnotations.at(-1)!;
+      const updateAnnotation = vi.fn();
+      await using chip = await render(
+        <ComposerContextActionsContext
+          value={{
+            environmentId,
+            updateAnnotation,
+            expandImage: vi.fn(),
+            expandVideo: vi.fn(),
+            openFile: vi.fn(),
+            openMention: vi.fn(),
+            openPullRequest: vi.fn(),
+          }}
+        >
+          <ComposerContextRecordsContext value={composerContextRecordsFromDraft(draft)}>
+            <ComposerContextReferenceChip
+              kind="preview-annotation"
+              contextId={"preview-annotation_" + note.id}
+              label="Change this label"
+            />
+          </ComposerContextRecordsContext>
+        </ComposerContextActionsContext>,
+      );
+      await userEvent.click(chip.getByRole("button", { name: /Edit region comment/ }));
+      const field = page.getByRole("textbox", { name: "Region comment" });
+      await expect.element(field).toHaveValue("Change this label");
+      await userEvent.fill(field, "Updated");
+      await userEvent.keyboard("{Enter}");
+      expect(updateAnnotation).toHaveBeenCalledWith({
+        ...note,
+        comment: note.comment.replace("Change this label", "Updated"),
+      });
+    }
   },
 );

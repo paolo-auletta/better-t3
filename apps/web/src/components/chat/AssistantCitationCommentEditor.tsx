@@ -1,4 +1,9 @@
-import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH, type AssistantCitation } from "@t3tools/contracts";
+import {
+  ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
+  type AssistantCitation,
+  type EnvironmentId,
+  type ProjectId,
+} from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
 import {
   use,
@@ -38,7 +43,14 @@ export function AssistantCitationCommentEditor({
   onVoiceSetupOpenChange,
   editorRef,
 }: {
-  citation: AssistantCitation;
+  citation:
+    | AssistantCitation
+    | {
+        regionId: string;
+        environmentId: EnvironmentId;
+        projectId?: ProjectId | undefined;
+        comment: string;
+      };
   inputRef?: RefObject<HTMLTextAreaElement | null>;
   onSubmit: (comment: string) => boolean;
   onSubmitAndSend?: (comment: string) => boolean;
@@ -61,15 +73,19 @@ export function AssistantCitationCommentEditor({
   };
   const speech = useTextFieldSpeech({
     environmentId: environmentId ?? citation.environmentId,
-    projectId,
-    ownerKey: JSON.stringify([
-      "citation",
-      environmentId,
-      citation.threadId,
-      citation.messageId,
-      citation.start,
-      citation.end,
-    ]),
+    projectId: "regionId" in citation ? (citation.projectId ?? projectId) : projectId,
+    ownerKey: JSON.stringify(
+      "regionId" in citation
+        ? ["region", citation.environmentId, citation.regionId]
+        : [
+            "citation",
+            environmentId,
+            citation.threadId,
+            citation.messageId,
+            citation.start,
+            citation.end,
+          ],
+    ),
     text: comment,
     textareaRef,
     onTextChange: updateComment,
@@ -138,8 +154,12 @@ export function AssistantCitationCommentEditor({
       <textarea
         ref={textareaRef}
         readOnly={speech.freezesEditor}
-        aria-label={gt`Comment on selected text`}
-        aria-description={gt`Enter to save the citation comment; Command/Ctrl+Enter to save and send; Shift+Enter for a new line.`}
+        aria-label={"regionId" in citation ? gt`Region comment` : gt`Comment on selected text`}
+        aria-description={
+          "regionId" in citation
+            ? undefined
+            : gt`Enter to save the citation comment; Command/Ctrl+Enter to save and send; Shift+Enter for a new line.`
+        }
         aria-invalid={commentTooLong || undefined}
         placeholder={gt`Add an optional comment...`}
         rows={2}

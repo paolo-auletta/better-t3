@@ -1,17 +1,22 @@
-import { CornerDownLeft, Scan, X } from "lucide-react";
+import { Scan } from "lucide-react";
 import { nextFileCommentId } from "./fileCommentAnnotations";
 import type {
+  EnvironmentId,
+  ProjectId,
   PreviewAnnotationPayload,
   PreviewAnnotationRect,
   ScopedThreadRef,
 } from "@t3tools/contracts";
-import { useState, type PointerEvent } from "react";
+import { useRef, useState, type PointerEvent } from "react";
 import { useGT } from "gt-react";
 import { type DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { capturePreviewAnnotationScreenshot } from "~/lib/previewAnnotation";
 import { readComposerImageBytes } from "../chat/composerAttachmentFiles";
 
-const ink = "#6868ed";
+import { AssistantCitationCommentEditor } from "../chat/AssistantCitationCommentEditor";
+import { Popover, PopoverPopup } from "../ui/popover";
+
+const ink = "rgba(25,25,25,.75)";
 type Point = { x: number; y: number };
 
 function capture(root: HTMLElement, box: PreviewAnnotationRect) {
@@ -75,8 +80,7 @@ function capture(root: HTMLElement, box: PreviewAnnotationRect) {
       try {
         ctx.scale(scale, scale);
         ctx.drawImage(source, -sx, -sy, bounds.width, bounds.height);
-        ctx.strokeStyle = ink;
-        ctx.lineWidth = 2 / scale;
+        ctx.strokeStyle = "#fff";
         ctx.beginPath();
         ctx.roundRect(
           left - sx + 1 / scale,
@@ -85,6 +89,10 @@ function capture(root: HTMLElement, box: PreviewAnnotationRect) {
           rect.height - 2 / scale,
           5,
         );
+        ctx.lineWidth = 4 / scale;
+        ctx.stroke();
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 2 / scale;
         ctx.stroke();
         screenshot = {
           dataUrl: canvas.toDataURL(),
@@ -96,23 +104,30 @@ function capture(root: HTMLElement, box: PreviewAnnotationRect) {
         /* Cross-origin assets may prohibit pixel access. Keep the coordinates. */
       }
   }
-  return { rect, location, screenshot, label, panelHeight: panel.height };
+  return { rect, location, screenshot, id: nextFileCommentId() };
 }
 
 export function RegionComment({
+  environmentId,
+  projectId,
   path,
   target,
   close,
 }: {
+  environmentId: EnvironmentId;
+  projectId?: ProjectId | undefined;
   path: string;
   target: ScopedThreadRef | DraftId;
   close: () => void;
 }) {
   const gt = useGT();
-  const [start, setStart] = useState<Point | null>(null);
+  const dragStart = useRef<(Point & { pointerId: number }) | null>(null);
+  const anchor = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const [box, setBox] = useState<PreviewAnnotationRect | null>(null);
   const [pick, setPick] = useState<ReturnType<typeof capture> | null>(null);
-  const [text, setText] = useState("");
+
+  const [setup, setSetup] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   function point(e: PointerEvent<HTMLDivElement>) {
@@ -123,7 +138,8 @@ export function RegionComment({
     };
   }
   function drag(e: PointerEvent<HTMLDivElement>) {
-    if (!start || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    const start = dragStart.current;
+    if (start?.pointerId !== e.pointerId) return;
     const p = point(e);
     const selection = {
       x: Math.min(start.x, p.x),
@@ -134,10 +150,10 @@ export function RegionComment({
     setBox(selection);
     return selection;
   }
-  async function add() {
-    if (!pick || busy || !text.trim()) return;
+  async function add(text: string) {
+    if (!pick || busy) return;
     setBusy(true);
-    const id = nextFileCommentId();
+    const id = pick.id;
     const annotation: PreviewAnnotationPayload = {
       id,
       pageUrl: path,
@@ -194,21 +210,26 @@ export function RegionComment({
         className="absolute inset-0 touch-none cursor-crosshair outline-none"
         onPointerDown={(e) => {
           if (e.button !== 0 || !e.isPrimary || busy) return;
+          e.preventDefault();
           e.currentTarget.setPointerCapture(e.pointerId);
-          setStart(point(e));
-          setBox(null);
+          dragStart.current = { ...point(e), pointerId: e.pointerId };
+          setBox({ ...point(e), width: 0, height: 0 });
           setPick(null);
           setError(false);
         }}
+        onLostPointerCapture={(event) => {
+          if (dragStart.current?.pointerId === event.pointerId && event.buttons !== 0)
+            event.currentTarget.setPointerCapture(event.pointerId);
+        }}
         onPointerMove={drag}
         onPointerCancel={() => {
-          setStart(null);
+          dragStart.current = null;
           setBox(null);
         }}
         onPointerUp={(e) => {
           const b = drag(e);
           if (!b) return;
-          setStart(null);
+          dragStart.current = null;
           if (b.width < 5 || b.height < 5) {
             setBox(null);
             return;
@@ -218,104 +239,54 @@ export function RegionComment({
       />
       {box && (
         <div
-          className="pointer-events-none absolute rounded-md"
+          ref={anchor}
+          className="pointer-events-none absolute rounded-sm"
           style={{
             left: box.x,
             top: box.y,
             width: box.width,
             height: box.height,
-            boxShadow: `0 0 0 1.5px ${ink}, 0 0 0 3px #ffffff80, 0 0 0 9999px rgb(18 22 42 / 16%)`,
+            boxShadow: `0 0 0 1px ${ink}, 0 0 0 2px #ffffff90, 0 0 0 9999px rgb(0 0 0 / 14%)`,
           }}
-        >
-          {box.width > 22 &&
-            box.height > 22 &&
-            ["-top-1 -left-1", "-top-1 -right-1", "-bottom-1 -left-1", "-bottom-1 -right-1"].map(
-              (position) => (
-                <span
-                  key={position}
-                  className={`absolute size-2 rounded-full bg-white shadow-sm ${position}`}
-                  style={{ border: `1.5px solid ${ink}` }}
-                />
-              ),
-            )}
-        </div>
+        />
       )}
       {pick && box ? (
-        <form
-          className="absolute w-80 overflow-auto rounded-2xl border border-border/70 bg-popover px-3 py-2.5 text-xs text-popover-foreground shadow-xl"
-          style={{
-            maxWidth: "calc(100% - 16px)",
-            left: `clamp(8px, ${box.x + box.width / 2}px - 10rem, 100% - 20rem - 8px)`,
-            maxHeight: "100%",
-            ...(pick.panelHeight - box.y - box.height >= 146 ||
-            pick.panelHeight - box.y - box.height >= box.y
-              ? { top: `max(0px,min(${box.y + box.height + 12}px,100% - 134px))` }
-              : { bottom: `max(0px,min(${pick.panelHeight - box.y + 12}px,100% - 134px))` }),
-          }}
-          onSubmit={(e) => {
-            e.preventDefault();
-            void add();
-          }}
-        >
-          <div className="mb-1.5 flex items-center gap-2 text-muted-foreground">
-            {pick.screenshot ? (
-              <img
-                src={pick.screenshot.dataUrl}
-                alt={gt`Selected area attached to comment`}
-                className="h-6 w-10 shrink-0 rounded-md border bg-background object-contain"
-              />
-            ) : (
-              <Scan className="size-4" />
-            )}
-            <span className="min-w-0 truncate">{path.split("/").pop()}</span>
-            {pick.label && <span className="shrink-0">· {pick.label}</span>}
-            {!pick.screenshot && <span className="shrink-0">{gt`Coordinates only`}</span>}
-            <button
-              type="button"
-              aria-label={gt`Cancel`}
-              onClick={close}
-              className="ml-auto rounded-full p-1 hover:bg-muted hover:text-foreground"
-            >
-              <X className="size-3.5" />
-            </button>
-          </div>
-          <textarea
-            autoFocus
+        <Popover open={!setup}>
+          <PopoverPopup
+            keepMounted
+            anchor={anchor}
+            width="md"
+            padding="compact"
+            sideOffset={10}
+            initialFocus={inputRef}
             aria-label={gt`Region comment`}
-            placeholder={gt`What should change here?`}
-            className="block h-10 w-full resize-none bg-transparent px-0.5 text-sm leading-5 outline-none placeholder:text-muted-foreground"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                void add();
-              }
-            }}
-          />
-          <div className="mt-1 flex items-center justify-end gap-2">
+          >
+            <AssistantCitationCommentEditor
+              key={pick.id}
+              onVoiceSetupOpenChange={setSetup}
+              citation={{ regionId: pick.id, environmentId, projectId, comment: "" }}
+              inputRef={inputRef}
+              onSubmit={(text) => {
+                void add(text);
+                return true;
+              }}
+              onCancel={close}
+            />
             {error && (
               <span
                 role="alert"
-                className="mr-auto text-destructive"
+                className="text-xs text-destructive"
               >{gt`Could not attach crop`}</span>
             )}
-            <button
-              disabled={busy || !text.trim()}
-              className="inline-flex items-center gap-2 rounded-full bg-foreground px-3 py-1.5 font-medium text-background transition-opacity hover:opacity-85 disabled:opacity-40"
-            >
-              {gt`Add to chat`}
-              <CornerDownLeft className="size-3 opacity-70" aria-hidden />
-            </button>
-          </div>
-        </form>
+          </PopoverPopup>
+        </Popover>
       ) : (
-        !start && (
+        !box && (
           <button
             className="absolute top-3 left-1/2 -translate-x-1/2 flex items-center gap-2 whitespace-nowrap rounded-full border border-border/60 bg-popover px-3 py-1.5 text-xs text-popover-foreground shadow-md"
             onClick={close}
           >
-            <Scan className="size-3.5" style={{ color: ink }} />
+            <Scan className="size-3.5 text-muted-foreground" />
             {gt`Drag to select`}
             <kbd className="rounded border px-1 text-muted-foreground">Esc</kbd>
           </button>

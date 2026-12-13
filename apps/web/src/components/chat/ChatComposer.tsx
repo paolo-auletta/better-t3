@@ -179,6 +179,7 @@ import {
   type TerminalContextSelection,
 } from "../../lib/terminalContext";
 import {
+  replaceComposerContextReferences,
   formatComposerContextReference,
   threadContextRecord,
   toKindScopedComposerContextId,
@@ -208,6 +209,8 @@ import {
 import {
   attachmentContextRecord,
   copyableAttachmentContextRecord,
+  previewAnnotationContextReference,
+  previewAnnotationFromRecord,
   previewAnnotationContextId,
   previewAnnotationContextRecord,
   reviewCommentContextId,
@@ -876,6 +879,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     environmentId,
     cwd: gitCwd ?? undefined,
     projectId: activeProjectId ?? undefined,
+    updateAnnotation: (annotation: PreviewAnnotationPayload) => {
+      promptHistoryPositionRef.current = null;
+      const reference = previewAnnotationContextReference(annotation);
+      const next = replaceComposerContextReferences(promptRef.current, (ref) =>
+        ref.contextId === reference.contextId
+          ? formatInlineContextReference(reference)
+          : ref.source,
+      );
+      addComposerDraftPreviewAnnotation(composerDraftTarget, annotation, {
+        appendReference: false,
+      });
+      promptRef.current = next;
+      setComposerDraftPrompt(composerDraftTarget, next);
+    },
     expandImage: (imageId: string) => {
       const preview =
         buildExpandedImagePreview(
@@ -1624,6 +1641,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     loadThreadTranscript,
     countReservedAttachments,
     countReservedAttachmentsStable,
+    importAttachmentRecord,
     importContextRecords,
     importContextFragment,
     importContextFragmentStable,
@@ -2773,10 +2791,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     (targetKey: string, edge: "start" | "end") =>
       composerDraftTargetKey === targetKey &&
       pendingUserInputs.length === 0 &&
-      composerImagesRef.current.length === 0 &&
+      ((composerImagesRef.current.length === 0 && composerPreviewAnnotations.length === 0) ||
+        (promptHistoryPositionRef.current?.targetKey === targetKey &&
+          promptHistoryPositionRef.current.position.recalled === promptRef.current &&
+          composerImagesRef.current.every((image) =>
+            composerPreviewAnnotations.some((note) => note.id === image.id),
+          ))) &&
       composerFilesRef.current.length === 0 &&
       composerTerminalContextsRef.current.length === 0 &&
-      composerPreviewAnnotations.length === 0 &&
       composerReviewComments.length === 0 &&
       composerEditorRef.current?.isCaretOnVisualEdge(edge) === true,
   );
@@ -2799,6 +2821,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       isLiteralPendingAnswer,
       readPromptHistory,
       canRecallPromptHistory,
+      restoreAnnotations: (annotations) => {
+        for (const note of composerPreviewAnnotations) {
+          removeComposerDraftPreviewAnnotation(composerDraftTarget, note.id);
+          removeComposerImageFromDraft(note.id);
+        }
+        for (const { record, image } of annotations ?? []) {
+          const note = previewAnnotationFromRecord(record);
+          addComposerDraftPreviewAnnotation(composerDraftTarget, note, { appendReference: false });
+          if (image) void importAttachmentRecord(image, note.id, environmentId);
+        }
+      },
       pendingPromptHistoryRef,
       promptHistoryPositionRef,
       composerDraftTarget,

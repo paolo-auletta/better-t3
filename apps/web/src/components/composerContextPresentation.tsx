@@ -15,7 +15,7 @@ import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments"
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { videoMimeType } from "@t3tools/shared/video";
 import { MessageCircleIcon, MousePointerClickIcon } from "lucide-react";
-import { createContext, type ReactElement, type ReactNode, use } from "react";
+import { createContext, type ReactElement, type ReactNode, use, useRef, useState } from "react";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
 import { ComposerContextActionsContext } from "./composerContextActions";
@@ -55,7 +55,12 @@ import {
   createContextPresentationRegistry,
   type ContextPresentationCapability,
 } from "./contextPresentationRegistry";
-import type { ContextChipKind } from "./ContextChip";
+import {
+  AssistantCitationCommentEditor,
+  type AssistantCitationCommentEditorHandle,
+} from "./chat/AssistantCitationCommentEditor";
+import { Popover, PopoverTrigger, PopoverPopup } from "./ui/popover";
+import { ContextChip as Chip, ContextChipLabel, type ContextChipKind } from "./ContextChip";
 import {
   ContextChipPopover,
   ContextChipShell,
@@ -472,6 +477,82 @@ function PreviewAnnotationContextChip(props: {
   detailsMode: ContextPresentationCapability["details"];
 }) {
   const m = useMessages();
+  const gt = useGT();
+  const { environmentId, updateAnnotation } = use(ComposerContextActionsContext);
+  const [open, setOpen] = useState(false);
+  const [setup, setSetup] = useState(false);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const editor = useRef<AssistantCitationCommentEditorHandle>(null);
+  const { annotation } = props;
+  if (
+    environmentId &&
+    updateAnnotation &&
+    annotation.regions.length &&
+    annotation.id.startsWith("file-comment-")
+  ) {
+    // Older drafts and sent messages encode the crop location on the last line.
+    const location = annotation.comment.match(/(?:^|\n)(\[[^\n]*top-left \([^\n]+\])$/)?.[1];
+    const comment = location
+      ? annotation.comment.slice(0, -location.length).trimEnd()
+      : annotation.comment;
+    const save = (text: string) => {
+      updateAnnotation({
+        ...annotation,
+        comment: [text.trim(), location].filter(Boolean).join("\n"),
+      });
+      setOpen(false);
+      return true;
+    };
+    return (
+      <Popover
+        open={open && !setup}
+        onOpenChange={(next) => {
+          if (!next && (setup || editor.current?.finish(save) || editor.current?.confirmDiscard()))
+            return;
+          setOpen(next);
+        }}
+      >
+        <PopoverTrigger
+          render={
+            <Chip
+              kind="preview-annotation"
+              render={<button type="button" />}
+              aria-label={gt`Edit region comment: ${{ comment }}`}
+            />
+          }
+        >
+          <MousePointerClickIcon />
+          <ContextChipLabel>{comment || annotation.pageTitle}</ContextChipLabel>
+        </PopoverTrigger>
+        {open && (
+          <PopoverPopup
+            keepMounted
+            side="top"
+            width="md"
+            padding="compact"
+            initialFocus={inputRef}
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            {props.screenshot?.previewUrl && (
+              <img
+                className="mb-2 max-h-40 w-full rounded-md object-contain"
+                src={props.screenshot.previewUrl}
+                alt={gt`Annotated preview crop`}
+              />
+            )}
+            <AssistantCitationCommentEditor
+              inputRef={inputRef}
+              editorRef={editor}
+              citation={{ regionId: annotation.id, environmentId, comment }}
+              onVoiceSetupOpenChange={setSetup}
+              onSubmit={save}
+              onCancel={() => setOpen(false)}
+            />
+          </PopoverPopup>
+        )}
+      </Popover>
+    );
+  }
   return (
     <ContextChip
       icon={<MousePointerClickIcon />}

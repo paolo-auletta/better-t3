@@ -507,6 +507,7 @@ export function useComposerContextImport(input: {
     loadThreadTranscript,
     countReservedAttachments,
     countReservedAttachmentsStable,
+    importAttachmentRecord,
     importContextRecords,
     importContextFragment,
     importContextFragmentStable,

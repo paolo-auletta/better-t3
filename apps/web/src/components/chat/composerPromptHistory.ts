@@ -1,5 +1,7 @@
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
 import {
+  ImageContextRecord,
+  PreviewAnnotationContextRecord,
   EnvironmentContextRecord,
   type OrchestrationMessageContext,
   ThreadContextRecord,
@@ -29,6 +31,10 @@ type ComposerPromptHistoryMessage = Parameters<typeof resolveUserMessagePresenta
 
 /** Thread and machine mentions; the draft holds these records, so recall can restore their chips. */
 export interface ComposerPromptHistoryMentions {
+  readonly annotations?: ReadonlyArray<{
+    record: PreviewAnnotationContextRecord;
+    image: ImageContextRecord | undefined;
+  }>;
   readonly threadContexts: ReadonlyArray<ThreadContextRecord>;
   readonly environmentContexts: ReadonlyArray<EnvironmentContextRecord>;
 }
@@ -197,11 +203,35 @@ export function buildComposerPromptHistoryEntries(
     if (message.role !== "user") continue;
     // Automations and other agents send user-role messages; recall only what the user typed.
     if (resolveUserMessagePresentation(message).attribution !== null) continue;
-    const { prompt, mentions } = recallComposerMessage(message);
+    const records = message.context?.records ?? [];
+    const annotations = records.filter(Schema.is(PreviewAnnotationContextRecord));
+    const images = records.filter(Schema.is(ImageContextRecord));
+    const ids = new Set(annotations.map((record) => record.contextId));
+    const chips = new Map(
+      collectComposerContextReferences(message.text)
+        .filter((ref) => ids.has(ref.contextId))
+        .map((ref) => [ref.contextId, ref.source]),
+    );
+    const { prompt, mentions } = recallComposerMessage(message, chips);
     if (prompt.length === 0) continue;
-    const entry = { id: message.id, prompt, mentions };
+    const retained = annotations
+      .filter((record) => chips.has(record.contextId))
+      .map((record) => ({
+        record,
+        image: images.find((image) => image.contextId === record.screenshotContextId),
+      }));
+    const entry = {
+      id: message.id,
+      prompt,
+      mentions: retained.length ? { ...mentions, annotations: retained } : mentions,
+    };
     const previous = entries[entries.length - 1];
-    if (previous && previous.prompt === prompt) {
+    if (
+      previous &&
+      previous.prompt === prompt &&
+      !retained.length &&
+      !previous.mentions.annotations
+    ) {
       entries[entries.length - 1] = entry;
       continue;
     }

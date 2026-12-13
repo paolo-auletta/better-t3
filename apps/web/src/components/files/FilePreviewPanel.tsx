@@ -1917,6 +1917,8 @@ function FilePreviewPanelContent({
         >
           {previewPath && commentPath === previewPath ? (
             <RegionComment
+              environmentId={environmentId}
+              projectId={projectId}
               key={previewPath}
               path={attachment?.name ?? absolutePath ?? previewPath}
               target={composerDraftTarget}
