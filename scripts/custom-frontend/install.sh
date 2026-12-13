@@ -24,7 +24,8 @@ UPDATE_LABEL=local.t3code.custom-frontend.update
 SERVICE_LABEL=local.t3code.custom-frontend.service
 SERVICE="$STATE/service"
 SWITCH="$SERVICE/apps/web/scripts/custom-frontend/frontendSwitch.ts"
-LOGIN=$(sed -n 's/^T3CODE_GITHUB_LOGIN=//p' "$REPO/.env" 2>/dev/null | tail -1)
+# .env is optional: without it the calendar uses the gh CLI's active account.
+LOGIN=$( (sed -n 's/^T3CODE_GITHUB_LOGIN=//p' "$REPO/.env" 2>/dev/null || true) | tail -1)
 
 [ -d "$APP" ] || { echo "No app at $APP (set T3CODE_APP)"; exit 1; }
 [ -x "$NODE_BIN" ] || { echo "Missing $NODE_BIN (run: nvm install $NODE_VERSION)"; exit 1; }
