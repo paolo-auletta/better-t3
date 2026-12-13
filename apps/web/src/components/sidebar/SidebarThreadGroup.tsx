@@ -1,3 +1,4 @@
+import { sidebarGroupMotionTiming } from "../Sidebar.motion";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
@@ -303,9 +304,12 @@ export function SidebarThreadGroup(props: {
           )}
         >
           <ChevronDownIcon
+            style={{
+              transitionDuration: `${sidebarGroupMotionTiming.duration}ms`,
+              transitionTimingFunction: sidebarGroupMotionTiming.easing,
+            }}
             className={cn(
-              // Turns with the rows' 150 ms unfold, so the heading and its rows move as one.
-              "size-3 shrink-0 text-icon-muted transition-transform duration-150 ease-out motion-reduce:transition-none",
+              "size-3 shrink-0 text-icon-muted transition-transform motion-reduce:transition-none",
               collapsed && "-rotate-90",
             )}
           />
