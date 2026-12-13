@@ -106,6 +106,7 @@ import {
   METRIC_OPTIONS,
   WINDOW_OPTIONS,
   resolveUsageShortcut,
+  usageEscapeCloses,
   usageShortcutBlocked,
   windowOptionForDigit,
   type UsageMetric,
@@ -318,7 +319,8 @@ export function UsagePage() {
       return;
 
     const command = resolveUsageShortcut(event, keybindings);
-    if (command === "usage.open") {
+    // Escape leaves the page like pressing its toggle shortcut again.
+    if (command === "usage.open" || usageEscapeCloses(event)) {
       event.preventDefault();
       event.stopPropagation();
       void navigateToMainApp();

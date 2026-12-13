@@ -18,16 +18,35 @@ export const WINDOW_OPTIONS = [
 ] as const;
 
 /** Whether a key pressed in this element belongs to it (typing, or a menu or dialog of its own). */
+/** Dialogs, menus and popovers that sit over the page and take their own keys. */
+const OVERLAY_SELECTOR =
+  '[role="dialog"]:not([data-app-modal]), [aria-modal="true"]:not([data-app-modal]), [data-slot$="popup"]:not([data-app-modal])';
+
 export function usageShortcutBlocked(target: EventTarget | null) {
   return (
+    typeof HTMLElement !== "undefined" &&
     target instanceof HTMLElement &&
     (target.tagName === "INPUT" ||
       target.tagName === "TEXTAREA" ||
       target.tagName === "SELECT" ||
       target.isContentEditable ||
-      target.closest(
-        '[role="dialog"]:not([data-app-modal]), [aria-modal="true"]:not([data-app-modal]), [data-slot$="popup"]:not([data-app-modal])',
-      ) !== null)
+      target.closest(OVERLAY_SELECTOR) !== null)
+  );
+}
+
+/**
+ * Whether a bare Escape should close the usage page, as its toggle shortcut does. An open
+ * dialog, menu or popover takes the Escape first, wherever focus is, and so does a text field.
+ */
+export function usageEscapeCloses(event: KeyboardEvent, root: ParentNode = document) {
+  return (
+    event.key === "Escape" &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.shiftKey &&
+    !usageShortcutBlocked(event.target) &&
+    root.querySelector(OVERLAY_SELECTOR) === null
   );
 }
 

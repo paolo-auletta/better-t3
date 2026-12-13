@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { windowOptionForDigit } from "./usageShortcuts.ts";
+import { usageEscapeCloses, windowOptionForDigit } from "./usageShortcuts.ts";
 
 const press = (key: string, code: string, modifiers: Partial<Record<string, boolean>> = {}) => ({
   key,
@@ -27,5 +27,30 @@ describe("windowOptionForDigit", () => {
     expect(windowOptionForDigit(press("1", "Digit1", { metaKey: true }))).toBeUndefined();
     expect(windowOptionForDigit(press("!", "Digit1", { shiftKey: true }))).toBeUndefined();
     expect(windowOptionForDigit(press("5", "Digit5"))).toBeUndefined();
+  });
+});
+
+describe("usageEscapeCloses", () => {
+  const escape = (modifiers: Partial<Record<string, boolean>> = {}) =>
+    ({ ...press("Escape", "Escape", modifiers), target: null }) as unknown as KeyboardEvent;
+  const page = (overlayOpen: boolean) =>
+    ({ querySelector: () => (overlayOpen ? {} : null) }) as unknown as ParentNode;
+
+  it("closes the page on a bare Escape", () => {
+    expect(usageEscapeCloses(escape(), page(false))).toBe(true);
+  });
+
+  it("leaves Escape to an open menu, popover or dialog", () => {
+    expect(usageEscapeCloses(escape(), page(true))).toBe(false);
+  });
+
+  it("ignores other keys and modified Escape", () => {
+    expect(usageEscapeCloses(escape({ shiftKey: true }), page(false))).toBe(false);
+    expect(
+      usageEscapeCloses(
+        { ...press("q", "KeyQ"), target: null } as unknown as KeyboardEvent,
+        page(false),
+      ),
+    ).toBe(false);
   });
 });
