@@ -84,8 +84,9 @@ fi
 ok "Branch $branch, based on $base"
 
 step "Installing the background services"
-T3CODE_APP="$APP" T3CODE_NODE_VERSION="$NODE_VERSION" bash "$REPO/scripts/custom-frontend/install.sh" |
-  sed 's/^/  /'
+T3CODE_APP="$APP" T3CODE_NODE_VERSION="$NODE_VERSION" bash "$REPO/scripts/custom-frontend/install.sh" 2>&1 |
+  sed 's/^/  /' || die "install.sh failed (see its output above)." \
+  "bash -x \"$REPO/scripts/custom-frontend/install.sh\" shows the failing line"
 
 step "Building the frontend for T3 Code $version (a few minutes the first time)"
 echo "  Follow along in another terminal: tail -f \"$LOG\""
