@@ -35,27 +35,38 @@ async function settled(router: AnyRouter, navigation: Promise<void>) {
 }
 
 describe("main app return location", () => {
-  it("closes Usage without leaving the current document when the app started with history", async () => {
+  it("closes Settings without leaving the current document when the app started with history", async () => {
     await using screen = await render(<ReturnControls />, { router: "/" });
     const router = screen.router!;
     await settled(router, router.navigate({ href: THREAD_PATH }));
     using _tracking = { [Symbol.dispose]: startMainAppLocationTracking(router) };
     using go = vi.spyOn(router.history, "go");
 
-    await settled(router, router.navigate({ href: "/usage" }));
+    await settled(router, router.navigate({ href: "/settings" }));
     await userEvent.click(screen.getByRole("button", { name: "Close modal" }));
     await vi.waitFor(() => expect(router.state.location.pathname).toBe(THREAD_PATH));
     // Only the thread's own entry, never the entry before this document.
     expect(go.mock.calls).toEqual([[-1]]);
   });
 
+  // Usage is a full page like Pull requests, so Back leaves it for the thread before it.
+  it("returns from Usage to the thread it was opened from", async () => {
+    await using screen = await render(<ReturnControls />, { router: THREAD_PATH });
+    const router = screen.router!;
+    using _tracking = { [Symbol.dispose]: startMainAppLocationTracking(router) };
+
+    await settled(router, router.navigate({ href: "/usage" }));
+    await userEvent.click(screen.getByRole("button", { name: "Back to app" }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe(THREAD_PATH));
+  });
+
   // Client navigation drops the trailing slash; only a page load keeps it in the pathname.
-  it("closes Usage loaded at its trailing-slash URL", async () => {
+  it("does not return Back to Usage loaded at its trailing-slash URL", async () => {
     await using screen = await render(<ReturnControls />, { router: "/usage/" });
     const router = screen.router!;
     using _tracking = { [Symbol.dispose]: startMainAppLocationTracking(router) };
 
-    await userEvent.click(screen.getByRole("button", { name: "Close modal" }));
+    await userEvent.click(screen.getByRole("button", { name: "Back to app" }));
     await vi.waitFor(() => expect(router.state.location.pathname).not.toMatch(/^\/usage\/?$/));
   });
 
