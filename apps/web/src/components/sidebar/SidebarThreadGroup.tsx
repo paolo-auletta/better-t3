@@ -1,4 +1,3 @@
-import { sidebarGroupMotionTiming } from "../Sidebar.motion";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
@@ -179,6 +178,8 @@ export function useSidebarOutlines(input: {
     groupOutlinesByGroup: new Map(
       [...outlines.values()].map((outline) => [outline.group.id, outline]),
     ),
+    /** Stable key of the collapsed group set; changes only when a group expands or collapses. */
+    collapsedGroupsKey: [...collapsed].join(","),
     toggleGroup,
     orderedThreadKeys:
       collapsed.size === 0
@@ -304,14 +305,7 @@ export function SidebarThreadGroup(props: {
           )}
         >
           <ChevronDownIcon
-            style={{
-              transitionDuration: `${sidebarGroupMotionTiming.duration}ms`,
-              transitionTimingFunction: sidebarGroupMotionTiming.easing,
-            }}
-            className={cn(
-              "size-3 shrink-0 text-icon-muted transition-transform motion-reduce:transition-none",
-              collapsed && "-rotate-90",
-            )}
+            className={cn("size-3 shrink-0 text-icon-muted", collapsed && "-rotate-90")}
           />
           <span className="min-w-0 flex-1 truncate">{group.name}</span>
           {dot ? (

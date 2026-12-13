@@ -1077,3 +1077,65 @@ describe("sidebar thread card layout", () => {
     expect(withoutBadgeRow.querySelector('[role="img"][aria-label*="subagent"]')).toBeNull();
   });
 });
+
+describe("sidebar thread group toggle", () => {
+  it("opens and closes a group instantly without animating the list", async () => {
+    await using _viewport = await useDesktopViewport();
+    const proj = project("Project One");
+    const members = ["First grouped thread", "Second grouped thread"].map((title, index) =>
+      makeThreadFixture({
+        environmentId: proj.environmentId,
+        id: ThreadId.make(`group-instant-${index}`),
+        projectId: proj.id,
+        title,
+        group: { id: "instant-group", name: "Instant Group" },
+        createdAt: `2026-01-01T00:0${index}:00.000Z`,
+      }),
+    );
+    const following = makeThreadFixture({
+      environmentId: proj.environmentId,
+      id: ThreadId.make("group-instant-after"),
+      projectId: proj.id,
+      title: "Following thread",
+      createdAt: "2025-01-01T00:00:00.000Z",
+    });
+
+    vi.mocked(useProjects).mockReturnValue([proj]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([...members, following]);
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: { environmentId: proj.environmentId, projectId: proj.id },
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn().mockResolvedValue(null),
+      routeDraftId: null,
+      routeThreadRef: null,
+    });
+
+    await using screen = await render(
+      <SidebarProvider>
+        <div className="flex w-80 min-w-0 flex-col overflow-hidden">
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </div>
+      </SidebarProvider>,
+    );
+
+    const heading = screen.getByRole("button", { name: /^Instant Group\s*2$/ });
+    await expect.element(heading).toBeVisible();
+    const list = heading.element().closest("ul")!;
+    for (const animation of list.getAnimations({ subtree: true })) animation.finish();
+
+    using animateSpy = vi.spyOn(Element.prototype, "animate");
+
+    await userEvent.click(heading);
+    expect(heading.element().getAttribute("aria-expanded")).toBe("false");
+    expect(animateSpy).not.toHaveBeenCalled();
+    expect(list.querySelectorAll(':scope > [aria-hidden="true"]')).toHaveLength(0);
+
+    await userEvent.click(heading);
+    expect(heading.element().getAttribute("aria-expanded")).toBe("true");
+    expect(animateSpy).not.toHaveBeenCalled();
+    expect(list.querySelectorAll(':scope > [aria-hidden="true"]')).toHaveLength(0);
+  });
+});
