@@ -92,7 +92,6 @@ import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageProviderChart } from "./UsageProviderChart";
 import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
 import { makeRangeWindow, UsageDateRangePicker, type UsageDayRange } from "./UsageDateRangePicker";
-import { UsageProviderStrip } from "./UsageProviderStrip";
 import { UsageShareBar } from "./UsageShareBar";
 import {
   breakdownHourLabel,
@@ -703,54 +702,24 @@ function UsageOverview({
             ) : null}
           </div>
           {rankedProviders.length > 0 ? (
-            <UsageProviderStrip className="@3xl/usage-page:flex-1">
+            // Every provider at a glance, as a compact grid; sessions and tokens live in the table.
+            <ul className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-6 gap-y-3 @3xl/usage-page:flex-1 @3xl/usage-page:grid-cols-[repeat(auto-fit,minmax(10rem,13rem))] @3xl/usage-page:justify-end">
               {rankedProviders.map((provider) => {
                 const totals = merged.providers.find((entry) => entry.provider === provider);
                 const share =
                   metric === "cost" ? (totals?.costShare ?? 0) : (totals?.tokenShare ?? 0);
-                const providerSessions = totals?.sessions ?? 0;
-                const formatted = formatCount(providerSessions, locale);
-                const sessionLabel = gt`${plural(
-                  { count: providerSessions },
-                  { one: part`${{ formatted }} session`, other: part`${{ formatted }} sessions` },
-                )}`;
                 const providerLoading = loadingProviders.has(provider);
                 const awaitingData = providerLoading && !providersWithData.has(provider);
-                const color = PROVIDER_PRESENTATION[provider].color;
                 return (
-                  <li
-                    key={provider}
-                    className="flex w-(--usage-provider-card) shrink-0 snap-start flex-col gap-2"
-                  >
-                    <div className="flex min-w-0 items-center gap-2 text-sm text-foreground">
-                      <ProviderMark provider={provider} className="size-4" />
-                      <span className="min-w-0 truncate">
+                  <li key={provider} className="flex min-w-0 flex-col gap-1.5">
+                    <div className="flex min-w-0 items-center gap-2 text-sm">
+                      <ProviderMark provider={provider} className="size-3.5 shrink-0" />
+                      <span className="min-w-0 truncate text-muted-foreground">
                         {PROVIDER_PRESENTATION[provider].label}
                       </span>
                       <span
                         className={cn(
-                          "ms-auto shrink-0 text-xs text-muted-foreground tabular-nums",
-                          figureClass(providerLoading),
-                          awaitingData && "invisible",
-                        )}
-                      >
-                        {formatPercent(share, undefined, locale)}
-                      </span>
-                    </div>
-                    {/* The provider's share, in its chart color: the legend for the chart below. */}
-                    <div aria-hidden className="h-1 overflow-hidden rounded-full bg-muted">
-                      <div
-                        className="h-full rounded-full transition-[width] duration-300"
-                        style={{
-                          width: `${Math.max(awaitingData ? 0 : share * 100, share > 0 ? 2 : 0)}%`,
-                          backgroundColor: color,
-                        }}
-                      />
-                    </div>
-                    <div className="flex min-w-0 items-baseline justify-between gap-2">
-                      <span
-                        className={cn(
-                          "shrink-0 text-sm font-medium text-foreground tabular-nums",
+                          "ms-auto shrink-0 font-medium text-foreground tabular-nums",
                           figureClass(providerLoading),
                         )}
                       >
@@ -760,22 +729,32 @@ function UsageOverview({
                             ? formatUsd(totals?.costUsd ?? 0, locale)
                             : formatTokens(totals?.totalTokens ?? 0, locale)}
                       </span>
+                    </div>
+                    {/* The share, in the provider's chart color: the legend for the chart below. */}
+                    <div className="flex items-center gap-2">
+                      <div aria-hidden className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
+                        <div
+                          className="h-full rounded-full transition-[width] duration-300"
+                          style={{
+                            width: `${Math.max(awaitingData ? 0 : share * 100, share > 0 ? 2 : 0)}%`,
+                            backgroundColor: PROVIDER_PRESENTATION[provider].color,
+                          }}
+                        />
+                      </div>
                       <span
                         className={cn(
-                          "min-w-0 truncate text-xs text-muted-foreground tabular-nums",
+                          "shrink-0 text-xs text-muted-foreground tabular-nums",
                           figureClass(providerLoading),
                           awaitingData && "invisible",
                         )}
                       >
-                        {metric === "cost"
-                          ? gt`${{ sessions: sessionLabel }} · ${{ tokens: formatTokens(totals?.totalTokens ?? 0, locale) }}`
-                          : gt`${{ sessions: sessionLabel }} · ${{ cost: formatUsd(totals?.costUsd ?? 0, locale) }}`}
+                        {formatPercent(share, undefined, locale)}
                       </span>
                     </div>
                   </li>
                 );
               })}
-            </UsageProviderStrip>
+            </ul>
           ) : null}
         </div>
 
