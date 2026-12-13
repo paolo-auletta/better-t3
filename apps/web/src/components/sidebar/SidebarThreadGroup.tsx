@@ -46,7 +46,6 @@ import {
   SIDEBAR_SORTABLE_DRAG_DISABLED,
   SIDEBAR_SORTABLE_DRAG_ENABLED,
 } from "./SidebarThreadRow";
-import { Button } from "../ui/button";
 import {
   Menu,
   MenuItem,
@@ -258,8 +257,8 @@ export function SidebarThreadGroup(props: {
       ref={setNodeRef}
       // The gap above is padding: the drag preview sums row heights and ignores margins.
       className={cn(
-        "flex h-9 shrink-0 list-none items-center gap-1 pt-1",
-        dragging && "relative z-20 rounded-md bg-sidebar shadow-lg",
+        "group/thread-group relative flex h-9 shrink-0 list-none items-center pt-1",
+        dragging && "z-20 rounded-md bg-sidebar shadow-lg",
       )}
       style={{
         transform: props.contextDrag ? undefined : CSS.Translate.toString(transform),
@@ -289,10 +288,15 @@ export function SidebarThreadGroup(props: {
         aria-expanded={!collapsed}
         onClick={props.onToggle}
         className={cn(
-          "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1.5 text-left text-sm font-medium outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          // Ends where a card's content does, so the count lines up with the threads' times.
+          "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md ps-1.5 pe-(--sidebar-row-content-inset) text-left text-sm font-medium outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
           active
             ? "text-sidebar-foreground"
             : "text-sidebar-foreground/75 hover:text-sidebar-foreground",
+          // The ⋯ button sits over the heading but outside this button, so pointing at it would
+          // drop the heading's hover look; it and the open menu belong to the whole heading.
+          "group-has-[[data-sidebar-action-for]:hover]/thread-group:bg-sidebar-row-hover group-has-[[data-sidebar-action-for]:hover]/thread-group:text-sidebar-foreground",
+          menuOpen && "bg-sidebar-row-hover text-sidebar-foreground",
         )}
       >
         <ChevronDownIcon
@@ -319,7 +323,16 @@ export function SidebarThreadGroup(props: {
             {sharedWake}
           </span>
         ) : null}
-        <span className="text-xs font-normal text-secondary-label tabular-nums">
+        {/* The status slot of a thread row: the ⋯ button takes its place on hover or focus. Always
+            as wide as the button's icon, so nothing shifts when they swap. */}
+        <span
+          className={cn(
+            "flex min-w-4 shrink-0 justify-end text-xs font-normal text-secondary-label tabular-nums",
+            // Swapped instantly, behind real hover, as a thread card swaps its time for controls.
+            "group-any-hover/thread-group:invisible group-has-[[data-sidebar-action-for]:focus-visible]/thread-group:invisible pointer-coarse:invisible",
+            menuOpen && "invisible",
+          )}
+        >
           {members.length}
           {props.outline.partial ? "+" : null}
         </span>
@@ -334,18 +347,32 @@ export function SidebarThreadGroup(props: {
           setMenuOpen(open);
         }}
       >
-        <MenuTrigger
-          render={
-            <Button
-              data-sidebar-action-for={id}
-              size="icon-xs"
-              variant="ghost-muted"
-              aria-label={gt`Group actions for ${{ name: group.name }}`}
-            />
-          }
+        {/* Over the count, outside the toggle button, so a click opens the menu and never folds the
+            group. Below the li's top padding, so it centers on the heading's surface. */}
+        <span
+          className={cn(
+            // Clicks around the button reach the heading; only the button takes its own.
+            "pointer-events-none absolute end-1 top-1 bottom-0 flex items-stretch opacity-0",
+            "group-any-hover/thread-group:opacity-100 has-[:focus-visible]:opacity-100 pointer-coarse:opacity-100",
+            menuOpen && "opacity-100",
+          )}
         >
-          <EllipsisIcon />
-        </MenuTrigger>
+          <MenuTrigger
+            render={
+              // Lights up like a thread row's Snooze and Settle: the icon fills with color and the
+              // heading behind it carries the highlight. Its padding puts the icon's right edge
+              // where the count's is.
+              <button
+                type="button"
+                data-sidebar-action-for={id}
+                aria-label={gt`Group actions for ${{ name: group.name }}`}
+                className="pointer-events-auto inline-flex h-full cursor-pointer items-center rounded-md bg-transparent px-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:text-foreground"
+              />
+            }
+          >
+            <EllipsisIcon aria-hidden className="size-4" />
+          </MenuTrigger>
+        </span>
         <MenuPopup
           align={menuPoint ? "start" : "end"}
           {...(menuPoint

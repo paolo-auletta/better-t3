@@ -4015,15 +4015,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       const isCard =
                         section === "active" || section === "pinned" || section === "working";
                       const outline = outlines.get(threadKey);
-                      const rowVariant = outline
-                        ? "outline"
-                        : folderRow
-                          ? folderRowsMultiline
-                            ? "folder-multiline"
-                            : "folder"
-                          : isCard
-                            ? "card"
-                            : "slim";
+                      // Grouped threads keep the card's custom layout where other rows are cards;
+                      // only the slim shelves use the compact outline row.
+                      const groupedCard = outline !== undefined && isCard;
+                      const rowVariant = groupedCard
+                        ? "card"
+                        : outline
+                          ? "outline"
+                          : folderRow
+                            ? folderRowsMultiline
+                              ? "folder-multiline"
+                              : "folder"
+                            : isCard
+                              ? "card"
+                              : "slim";
                       return (
                         <MemoSortableThreadRow
                           key={threadKey}
@@ -4036,7 +4041,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           }
                           thread={thread}
                           variant={rowVariant}
-                          showsModelName={outline?.differences.model}
+                          inGroup={groupedCard}
+                          showsModelName={!groupedCard && outline?.differences.model}
                           lastInGroup={outline?.members.at(-1) === thread}
                           followsGroupDrag={outline !== undefined && outline === draggedOutline}
                           dragInGroup={
@@ -4046,7 +4052,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               : null
                           }
                           activeGroup={outline?.active}
-                          layout={outline?.differences.layout ?? rowLayout}
+                          layout={
+                            groupedCard ? rowLayout : (outline?.differences.layout ?? rowLayout)
+                          }
                           navigationParent={
                             outline?.id ??
                             folderRow ??

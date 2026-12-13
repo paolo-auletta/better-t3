@@ -667,6 +667,36 @@ const TOP_STATUS_ICONS = {
   woke: AlarmClockIcon,
 } as const;
 
+/**
+ * The rail and branch joining a row to its group's heading. One opacity group: the rail and the
+ * branch share pixels where they meet, and two translucent lines add up there. It ends at the row
+ * surface.
+ */
+function GroupConnector(props: {
+  active: boolean | undefined;
+  last: boolean | undefined;
+  branchClassName: string;
+}) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "pointer-events-none absolute start-3 -top-px bottom-0 w-2",
+        "text-sidebar-foreground",
+        props.active ? "opacity-40" : "opacity-20",
+      )}
+    >
+      {props.last ? null : <span className="absolute inset-y-0 start-0 w-px bg-current" />}
+      <span
+        className={cn(
+          "absolute start-0 top-0 w-full rounded-es border-s border-b border-current",
+          props.branchClassName,
+        )}
+      />
+    </span>
+  );
+}
+
 function TopStatusIcon(props: { icon: keyof typeof TOP_STATUS_ICONS; className: string }) {
   const Icon = TOP_STATUS_ICONS[props.icon];
   return <Icon aria-hidden className={cn("shrink-0", props.className)} />;
@@ -688,6 +718,11 @@ type SidebarThreadRowProps = {
   dragInGroup?: boolean | null | undefined;
   /** Outline rows: the open thread is in this group. */
   activeGroup?: boolean | undefined;
+  /**
+   * A card row under a thread group: it keeps the card's layout and draws the group's connector,
+   * like an outline row. `lastInGroup` and `activeGroup` style the connector.
+   */
+  inGroup?: boolean | undefined;
   layout: SidebarRowLayout;
   navigationParent?: string | undefined;
   variantAction: SidebarSweepAction;
@@ -1808,22 +1843,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         )}
       >
         {outline && props.dragInGroup !== false ? (
-          // One opacity group: the rail and the branch share pixels where they meet, and two
-          // translucent lines add up there. It ends at the row surface.
-          <span
-            aria-hidden
-            className={cn(
-              "pointer-events-none absolute start-3 -top-px bottom-0 w-2",
-              "text-sidebar-foreground",
-              props.activeGroup ? "opacity-40" : "opacity-20",
-            )}
-          >
-            {props.lastInGroup ? null : (
-              <span className="absolute inset-y-0 start-0 w-px bg-current" />
-            )}
-            {/* Meets the middle of the title line at any interface font size. */}
-            <span className="absolute start-0 top-0 h-[calc(--spacing(4.5)+1px)] w-full rounded-es border-s border-b border-current" />
-          </span>
+          <GroupConnector
+            active={props.activeGroup}
+            last={props.lastInGroup}
+            // Meets the middle of the title line at any interface font size.
+            branchClassName="h-[calc(--spacing(4.5)+1px)]"
+          />
         ) : null}
         <ThreadHoverCardTrigger
           card={detailsTooltip}
@@ -2087,12 +2112,27 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       // The hints are the rendered heights inside py-0.5. Revealing the open thread measures rows
       // that have not rendered yet, so a hint off by a pixel lands it a pixel short per row above.
       className={cn(
-        "list-none py-0.5 [content-visibility:auto]",
+        "list-none py-0.5",
+        // content-visibility clips a box's contents to that box, and the group connector crosses
+        // the 1px gap above the row. Groups are short, so their cards always paint.
+        !props.inGroup && "[content-visibility:auto]",
         sortable?.isDragging && "relative z-20",
-        props.dragInGroup && "ps-5",
+        props.followsGroupDrag && "z-20 bg-sidebar",
+        // A dragged row sits at the depth the drop gives it.
+        (props.dragInGroup ?? props.inGroup) && "ps-5",
+        props.inGroup && "relative",
       )}
       style={{ ...sortableRootProps.style, containIntrinsicSize: `auto ${cardHeight}` }}
     >
+      {props.inGroup && props.dragInGroup !== false ? (
+        <GroupConnector
+          active={props.activeGroup}
+          last={props.lastInGroup}
+          // Meets the middle of the card's first line: the li's padding, the card's inset, and
+          // half the line.
+          branchClassName="h-[calc(--spacing(0.5)+var(--sidebar-content-inset)+--spacing(2.5)+1px)]"
+        />
+      ) : null}
       <ThreadHoverCardTrigger
         card={detailsTooltip}
         disabled={isRenaming || snoozeMenuOpen || sortable?.isDragging || props.preview}
