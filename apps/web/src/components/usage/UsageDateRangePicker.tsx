@@ -4,7 +4,7 @@ import {
   type UsageSummaryInput,
 } from "@t3tools/contracts";
 import { formatDayShort, makeWindow } from "@t3tools/shared/usageFormat";
-import { CalendarDaysIcon, ChevronDownIcon } from "lucide-react";
+import { CalendarDaysIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { T, useGT, useLocale, useMessages } from "gt-react";
 import { useState, type ReactNode } from "react";
 import type { DateRange } from "@daypicker/react";
@@ -15,6 +15,7 @@ import { Button } from "../ui/button";
 import { Calendar } from "../ui/calendar";
 import { MenuShortcut } from "../ui/menu";
 import { resolveShortcutCommand } from "../../keybindings";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { WINDOW_OPTIONS, windowOptionForDigit } from "./usageShortcuts";
 
@@ -83,7 +84,10 @@ export function UsageDateRangePicker({
   const gt = useGT();
   const m = useMessages();
   const locale = useLocale();
+  const narrow = useMediaQuery("max-sm");
   const [open, setOpen] = useState(false);
+  // The calendar shows only once Custom range is chosen; until then the picker is a short list.
+  const [custom, setCustom] = useState(false);
   const [draft, setDraft] = useState<DateRange | undefined>(undefined);
   // Read when the picker opens, so a page left open past midnight still offers today.
   const [today, setToday] = useState(() => new Date());
@@ -102,11 +106,14 @@ export function UsageDateRangePicker({
     : !draft.to || dayString(draft.from) === dayString(draft.to)
       ? formatDayShort(dayString(draft.from), locale)
       : gt`${{ start: formatDayShort(dayString(draft.from), locale) }} – ${{ end: formatDayShort(dayString(draft.to), locale) }} · ${{ days: draftDays }} days`;
+  const months = narrow ? 1 : 2;
+  const lastDay = draft?.to ?? draft?.from ?? today;
 
   const openPicker = (nextOpen: boolean) => {
     // Start from the range on screen, so the calendar shows what the page shows.
     if (nextOpen) {
       setToday(new Date());
+      setCustom(presetDays === null);
       setDraft({ from: parseDay(window.sinceDay), to: parseDay(window.untilDay) });
     }
     setOpen(nextOpen);
@@ -121,6 +128,29 @@ export function UsageDateRangePicker({
     onSelectRange({ sinceDay: dayString(draft.from), untilDay: dayString(to) });
     setOpen(false);
   };
+
+  const presets = (
+    <div role="group" aria-label={gt`Presets`} className="flex flex-col gap-0.5">
+      {WINDOW_OPTIONS.map((option) => (
+        <PresetRow
+          key={option.days}
+          selected={!custom && option.days === presetDays}
+          onClick={() => choosePreset(option.days)}
+          shortcut={option.digit}
+        >
+          {m(option.label)}
+        </PresetRow>
+      ))}
+      <div aria-hidden className="mx-2 my-1 h-px bg-border" />
+      <PresetRow
+        selected={custom || presetDays === null}
+        onClick={() => setCustom(true)}
+        trailing={custom ? null : <ChevronRightIcon aria-hidden className="size-4 opacity-60" />}
+      >
+        <T>Custom range</T>
+      </PresetRow>
+    </div>
+  );
 
   return (
     <Popover open={open} onOpenChange={openPicker}>
@@ -139,6 +169,8 @@ export function UsageDateRangePicker({
         <ChevronDownIcon aria-hidden className="size-3 shrink-0 text-muted-foreground/70" />
       </PopoverTrigger>
       <PopoverPopup
+        // The popover keeps the size it measured on opening, so the calendar view gets a fresh one.
+        key={custom ? "custom" : "presets"}
         align="end"
         padding="none"
         aria-label={gt`Choose usage period`}
@@ -156,72 +188,69 @@ export function UsageDateRangePicker({
           choosePreset(option.days);
         }}
       >
-        <div className="flex flex-col sm:flex-row">
-          <div
-            role="group"
-            aria-label={gt`Presets`}
-            className="flex shrink-0 flex-col gap-0.5 border-b p-2 sm:w-44 sm:border-e sm:border-b-0"
-          >
-            {WINDOW_OPTIONS.map((option) => (
-              <PresetRow
-                key={option.days}
-                selected={option.days === presetDays}
-                onClick={() => choosePreset(option.days)}
-                shortcut={option.digit}
-              >
-                {m(option.label)}
-              </PresetRow>
-            ))}
-            <div aria-hidden className="mx-2 my-1.5 h-px bg-border" />
-            {/* Clears the calendar for a fresh pick; the range is kept until Apply. */}
-            <PresetRow selected={presetDays === null} onClick={() => setDraft(undefined)}>
-              <T>Custom range</T>
-            </PresetRow>
-          </div>
-          <div className="flex min-w-0 flex-col">
-            <div className="px-3 pt-3 pb-2">
-              <Calendar
-                mode="range"
-                numberOfMonths={2}
-                showOutsideDays={false}
-                className="sm:[--cell-size:--spacing(8)]"
-                selected={draft}
-                // A click after a complete range starts a new one, instead of stretching the old.
-                onSelect={(next, clicked) =>
-                  setDraft(draft?.from && draft.to ? { from: clicked, to: undefined } : next)
-                }
-                defaultMonth={
-                  draft?.to
-                    ? new Date(draft.to.getFullYear(), draft.to.getMonth() - 1, 1)
-                    : new Date(today.getFullYear(), today.getMonth() - 1, 1)
-                }
-                endMonth={todayStart}
-                disabled={{ after: todayStart }}
-                // Days still to come are left blank rather than struck through.
-                hidden={{ after: todayStart }}
-                {...(weekStartsOn === undefined ? {} : { weekStartsOn })}
-              />
-            </div>
-            <div className="flex items-center justify-between gap-4 border-t px-3 py-2.5">
-              <span
-                className={cn(
-                  "min-w-0 truncate text-xs tabular-nums",
-                  draftTooLong ? "text-destructive-foreground" : "text-muted-foreground",
-                )}
-              >
-                {draftTooLong ? gt`Pick at most ${{ days: MAX_RANGE_DAYS }} days` : draftLabel}
-              </span>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
-                  <T>Cancel</T>
-                </Button>
-                <Button size="sm" disabled={!draft?.from || draftTooLong} onClick={apply}>
-                  <T>Apply</T>
-                </Button>
+        {!custom ? (
+          <div className="w-60 p-1.5">{presets}</div>
+        ) : (
+          <div className="flex">
+            {narrow ? null : <div className="w-48 shrink-0 border-e p-1.5">{presets}</div>}
+            <div className="flex min-w-0 flex-col">
+              {narrow ? (
+                <div className="flex items-center gap-1 border-b p-1.5">
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label={gt`Back to presets`}
+                    onClick={() => setCustom(false)}
+                  >
+                    <ChevronLeftIcon aria-hidden />
+                  </Button>
+                  <span className="text-sm font-medium">
+                    <T>Custom range</T>
+                  </span>
+                </div>
+              ) : null}
+              <div className="px-3 pt-3 pb-2">
+                <Calendar
+                  mode="range"
+                  numberOfMonths={months}
+                  showOutsideDays={false}
+                  className="sm:[--cell-size:--spacing(8)]"
+                  selected={draft}
+                  // A click after a complete range starts a new one, instead of stretching the old.
+                  onSelect={(next, clicked) =>
+                    setDraft(draft?.from && draft.to ? { from: clicked, to: undefined } : next)
+                  }
+                  defaultMonth={
+                    new Date(lastDay.getFullYear(), lastDay.getMonth() - (months - 1), 1)
+                  }
+                  endMonth={todayStart}
+                  disabled={{ after: todayStart }}
+                  // Days still to come are left blank rather than struck through.
+                  hidden={{ after: todayStart }}
+                  {...(weekStartsOn === undefined ? {} : { weekStartsOn })}
+                />
+              </div>
+              <div className="flex items-center justify-between gap-4 border-t px-3 py-2.5">
+                <span
+                  className={cn(
+                    "min-w-0 truncate text-xs tabular-nums",
+                    draftTooLong ? "text-destructive-foreground" : "text-muted-foreground",
+                  )}
+                >
+                  {draftTooLong ? gt`Pick at most ${{ days: MAX_RANGE_DAYS }} days` : draftLabel}
+                </span>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
+                    <T>Cancel</T>
+                  </Button>
+                  <Button size="sm" disabled={!draft?.from || draftTooLong} onClick={apply}>
+                    <T>Apply</T>
+                  </Button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        )}
       </PopoverPopup>
     </Popover>
   );
@@ -230,11 +259,13 @@ export function UsageDateRangePicker({
 function PresetRow({
   selected,
   shortcut,
+  trailing,
   onClick,
   children,
 }: {
   readonly selected: boolean;
   readonly shortcut?: string | null;
+  readonly trailing?: ReactNode;
   readonly onClick: () => void;
   readonly children: ReactNode;
 }) {
@@ -252,6 +283,7 @@ function PresetRow({
     >
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {shortcut ? <MenuShortcut>{shortcut}</MenuShortcut> : null}
+      {trailing}
     </button>
   );
 }
