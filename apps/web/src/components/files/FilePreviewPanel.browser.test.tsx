@@ -846,3 +846,92 @@ describe("rendered Markdown relative images", () => {
     },
   );
 });
+
+it.each(["chart.png", "page.html", "report.pdf"])(
+  "attaches a marked region of %s to the current draft",
+  async (path) => {
+    using _settings = setup();
+    using _native = vi.spyOn(navigator, "pdfViewerEnabled", "get").mockReturnValue(false);
+    const pdf = path.endsWith(".pdf");
+    const pdfUrl = pdf
+      ? URL.createObjectURL((await import("../../../test/testPdf")).testPdf())
+      : null;
+    using _release = {
+      [Symbol.dispose]() {
+        if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+      },
+    };
+    const html = path.endsWith(".html");
+    if (html)
+      state.file = {
+        relativePath: path,
+        contents: "<h1>Title</h1>",
+        byteLength: 14,
+        truncated: false,
+      };
+    const { useComposerDraftStore } = await import("~/composerDraftStore");
+    state.assetUrl = {
+      _tag: "Success",
+      expiresAt: Number.MAX_SAFE_INTEGER,
+      url:
+        pdfUrl ??
+        (html
+          ? "data:text/html,Title"
+          : "data:image/svg+xml," +
+            encodeURIComponent(
+              '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="white"/></svg>',
+            )),
+    };
+    await using screen = await render(
+      <div style={{ width: 390, height: 300, display: "flex" }}>
+        <style>{appCss}</style>
+        {filePreview(path)}
+      </div>,
+    );
+    const surface = () => screen.container.querySelector(pdf ? "canvas" : html ? "iframe" : "img");
+    await vi.waitFor(() => expect(surface()?.getBoundingClientRect().width).toBeGreaterThan(100), {
+      timeout: 10000,
+    });
+    if (pdf) await userEvent.keyboard("{ControlOrMeta>}{Alt>}c{/Alt}{/ControlOrMeta}");
+    else await userEvent.click(screen.getByRole("button", { name: /Comment on a region/ }));
+    const r = surface()!.getBoundingClientRect();
+    const frame = window.frameElement?.getBoundingClientRect();
+    const client = cdp();
+    expect(document.elementFromPoint(r.left + 10, r.top + 10)?.className).toContain(
+      "cursor-crosshair",
+    );
+    await client.send("Input.dispatchMouseEvent", {
+      type: "mousePressed",
+      x: (frame?.left ?? 0) + r.left + 10,
+      y: (frame?.top ?? 0) + r.top + 10,
+      button: "left",
+      buttons: 1,
+      clickCount: 1,
+    });
+    await client.send("Input.dispatchMouseEvent", {
+      type: "mouseReleased",
+      x: (frame?.left ?? 0) + r.left + 90,
+      y: (frame?.top ?? 0) + r.top + 60,
+      button: "left",
+      clickCount: 1,
+    });
+    await vi.waitFor(() => expect(screen.container.querySelector("textarea")).toBeTruthy());
+    await userEvent.fill(
+      screen.getByRole("textbox", { name: "Region comment" }),
+      "Change this label",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Add to chat" }));
+    await vi.waitFor(() => {
+      const draft = useComposerDraftStore.getState().getComposerDraft(threadRef);
+      const note = draft?.previewAnnotations.at(-1);
+      expect(note?.comment).toContain("Change this label");
+      expect(note?.pageUrl).toContain(path);
+      expect(note?.regions[0]?.rect.width).toBeCloseTo(80);
+      if (pdf) expect(note?.comment).toContain("Page 1");
+      if (html) {
+        expect(note?.screenshot).toBeNull();
+        expect(note?.comment).toContain("viewport");
+      } else expect(draft?.images.at(-1)?.id).toBe(note?.id);
+    });
+  },
+);

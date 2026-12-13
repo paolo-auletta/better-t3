@@ -50,7 +50,11 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
-import { FolderTree, Globe2, WrapTextIcon } from "lucide-react";
+import { matchesKeybindingShortcut } from "@t3tools/shared/keybindings";
+import { formatShortcutLabel } from "~/keybindings";
+import { useRegionShortcut } from "./regionShortcut";
+import { RegionComment } from "./RegionComment";
+import { MessageSquarePlusIcon, FolderTree, Globe2, WrapTextIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
 import {
   lazy,
@@ -1429,6 +1433,7 @@ function FilePreviewPanelContent({
     canReveal: serverConfig?.shellRevealInFileManager === true,
   });
   // Everything preview-related keys off previewPath; a folder has no preview.
+  const [commentPath, setCommentPath] = useState<string | null>(null);
   const previewPath = isFolder ? null : relativePath;
   const [explorerOpen, setExplorerOpen] = useState(initialExplorerOpen);
   const [documentActionsSlot, setDocumentActionsSlot] = useState<HTMLElement | null>(null);
@@ -1710,6 +1715,35 @@ function FilePreviewPanelContent({
     })();
   };
 
+  const { shortcut } = useRegionShortcut();
+  const canComment = Boolean(
+    previewPath && (attachment || isMedia || renderBrowserFile || rendered || isDocument),
+  );
+  const panelRef = useRef<HTMLDivElement>(null);
+  const toggleComment = () => setCommentPath(commentPath === previewPath ? null : previewPath);
+  const handleCommentShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (
+      event.defaultPrevented ||
+      event.isComposing ||
+      event.repeat ||
+      !panelRef.current?.checkVisibility() ||
+      panelRef.current.closest("[inert]") ||
+      document.querySelector('[aria-modal="true"]') ||
+      !matchesKeybindingShortcut(event, shortcut, navigator.platform)
+    )
+      return;
+    event.preventDefault();
+    event.stopPropagation();
+    toggleComment();
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Register the shortcut only while a commentable preview is available.
+  useEffect(() => {
+    if (!canComment) return;
+    const listen = (e: KeyboardEvent) => handleCommentShortcut(e);
+    window.addEventListener("keydown", listen, true);
+    return () => window.removeEventListener("keydown", listen, true);
+  }, [canComment]);
+
   if (attachment === undefined && !canReadFiles) {
     if (fileAccess.isPending) {
       return (
@@ -1817,6 +1851,15 @@ function FilePreviewPanelContent({
               copyContents={copyLargeText}
             />
           ) : null}
+          {canComment ? (
+            <FileSurfaceAction
+              label={gt`Comment on a region · ${{ key: formatShortcutLabel(shortcut) }}`}
+              pressed={commentPath === previewPath}
+              onPress={toggleComment}
+            >
+              <MessageSquarePlusIcon className="size-3.5" />
+            </FileSurfaceAction>
+          ) : null}
           {canOpenInBrowser ? (
             <FileSurfaceAction
               label={gt`Open file in preview browser`}
@@ -1866,8 +1909,20 @@ function FilePreviewPanelContent({
       ) : null}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div
-          className={cn("min-w-0 flex-1 flex-col overflow-hidden", previewPath ? "flex" : "hidden")}
+          ref={panelRef}
+          className={cn(
+            "relative min-w-0 flex-1 flex-col overflow-hidden",
+            previewPath ? "flex" : "hidden",
+          )}
         >
+          {previewPath && commentPath === previewPath ? (
+            <RegionComment
+              key={previewPath}
+              path={attachment?.name ?? absolutePath ?? previewPath}
+              target={composerDraftTarget}
+              close={() => setCommentPath(null)}
+            />
+          ) : null}
           {mayOpenEditor ? (
             // Panel focus lands here and passes to the editor once it attaches. sr-only keeps the
             // 1px box workspace focus needs, and clips it so clicks in the file never reach it.

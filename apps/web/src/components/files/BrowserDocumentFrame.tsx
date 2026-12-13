@@ -248,7 +248,11 @@ function FileDocument(props: {
   const onFrameMessage = useEffectEvent((event: MessageEvent) => {
     const position = readFilePreviewScroll(event.data);
     if (position !== undefined) {
-      if (event.source === shownFrame.current?.contentWindow) scroll.current = position;
+      if (shownFrame.current && event.source === shownFrame.current.contentWindow) {
+        scroll.current = position;
+        shownFrame.current.dataset.scrollX = String(position.x);
+        shownFrame.current.dataset.scrollY = String(position.y);
+      }
     } else if (
       next !== null &&
       event.source === nextFrame.current?.contentWindow &&

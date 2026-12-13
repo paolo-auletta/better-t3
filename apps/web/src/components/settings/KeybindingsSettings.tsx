@@ -1,3 +1,6 @@
+import { defaultRegionKey, useRegionShortcut } from "../files/regionShortcut";
+import { shortcutConflictKey } from "../../keybindings";
+import { parseKeybindingShortcut } from "@t3tools/shared/keybindings";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m as resolveMessage } from "~/i18n/messages";
 import { useEnvironmentScope } from "../../state/session";
@@ -105,6 +108,86 @@ import { keybindingSearchAnchorId, useSearchableSetting } from "./settingsSearch
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useAtomCommand } from "../../state/use-atom-command";
+
+function RegionKeybinding({ rows }: { rows: ReadonlyArray<KeybindingRow> }) {
+  const gt = useGT();
+  const { shortcut, key, setKey } = useRegionShortcut();
+  const [recording, setRecording] = useState(false);
+  const [warning, setWarning] = useState("");
+  return (
+    <SettingsGroup>
+      <SettingsRow
+        title={gt`Comment on a region`}
+        description={warning || gt`File previews · This device only`}
+        control={
+          <div className="flex items-center gap-2">
+            {recording ? (
+              <Input
+                autoFocus
+                readOnly
+                className="w-40"
+                aria-label={gt`Region shortcut`}
+                placeholder={gt`Press shortcut`}
+                onBlur={() => {
+                  setRecording(false);
+                  setWarning("");
+                }}
+                onKeyDown={(event) => {
+                  event.stopPropagation();
+                  if (event.key === "Tab") return;
+                  event.preventDefault();
+                  if (event.key === "Escape") {
+                    setRecording(false);
+                    setWarning("");
+                    return;
+                  }
+                  const next = keybindingFromKeyboardEvent(event.nativeEvent, navigator.platform);
+                  if (!next) return;
+                  const parsed = parseKeybindingShortcut(next);
+                  if (
+                    !parsed ||
+                    !(parsed.modKey || parsed.ctrlKey || parsed.metaKey || parsed.altKey)
+                  ) {
+                    setWarning(gt`Include Command, Control or Alt.`);
+                    return;
+                  }
+                  if (
+                    rows.some(
+                      (row) =>
+                        !row.isUnassigned &&
+                        shortcutConflictKey(row.binding.shortcut) === shortcutConflictKey(parsed),
+                    )
+                  ) {
+                    setWarning(gt`Already assigned. Try another shortcut.`);
+                    return;
+                  }
+                  setKey(next);
+                  setWarning("");
+                  setRecording(false);
+                }}
+              />
+            ) : (
+              <button
+                type="button"
+                aria-label={gt`Change region shortcut`}
+                onClick={() => setRecording(true)}
+              >
+                <KeybindingPill shortcut={shortcut} />
+              </button>
+            )}
+            {key !== defaultRegionKey && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setKey(defaultRegionKey)}
+              >{gt`Reset`}</Button>
+            )}
+          </div>
+        }
+      />
+    </SettingsGroup>
+  );
+}
 
 function KeybindingPill({ shortcut }: { shortcut: KeybindingShortcut }) {
   const parts = formatShortcutKeyParts(shortcut);
@@ -1553,6 +1636,11 @@ export function KeybindingsSettingsPanel() {
   }
   const whenVariables = buildWhenVariableOptions();
   const { commandOptions, allRows } = useKeybindingCatalog();
+  const showRegion = query
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => "comment on a region annotate file preview pdf image html".includes(word));
   const rows = filterKeybindingRows(allRows, query, m);
   const groups = groupKeybindingRows(rows);
   // Building every row takes a long frame, so the page opens at once and the list fills in
@@ -1734,6 +1822,7 @@ export function KeybindingsSettingsPanel() {
         </div>
       </SettingsSection>
 
+      {showRegion && <RegionKeybinding rows={allRows} />}
       {!canWriteSettings ? (
         <p className="text-xs text-muted-foreground">
           {connectedEnvironments.length === 0
@@ -1764,7 +1853,7 @@ export function KeybindingsSettingsPanel() {
             savingCommand={savingCommand}
             {...rowActions}
           />
-        ) : (
+        ) : showRegion ? null : (
           <SettingsGroup>
             <div className="px-4 py-12 text-center text-sm text-muted-foreground">
               <T>No keybindings match your search.</T>

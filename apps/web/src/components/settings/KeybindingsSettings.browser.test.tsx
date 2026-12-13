@@ -109,3 +109,14 @@ it("re-enables Save when a When editor closes on an expression it could not pars
   await expect.element(expression).toHaveValue("terminalFocus");
   await expect.element(screen.getByRole("button", { name: "Save" })).toBeEnabled();
 });
+
+it("records and resets a device-local region shortcut", async () => {
+  await using screen = await render(<KeybindingsSettingsPanel />);
+  await screen.getByPlaceholder("Search keybindings").fill("region");
+  const change = screen.getByRole("button", { name: "Change region shortcut" });
+  await change.click();
+  await userEvent.keyboard("{Control>}{Alt>}j{/Alt}{/Control}");
+  expect(change.element().textContent).toMatch(/j/i);
+  await screen.getByRole("button", { name: "Reset", exact: true }).click();
+  expect(change.element().textContent).toMatch(/c/i);
+});
