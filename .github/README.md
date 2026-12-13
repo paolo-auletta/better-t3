@@ -1,4 +1,4 @@
-<h1 align="center">Paolo's Frontend</h1>
+<h1 align="center">Better T3</h1>
 
 <p align="center">
   An unofficial custom frontend for the T3 Code desktop app on macOS.<br />
@@ -65,8 +65,8 @@ You need a Mac with **T3 Code (Nightly)**, updated to the latest version.
 Paste this into Claude Code, Codex or a T3 Code thread:
 
 ```text
-Install Paolo's custom T3 Code frontend on this Mac. Follow
-https://github.com/paolo-auletta/paolo-frontend/blob/my-frontend/docs/custom-frontend/agent-install.md
+Install Better T3, an unofficial custom frontend for T3 Code, on this Mac. Follow
+https://github.com/paolo-auletta/better-t3/blob/my-frontend/docs/custom-frontend/agent-install.md
 step by step, run its checks, and tell me when it's my turn to click something.
 ```
 
@@ -89,8 +89,8 @@ step by step, run its checks, and tell me when it's my turn to click something.
 
    ```bash
    mkdir -p ~/Developer
-   git clone --branch my-frontend https://github.com/paolo-auletta/paolo-frontend.git ~/Developer/t3code-custom
-   ~/Developer/t3code-custom/scripts/custom-frontend/setup.sh
+   git clone --branch my-frontend https://github.com/paolo-auletta/better-t3.git ~/Developer/better-t3
+   ~/Developer/better-t3/scripts/custom-frontend/setup.sh
    ```
 
    Keep the clone outside `~/Documents`, `~/Desktop` and `~/Downloads`, or macOS will ask you to
@@ -108,7 +108,7 @@ step by step, run its checks, and tell me when it's my turn to click something.
 - **To get new features from this fork:**
 
   ```bash
-  git -C ~/Developer/t3code-custom pull --no-rebase origin my-frontend
+  git -C ~/Developer/better-t3 pull --no-rebase origin my-frontend
   "$HOME/Library/Application Support/T3 Code Custom Frontend/update.sh" --force
   ```
 
@@ -119,7 +119,7 @@ step by step, run its checks, and tell me when it's my turn to click something.
 - **View → Restore Bundled Frontend** always returns to the app's own frontend, even if the page
   is blank or stuck.
 - **To remove everything:** choose **View → Restore Bundled Frontend**, then run
-  `~/Developer/t3code-custom/scripts/custom-frontend/uninstall.sh` and delete the clone.
+  `~/Developer/better-t3/scripts/custom-frontend/uninstall.sh` and delete the clone.
 
 More detail and a troubleshooting table are in the
 [agent playbook](./docs/custom-frontend/agent-install.md).

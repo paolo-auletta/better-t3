@@ -1,5 +1,5 @@
 #!/bin/bash
-# One-command setup of this custom frontend on a Mac that already has T3 Code.
+# One-command setup of Better T3, this fork's unofficial custom frontend, on a Mac that already has T3 Code.
 #
 #   scripts/custom-frontend/setup.sh
 #

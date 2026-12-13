@@ -1,7 +1,7 @@
-# Agent playbook: switch an existing T3 Code to this custom frontend
+# Agent playbook: switch an existing T3 Code to Better T3
 
 This is a step-by-step guide for a coding agent (Claude Code, Codex, T3 Code itself…) installing
-this fork's frontend on a Mac that already runs T3 Code. Follow it in order and don't skip the
+Better T3, this fork's unofficial frontend, on a Mac that already runs T3 Code. Follow it in order and don't skip the
 checks. One step at the end needs the person: an agent can't click the app's trust dialog.
 
 > **What this changes.** Only the UI that the T3 Code desktop app loads. The app, its server, the
@@ -51,8 +51,8 @@ permission before the background updater can open the checkout.
 
 ```bash
 mkdir -p ~/Developer
-git clone --branch my-frontend https://github.com/paolo-auletta/paolo-frontend.git ~/Developer/t3code-custom
-~/Developer/t3code-custom/scripts/custom-frontend/setup.sh
+git clone --branch my-frontend https://github.com/paolo-auletta/better-t3.git ~/Developer/better-t3
+~/Developer/better-t3/scripts/custom-frontend/setup.sh
 ```
 
 The script is safe to rerun. In order, it:
@@ -110,7 +110,7 @@ sidebar toggle when threads finish while the sidebar is collapsed.
   thread in T3 Code. `local.t3code.custom-frontend.service` serves the calendar data and the
   frontend switch on `127.0.0.1:5734`.
 - **Pull new custom features** from the fork:
-  `git -C ~/Developer/t3code-custom pull --no-rebase origin my-frontend`, then
+  `git -C ~/Developer/better-t3 pull --no-rebase origin my-frontend`, then
   `"$HOME/Library/Application Support/T3 Code Custom Frontend/update.sh" --force`.
 - **Don't leave edits uncommitted** in the checkout. The updater postpones builds until it's
   clean.
@@ -130,5 +130,5 @@ sidebar toggle when threads finish while the sidebar is collapsed.
 ## Uninstall
 
 1. In the app: **View → Restore Bundled Frontend**.
-2. `~/Developer/t3code-custom/scripts/custom-frontend/uninstall.sh` removes the launchd agents,
+2. `~/Developer/better-t3/scripts/custom-frontend/uninstall.sh` removes the launchd agents,
    the build and `t3-frontend`. Delete the clone afterwards if you like.
