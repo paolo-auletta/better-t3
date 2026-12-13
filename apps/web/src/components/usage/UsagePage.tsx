@@ -647,11 +647,10 @@ function UsageOverview({
           {message}
         </p>
       ))}
-      {/* Summary: the total on the left and each provider, in the chart's colors, on the same row
-          to its right; the chart follows across the full width. */}
-      <section className="flex flex-col gap-6">
-        <div className="flex flex-col gap-x-10 gap-y-5 @3xl/usage-page:flex-row @3xl/usage-page:items-center">
-          <div className="flex shrink-0 flex-col gap-1">
+      {/* Summary: the total and each provider, in the chart's colors, in a column beside the chart. */}
+      <section className="grid gap-6 @4xl/usage-page:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-5">
+          <div className="flex flex-col gap-1">
             <p
               className={cn(
                 "text-4xl font-semibold text-foreground tabular-nums",
@@ -692,70 +691,86 @@ function UsageOverview({
                 </Popover>
               )}
             </p>
-            {showChatGptSharing ? (
-              <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-                <span>
-                  <T>ChatGPT shared usage</T>
-                </span>
-                <ChatGptUsageButton size="xs" />
-              </div>
-            ) : null}
           </div>
-          {rankedProviders.length > 0 ? (
-            // Every provider at a glance, as a compact grid; sessions and tokens live in the table.
-            <ul className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-6 gap-y-3 @3xl/usage-page:flex-1 @3xl/usage-page:grid-cols-[repeat(auto-fit,minmax(10rem,13rem))] @3xl/usage-page:justify-end">
-              {rankedProviders.map((provider) => {
-                const totals = merged.providers.find((entry) => entry.provider === provider);
-                const share =
-                  metric === "cost" ? (totals?.costShare ?? 0) : (totals?.tokenShare ?? 0);
-                const providerLoading = loadingProviders.has(provider);
-                const awaitingData = providerLoading && !providersWithData.has(provider);
-                return (
-                  <li key={provider} className="flex min-w-0 flex-col gap-1.5">
-                    <div className="flex min-w-0 items-center gap-2 text-sm">
-                      <ProviderMark provider={provider} className="size-3.5 shrink-0" />
-                      <span className="min-w-0 truncate text-muted-foreground">
-                        {PROVIDER_PRESENTATION[provider].label}
-                      </span>
+
+          {showChatGptSharing ? (
+            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span>
+                <T>ChatGPT shared usage</T>
+              </span>
+              <ChatGptUsageButton size="xs" />
+            </div>
+          ) : null}
+
+          {rankedProviders.map((provider) => {
+            const totals = merged.providers.find((entry) => entry.provider === provider);
+            const share = metric === "cost" ? (totals?.costShare ?? 0) : (totals?.tokenShare ?? 0);
+            const providerSessions = totals?.sessions ?? 0;
+            const formatted = formatCount(providerSessions, locale);
+            const sessionLabel = gt`${plural(
+              { count: providerSessions },
+              { one: part`${{ formatted }} session`, other: part`${{ formatted }} sessions` },
+            )}`;
+            const providerLoading = loadingProviders.has(provider);
+            const awaitingData = providerLoading && !providersWithData.has(provider);
+            return (
+              <div key={provider} className="flex flex-col gap-1">
+                <dl className="flex items-baseline justify-between gap-4">
+                  <dt className="flex min-w-0 items-center gap-2 text-sm text-foreground">
+                    <span
+                      aria-hidden
+                      className="size-2 shrink-0 rounded-full"
+                      style={{
+                        backgroundColor: PROVIDER_PRESENTATION[provider].color,
+                      }}
+                    />
+                    <ProviderMark provider={provider} className="size-4" />
+                    <span className="flex min-w-0 items-baseline gap-1.5">
+                      <span className="truncate">{PROVIDER_PRESENTATION[provider].label}</span>
                       <span
                         className={cn(
-                          "ms-auto shrink-0 font-medium text-foreground tabular-nums",
-                          figureClass(providerLoading),
-                        )}
-                      >
-                        {awaitingData
-                          ? "-"
-                          : metric === "cost"
-                            ? formatUsd(totals?.costUsd ?? 0, locale)
-                            : formatTokens(totals?.totalTokens ?? 0, locale)}
-                      </span>
-                    </div>
-                    {/* The share, in the provider's chart color: the legend for the chart below. */}
-                    <div className="flex items-center gap-2">
-                      <div aria-hidden className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
-                        <div
-                          className="h-full rounded-full transition-[width] duration-300"
-                          style={{
-                            width: `${Math.max(awaitingData ? 0 : share * 100, share > 0 ? 2 : 0)}%`,
-                            backgroundColor: PROVIDER_PRESENTATION[provider].color,
-                          }}
-                        />
-                      </div>
-                      <span
-                        className={cn(
-                          "shrink-0 text-xs text-muted-foreground tabular-nums",
+                          "shrink-0 whitespace-nowrap text-2xs text-muted-foreground tabular-nums",
                           figureClass(providerLoading),
                           awaitingData && "invisible",
                         )}
                       >
-                        {formatPercent(share, undefined, locale)}
+                        {sessionLabel}
                       </span>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : null}
+                    </span>
+                  </dt>
+                  <dd
+                    className={cn(
+                      "shrink-0 text-sm font-medium text-foreground tabular-nums",
+                      figureClass(providerLoading),
+                    )}
+                  >
+                    {awaitingData
+                      ? "-"
+                      : metric === "cost"
+                        ? formatUsd(totals?.costUsd ?? 0, locale)
+                        : formatTokens(totals?.totalTokens ?? 0, locale)}
+                  </dd>
+                </dl>
+                <p
+                  className={cn(
+                    "text-xs text-muted-foreground",
+                    figureClass(providerLoading),
+                    awaitingData && "invisible",
+                  )}
+                >
+                  {metric === "cost"
+                    ? gt`${{ share: formatPercent(share, undefined, locale) }} of cost · ${{ tokens: formatTokens(totals?.totalTokens ?? 0, locale) }} ${plural(
+                        { n: Math.round(totals?.totalTokens ?? 0) },
+                        {
+                          one: "token",
+                          other: "tokens",
+                        },
+                      )}`
+                    : gt`${{ share: formatPercent(share, undefined, locale) }} of tokens · ${{ cost: formatUsd(totals?.costUsd ?? 0, locale) }}`}
+                </p>
+              </div>
+            );
+          })}
         </div>
 
         <div className="flex min-w-0 flex-col gap-3">
@@ -1390,7 +1405,7 @@ function UsageSkeleton() {
   const gt = useGT();
   return (
     <>
-      <section className="grid gap-6 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
+      <section className="grid gap-6 @4xl/usage-page:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
         <div className="flex flex-col gap-5">
           <div className="flex flex-col gap-1">
             <Skeleton className="h-10 w-36" />
