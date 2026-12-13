@@ -157,7 +157,8 @@ export function UsageDateRangePicker({
       <PopoverTrigger
         render={<Button variant="outline" />}
         aria-label={gt`Usage period: ${{ period: preset ? m(preset.label) : rangeLabel }}`}
-        className="min-w-0"
+        // On a narrow page the period takes the row's spare width, so the row matches the one above.
+        className="min-w-0 flex-1 justify-start @xl/usage-page:flex-none"
       >
         <CalendarDaysIcon aria-hidden className="size-4" />
         <span className="truncate">{preset ? m(preset.label) : rangeLabel}</span>
@@ -166,7 +167,7 @@ export function UsageDateRangePicker({
             {rangeLabel}
           </span>
         ) : null}
-        <ChevronDownIcon aria-hidden className="size-3 shrink-0 text-muted-foreground/70" />
+        <ChevronDownIcon aria-hidden className="ms-auto size-3 shrink-0 text-muted-foreground/70" />
       </PopoverTrigger>
       <PopoverPopup
         // The popover keeps the size it measured on opening, so the calendar view gets a fresh one.

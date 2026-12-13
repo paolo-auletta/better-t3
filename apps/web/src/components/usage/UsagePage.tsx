@@ -52,6 +52,7 @@ import { primaryServerKeybindingsAtom, serverEnvironment } from "../../state/ser
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isModelPickerOpen } from "../../modelPickerVisibility";
 import { shortcutLabelForCommand } from "../../keybindings";
+import { PanelLayoutControls } from "../chat/PanelLayoutControls";
 import { useUsage, type EnvironmentUsageStatus } from "../../state/usage";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
@@ -420,8 +421,10 @@ export function UsagePage() {
   // right so the filters and refresh never move when it does.
   // On a narrow page the row splits on purpose: the metric on top, the controls left-aligned below.
   const toolbar = (
-    <div className="flex flex-col items-start gap-2 @xl/usage-page:flex-row @xl/usage-page:items-center">
+    // Narrow: two rows of the same full width, the metric on top and the filters below.
+    <div className="flex flex-col gap-2 @xl/usage-page:flex-row @xl/usage-page:items-center">
       <ToggleGroup
+        className="w-full @xl/usage-page:w-auto"
         aria-label={gt`Usage metric`}
         variant="segmented"
         size="toolbar"
@@ -432,12 +435,17 @@ export function UsagePage() {
         }}
       >
         {METRIC_OPTIONS.map((option) => (
-          <Toggle key={option.value} value={option.value} title={shortcutTitle(option)}>
+          <Toggle
+            key={option.value}
+            value={option.value}
+            title={shortcutTitle(option)}
+            className="flex-1 @xl/usage-page:flex-none"
+          >
             {m(option.label)}
           </Toggle>
         ))}
       </ToggleGroup>
-      <div className="flex min-w-0 max-w-full items-center gap-2 @xl/usage-page:ms-auto">
+      <div className="flex min-w-0 items-center gap-2 @xl/usage-page:ms-auto">
         {showingLimits ? null : (
           <UsageDateRangePicker
             presetDays={windowDays}
@@ -484,6 +492,31 @@ export function UsagePage() {
                 </h1>
               </WorkspaceBreadcrumbItem>
             </WorkspaceBreadcrumb>
+            <div className="min-w-0 flex-1" />
+            {/* The right panel button, where the pull request and issue pages put it. Usage has no
+                side panel, so it shows muted, as theirs do before anything is selected. */}
+            <div
+              className="absolute top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] z-50 mr-px flex h-[var(--workspace-topbar-height)] items-center gap-1 [-webkit-app-region:no-drag]"
+              data-workspace-titlebar-controls
+            >
+              <PanelLayoutControls
+                showTerminalControl={false}
+                showThreadPanelControl={false}
+                terminalAvailable={false}
+                terminalOpen={false}
+                terminalShortcutLabel={null}
+                threadPanelOpen={false}
+                threadPanelPresentation="inline"
+                threadPanelShortcutLabel={null}
+                onToggleThreadPanel={() => undefined}
+                rightPanelAvailable={false}
+                rightPanelOpen={false}
+                rightPanelShortcutLabel={shortcutLabelForCommand(keybindings, "rightPanel.toggle")}
+                rightPanelUnavailableLabel={gt`Usage has no side panel`}
+                onToggleTerminal={() => undefined}
+                onToggleRightPanel={() => undefined}
+              />
+            </div>
           </WorkspacePageHeader>
 
           <div className="@container/usage-page topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
