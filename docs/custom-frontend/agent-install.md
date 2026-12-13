@@ -1,0 +1,134 @@
+# Agent playbook: switch an existing T3 Code to this custom frontend
+
+This is a step-by-step guide for a coding agent (Claude Code, Codex, T3 Code itself…) installing
+this fork's frontend on a Mac that already runs T3 Code. Follow it in order and don't skip the
+checks. One step at the end needs the person: an agent can't click the app's trust dialog.
+
+> **What this changes.** Only the UI that the T3 Code desktop app loads. The app, its server, the
+> threads, settings and running agents stay as they are. The switch reloads the window, so ask
+> the person to send any unsent message first. One menu item undoes it.
+
+## 0. Ground rules for the agent
+
+- Run every command in a Bash shell on the person's Mac. Don't use `sudo`.
+- Never edit `~/.t3/userdata` (the app's live database and settings). The person points the app
+  at the frontend themselves, in step 4.
+- If a step fails, stop and report the exact error with the fix the script printed. Don't work
+  around a check: each one guards against a broken or mismatched UI.
+
+## 1. Check what's installed
+
+```bash
+ls -d "/Applications/T3 Code (Nightly).app" "/Applications/T3 Code.app" 2>/dev/null
+defaults read "/Applications/T3 Code (Nightly).app/Contents/Info" CFBundleShortVersionString
+```
+
+- This frontend follows **T3 Code (Nightly)**. If only the stable `T3 Code.app` is installed,
+  tell the person to install Nightly from <https://t3.codes> and run it once, then continue.
+  Don't build it against the stable app: its server is older than this frontend expects.
+- If the person already uses a custom frontend (`~/Library/Application Support/T3 Code Custom
+  Frontend` exists and its `config` names another repo), stop and ask before continuing. This
+  setup replaces it.
+
+## 2. Install the prerequisites the script can't install
+
+The script checks all of these and prints the fix for anything missing. Install up front what
+you can see is missing:
+
+| Tool                                            | Check                             | Install                                                                            |
+| ----------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------- |
+| Xcode Command Line Tools                        | `xcode-select -p`                 | `xcode-select --install` (opens a dialog for the person)                           |
+| nvm, at `~/.nvm`                                | `test -s ~/.nvm/nvm.sh`           | `curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh \| bash` |
+| Vite+ (`vp`)                                    | `test -f ~/.config/vite-plus/env` | `curl -fsSL https://vite.plus \| bash`                                             |
+| GitHub CLI (optional, for the sidebar calendar) | `gh auth status`                  | `brew install gh && gh auth login` (interactive: the person does this)             |
+
+Node 26.14.0 is installed by the script through nvm.
+
+## 3. Clone the fork and run the setup script
+
+Clone outside `~/Documents`, `~/Desktop` and `~/Downloads`. Those folders make macOS ask for
+permission before the background updater can open the checkout.
+
+```bash
+mkdir -p ~/Developer
+git clone --branch my-frontend https://github.com/paolo-auletta/paolo-frontend.git ~/Developer/t3code-custom
+~/Developer/t3code-custom/scripts/custom-frontend/setup.sh
+```
+
+The script is safe to rerun. In order, it:
+
+1. checks macOS, the app and its version, the Command Line Tools, nvm, Node 26.14.0 and Vite+;
+2. adds `https://github.com/pingdotgg/t3code.git` as the `upstream` remote and fetches its release
+   tags;
+3. refuses an app older than the fork. The fix is to update T3 Code (Nightly) and rerun;
+4. runs `install.sh`, which installs two launchd agents and the `~/.local/bin/t3-frontend`
+   command (the agents are described under "How it stays up to date" below);
+5. merges the installed app's release tag if the app is newer than the fork, then installs
+   dependencies, typechecks, builds and installs the frontend;
+6. prints the folder to give the app.
+
+The first build takes a few minutes. It logs to `~/Library/Logs/t3code-custom-frontend.log`, not
+to the terminal, so run the script with a long timeout (10+ minutes) or in the background and
+watch that log.
+
+**Success looks like** the script ending with `✓ Built v<version>` and the "One step left" box.
+
+## 4. The person points the app at the build (manual)
+
+Send the person exactly this:
+
+> In T3 Code, choose **View → Use Custom Frontend…**, paste
+> `~/Library/Application Support/T3 Code Custom Frontend/frontend` (or use **Browse…** to pick that
+> folder) and choose **Trust and Use**. The window reloads into the custom frontend.
+
+Don't write the app's settings yourself. Trust and Use is the app's own confirmation that the
+person trusts this code. It also remembers the folder.
+
+## 5. Verify
+
+```bash
+STATE="$HOME/Library/Application Support/T3 Code Custom Frontend"
+cat "$STATE/built"                       # v<installed version> <commit>
+test -f "$STATE/frontend/index.html" && echo "frontend in place"
+~/.local/bin/t3-frontend status          # mode custom, matching versions
+launchctl print "gui/$(id -u)/local.t3code.custom-frontend.service" | grep -m1 state   # running
+grep -o '"customFrontend":{[^}]*}' ~/.t3/userdata/desktop-settings.json   # read-only check after step 4
+```
+
+Then ask the person to confirm they see the custom UI. The quickest sign is the GitHub
+contribution calendar at the bottom of the sidebar (if `gh` is signed in), and a count on the
+sidebar toggle when threads finish while the sidebar is collapsed.
+
+## Day-to-day
+
+- **Switch** between this frontend and the standard one: **⌃⌥⌘F** in the app, or
+  `~/.local/bin/t3-frontend [toggle|custom|standard|status]`.
+- **How it stays up to date.** `local.t3code.custom-frontend.update` runs when the app updates,
+  at login and every 10 minutes (it does nothing when nothing changed). After an app update it
+  merges the new release into the checkout and rebuilds. On any failure the previous build stays
+  installed and a notification says what happened. If the merge conflicts, it opens a review
+  thread in T3 Code. `local.t3code.custom-frontend.service` serves the calendar data and the
+  frontend switch on `127.0.0.1:5734`.
+- **Pull new custom features** from the fork:
+  `git -C ~/Developer/t3code-custom pull --no-rebase origin my-frontend`, then
+  `"$HOME/Library/Application Support/T3 Code Custom Frontend/update.sh" --force`.
+- **Don't leave edits uncommitted** in the checkout. The updater postpones builds until it's
+  clean.
+
+## Troubleshooting
+
+| Symptom                                                    | Fix                                                                                                                                                          |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Your T3 Code (…) is older than this frontend`             | Update T3 Code (Nightly) to its latest version, then rerun `setup.sh`.                                                                                       |
+| `There is no release tag v…`                               | The app is a local or preview build. Install the public Nightly.                                                                                             |
+| Log says `Can't read … (allow T3 Code Frontend Updater …)` | **System Settings → Privacy & Security → Files & Folders**: allow _T3 Code Frontend Updater_, or move the clone out of `~/Documents`, then rerun `setup.sh`. |
+| `Update deferred until the fork is clean`                  | Commit or stash changes in the checkout.                                                                                                                     |
+| Notification "Frontend conflict with v…"                   | Open the review thread it started in T3 Code. The previous build keeps working meanwhile.                                                                    |
+| Blank or broken window                                     | **View → Restore Bundled Frontend** always works, even when the page is stuck.                                                                               |
+| Calendar is empty                                          | `gh auth login`. To show another account, put `T3CODE_GITHUB_LOGIN=<login>` in the checkout's `.env` and rerun `scripts/custom-frontend/install.sh`.         |
+
+## Uninstall
+
+1. In the app: **View → Restore Bundled Frontend**.
+2. `~/Developer/t3code-custom/scripts/custom-frontend/uninstall.sh` removes the launchd agents,
+   the build and `t3-frontend`. Delete the clone afterwards if you like.
