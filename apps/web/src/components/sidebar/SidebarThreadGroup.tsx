@@ -1,11 +1,8 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import {
-  groupDifferences,
-  threadGroups,
-  type GroupDifferences,
-} from "@t3tools/client-runtime/state/thread-groups";
+import { threadGroups } from "@t3tools/client-runtime/state/thread-groups";
 import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
+import { resolveThreadCurrentPullRequestLink } from "@t3tools/client-runtime/thread-pull-requests";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -20,7 +17,7 @@ import {
 } from "../Sidebar.snooze";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
 import type { ScopedProjectRef, ThreadGroup } from "@t3tools/contracts";
-import { T, useGT, useMessages } from "gt-react";
+import { T, part, plural, useGT, useMessages } from "gt-react";
 import {
   AlarmClockOffIcon,
   ClockIcon,
@@ -35,6 +32,7 @@ import {
   UngroupIcon,
 } from "lucide-react";
 import { cn } from "~/lib/utils";
+import { textDirection } from "~/textDirection";
 import {
   animateSidebarLayoutChanges,
   resolveSidebarFolderDot,
@@ -46,6 +44,7 @@ import {
   SIDEBAR_SORTABLE_DRAG_DISABLED,
   SIDEBAR_SORTABLE_DRAG_ENABLED,
 } from "./SidebarThreadRow";
+import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import {
   Menu,
   MenuItem,
@@ -66,10 +65,17 @@ interface Outline {
   /** The Settled page lists only some of the group's loaded settled threads. */
   readonly partial: boolean;
   readonly section: SidebarSection;
-  readonly differences: GroupDifferences;
   readonly active: boolean;
   readonly collapsed: boolean;
   readonly sharedWakeAt: string | null;
+}
+
+function hasVisiblePullRequest(thread: Thread) {
+  return (
+    resolveThreadCurrentPullRequestLink(thread.pullRequests) !== null ||
+    thread.linkedPullRequest != null ||
+    thread.branchPullRequest != null
+  );
 }
 
 /** The group of a heading's row id. Undefined for a thread row. */
@@ -77,20 +83,26 @@ export const outlineGroupId = (rowId: string) => /^group:[a-z]+:(.+)$/.exec(rowI
 /** The section a heading's row id lists in. */
 export const outlineSection = (rowId: string) => /^group:([a-z]+):/.exec(rowId)?.[1];
 
-// One outline for each group in each section. `collapsed` holds group ids.
+// Snoozed and Settled hold threads set aside, so their groups start collapsed.
+const startsCollapsed = (section: SidebarSection) => section === "snoozed" || section === "settled";
+
+// A saved key is a group toggled away from how its section starts. Pinned and Active cannot
+// list the same group together, so sharing the bare group id preserves the state across
+// pin/unpin and keeps existing saved entries working. Parked shelves keep section-scoped keys
+// so toggling there never collapses or expands the same group above the viewport.
+function collapseKey(section: SidebarSection, groupId: string) {
+  return startsCollapsed(section) ? `${section}:${groupId}` : groupId;
+}
+
+// One outline for each group in each section. `toggled` holds collapse keys.
 function sidebarOutlines(
   sections: ReadonlyArray<readonly [SidebarSection, readonly Thread[]]>,
-  collapsed: ReadonlySet<string>,
+  toggled: ReadonlySet<string>,
   activeKey: string | null,
-  projects: ReadonlyMap<string, string>,
   settledThreads: readonly Thread[],
 ) {
   const result = new Map<string, Outline>();
   const settledGroups = threadGroups(settledThreads);
-  const projectKey = (t: Thread) => {
-    const key = `${t.environmentId}:${t.projectId}`;
-    return projects.get(key) ?? key;
-  };
   for (const [section, threads] of sections) {
     for (const [groupId, members] of threadGroups(threads)) {
       const keys = members.map((t) => scopedThreadKey(scopeThreadRef(t.environmentId, t.id)));
@@ -103,8 +115,7 @@ function sidebarOutlines(
         partial:
           section === "settled" && (settledGroups.get(groupId)?.length ?? 0) > members.length,
         active: activeKey !== null && keys.includes(activeKey),
-        collapsed: collapsed.has(groupId),
-        differences: groupDifferences(members, projectKey),
+        collapsed: toggled.has(collapseKey(section, groupId)) !== startsCollapsed(section),
         sharedWakeAt:
           section === "snoozed" && members.every((t) => t.snoozedUntil === members[0]!.snoozedUntil)
             ? (members[0]!.snoozedUntil ?? null)
@@ -131,8 +142,6 @@ export function useSidebarOutlines(input: {
   readonly routeKey: string | null;
   /** Every thread key the sections list, in order. */
   readonly threadKeys: readonly string[];
-  /** The logical project of each `environmentId:projectId`. */
-  readonly projects: ReadonlyMap<string, string>;
   /** Every loaded settled thread, to tell a group the Settled page shows in part. */
   readonly settledThreads: readonly Thread[];
 }) {
@@ -142,33 +151,16 @@ export function useSidebarOutlines(input: {
     NO_COLLAPSED_GROUPS,
     CollapsedGroupIds,
   );
-  // Opening a thread in a collapsed group shows the group and keeps the saved choice.
-  const [revealedGroupId, setRevealedGroupId] = useState<string | null>(null);
-  const collapsed = new Set(stored.filter((id) => id !== revealedGroupId));
-  const toggleGroup = (groupId: string) => {
-    if (collapsed.has(groupId)) {
-      setStored((ids) => ids.filter((id) => id !== groupId));
-    } else if (revealedGroupId === groupId && stored.includes(groupId)) {
-      setRevealedGroupId(null);
-    } else {
-      // The list can hide a group's threads, so ids it does not show stay saved. The cap bounds storage.
-      setStored((ids) => [...ids, groupId].slice(-MAX_COLLAPSED_GROUPS));
-    }
+  const toggleGroup = (section: SidebarSection, groupId: string) => {
+    const key = collapseKey(section, groupId);
+    // The list can hide a group's threads, so ids it does not show stay saved. The cap bounds storage.
+    setStored((ids) =>
+      ids.includes(key)
+        ? ids.filter((id) => id !== key)
+        : [...ids, key].slice(-MAX_COLLAPSED_GROUPS),
+    );
   };
-  const outlines = sidebarOutlines(
-    input.sections,
-    collapsed,
-    routeKey,
-    input.projects,
-    input.settledThreads,
-  );
-  // The route can arrive before its thread loads, so it stays pending until its row is listed.
-  const [previousRoute, setPreviousRoute] = useState<string | null>(null);
-  if (previousRoute !== routeKey) {
-    const outline = routeKey ? outlines.get(routeKey) : null;
-    if (outline?.collapsed) setRevealedGroupId(outline.group.id);
-    if (routeKey === null || outline || threadKeys.includes(routeKey)) setPreviousRoute(routeKey);
-  }
+  const outlines = sidebarOutlines(input.sections, new Set(stored), routeKey, input.settledThreads);
   return {
     /** By thread key. */
     outlines,
@@ -179,13 +171,12 @@ export function useSidebarOutlines(input: {
       [...outlines.values()].map((outline) => [outline.group.id, outline]),
     ),
     /** Stable key of the collapsed group set; changes only when a group expands or collapses. */
-    collapsedGroupsKey: [...collapsed].join(","),
+    collapsedGroupsKey: JSON.stringify(stored),
     toggleGroup,
-    orderedThreadKeys:
-      collapsed.size === 0
-        ? threadKeys
-        : // The open thread stays, so settling it still finds the thread after it.
-          threadKeys.filter((key) => key === routeKey || !outlines.get(key)?.collapsed),
+    // A collapsed group still shows the open thread's row, so settling it finds the thread after it.
+    orderedThreadKeys: threadKeys.filter(
+      (key) => key === routeKey || !outlines.get(key)?.collapsed,
+    ),
   };
 }
 
@@ -233,6 +224,8 @@ export function SidebarThreadGroup(props: {
     ? snoozeWakeLabel(props.outline.sharedWakeAt, { now: props.snoozeNow }, m)
     : null;
   const dot = collapsed ? resolveSidebarFolderDot(members) : null;
+  const pullRequestCount = members.filter(hasVisiblePullRequest).length;
+  const pullRequestLabel = `${pullRequestCount}${props.outline.partial ? "+" : ""}`;
   const { listeners, node, setNodeRef, transform, transition, isDragging } = useSortable({
     id,
     disabled: props.draggable ? SIDEBAR_SORTABLE_DRAG_ENABLED : SIDEBAR_SORTABLE_DRAG_DISABLED,
@@ -267,9 +260,13 @@ export function SidebarThreadGroup(props: {
         transition,
         visibility: !dragging && transform?.scaleY === 0 ? "hidden" : undefined,
       }}
-      {...listeners}
+      // React bubbles events from the portaled menu here; only the heading's own DOM counts.
+      onPointerDown={(event) => {
+        if (event.currentTarget.contains(event.target as Node)) listeners?.onPointerDown?.(event);
+      }}
       onContextMenu={(event) => {
         event.preventDefault();
+        if (!event.currentTarget.contains(event.target as Node)) return;
         const bounds = event.currentTarget.getBoundingClientRect();
         // The keyboard menu key reports no pointer position.
         setMenuPoint(
@@ -307,7 +304,9 @@ export function SidebarThreadGroup(props: {
           <ChevronDownIcon
             className={cn("size-3 shrink-0 text-icon-muted", collapsed && "-rotate-90")}
           />
-          <span className="min-w-0 flex-1 truncate">{group.name}</span>
+          <span className="min-w-0 flex-1 truncate" dir={textDirection(group.name)}>
+            {group.name}
+          </span>
           {dot ? (
             <span
               className={cn(
@@ -326,6 +325,21 @@ export function SidebarThreadGroup(props: {
             <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-info-foreground">
               <ClockIcon className="size-3" />
               {sharedWake}
+            </span>
+          ) : null}
+          {pullRequestCount > 0 ? (
+            <span className="flex shrink-0 items-center gap-0.5 text-xs font-normal text-secondary-label tabular-nums">
+              <PullRequestGlyph.pullRequest aria-hidden className="size-3" />
+              <span aria-hidden>{pullRequestLabel}</span>
+              <span className="sr-only">
+                {gt`${plural(
+                  { count: pullRequestCount },
+                  {
+                    one: part`${{ shown: pullRequestLabel }} thread with a pull request`,
+                    other: part`${{ shown: pullRequestLabel }} threads with a pull request`,
+                  },
+                )}`}
+              </span>
             </span>
           ) : null}
           {/* The status slot of a thread row: the ⋯ button takes its place on hover or focus. Always
