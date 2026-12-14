@@ -30,7 +30,12 @@ function ToggleGroup({
           ? "*:pointer-coarse:after:min-w-auto"
           : "*:pointer-coarse:after:min-h-auto",
         variant === "segmented"
-          ? "gap-0.5 rounded-lg bg-input/40 p-0.5"
+          ? cn(
+              "gap-0.5 rounded-lg bg-input/40 p-0.5",
+              // A toolbar row is as tall as its bordered search field (the pull requests page), so
+              // the toolbar group carries the same 1px border, transparent, to match it exactly.
+              size === "toolbar" && "border border-transparent",
+            )
           : variant === "default"
             ? "gap-0.5"
             : orientation === "horizontal"
