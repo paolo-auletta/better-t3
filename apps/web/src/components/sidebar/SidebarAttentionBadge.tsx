@@ -16,6 +16,7 @@ import { cn } from "../../lib/utils";
 import { environmentThreadShells } from "../../state/threads";
 import { useUiStateStore } from "../../uiStateStore";
 import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
+import { resolveThreadStatusPresentation } from "./SidebarThreadRow";
 
 /** Most urgent first; the badge takes the color of the first kind with any threads. */
 const KINDS = ["approval", "input", "request", "failed", "done"] as const;
@@ -24,18 +25,6 @@ type AttentionKind = (typeof KINDS)[number];
 export type SidebarAttention = Readonly<Record<AttentionKind, number>> & {
   readonly total: number;
   readonly kind: AttentionKind | null;
-};
-
-/**
- * The sidebar rows' status colors, as fills. Amber and emerald are too light for white text at
- * this size, so they take a dark label instead.
- */
-const FILL: Record<AttentionKind, string> = {
-  approval: "bg-warning text-amber-950",
-  input: "bg-indigo-500 text-white",
-  request: "bg-guest text-white",
-  failed: "bg-error text-white",
-  done: "bg-success text-emerald-950",
 };
 
 /**
@@ -133,6 +122,7 @@ export function useSidebarAttentionSummary(attention: SidebarAttention): string 
 
 /** A count on the corner of a panel toggle, so a closed panel still tells you. */
 export function SidebarAttentionBadge({ attention }: { attention: SidebarAttention }) {
+  const gt = useGT();
   // Pop only when the count grows while you're looking: a new thread is worth a glance, but
   // collapsing the sidebar (often by shortcut) or opening a thread shouldn't move anything.
   const [seen, setSeen] = useState({ total: attention.total, arrivals: 0 });
@@ -143,6 +133,13 @@ export function SidebarAttentionBadge({ attention }: { attention: SidebarAttenti
     });
   }
   if (attention.kind === null) return null;
+  // The exact color of the matching status icon on a sidebar row or group heading.
+  const color = resolveThreadStatusPresentation(gt, {
+    status: attention.kind === "done" ? "ready" : attention.kind,
+    goal: false,
+    woke: false,
+    unread: attention.kind === "done",
+  })?.className;
   return (
     <span
       key={seen.arrivals}
@@ -153,10 +150,12 @@ export function SidebarAttentionBadge({ attention }: { attention: SidebarAttenti
         // Grows out of the icon's corner; reduced motion keeps only the fade.
         seen.arrivals > 0 &&
           "origin-bottom-left transition-[opacity,scale] duration-180 ease-drawer starting:opacity-0 starting:scale-75 motion-reduce:transition-opacity",
-        FILL[attention.kind],
+        // Filled with the status color; the count is cut out of it in the background color.
+        "bg-current",
+        color,
       )}
     >
-      {attention.total > 9 ? "9+" : attention.total}
+      <span className="text-background">{attention.total > 9 ? "9+" : attention.total}</span>
     </span>
   );
 }

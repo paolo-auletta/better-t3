@@ -21,7 +21,7 @@ import { groupBy } from "effect/Array";
 import * as Schema from "effect/Schema";
 import { msg, part, plural, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon, TrendingUpIcon } from "lucide-react";
-import { useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
@@ -93,7 +93,6 @@ export function ThreadDetailsUsage({
   const gt = useGT();
   const m = useMessages();
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
-  const limitsRef = useRef<HTMLDivElement>(null);
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
   const resolved = resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now);
@@ -155,10 +154,7 @@ export function ThreadDetailsUsage({
       showHeading={false}
       data-thread-details-compact-rows={limits?.needsUsageAccess || showStatus ? true : undefined}
     >
-      <div
-        ref={limitsRef}
-        className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 gap-y-1 text-xs"
-      >
+      <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 gap-y-1 text-xs">
         {limits?.needsUsageAccess && providerInstanceId !== null ? (
           <UsageAccessRow
             environmentId={environmentId}
@@ -197,9 +193,13 @@ export function ThreadDetailsUsage({
               onOpenChange={(open) =>
                 setCollapsed((current) => ({ ...collapsedGroups(current), [key]: !open }))
               }
-              className="col-span-3 min-w-0"
+              // Subgrids down to each row, so labels, bars and values line up across providers.
+              className="col-span-3 grid min-w-0 grid-cols-subgrid"
             >
-              <CollapsibleTrigger render={<ThreadDetailsControl />} className="group/limits">
+              <CollapsibleTrigger
+                render={<ThreadDetailsControl />}
+                className="group/limits col-span-3"
+              >
                 {driver ? (
                   <ProviderInstanceIcon
                     driverKind={driver}
@@ -263,11 +263,11 @@ export function ThreadDetailsUsage({
                   />
                 </span>
               </CollapsibleTrigger>
-              <CollapsiblePanel>
-                <div className="mx-px flex flex-wrap gap-x-3 gap-y-1 px-2.5 pt-0.5">
+              <CollapsiblePanel className="col-span-3 grid grid-cols-subgrid">
+                <div className="col-span-3 grid grid-cols-subgrid pb-1">
                   {limits.flatMap(({ key, reading }) => {
                     const { weeklyMembers } = reading;
-                    const props = { anchor: limitsRef, now, showUsed, accountLabel };
+                    const props = { now, showUsed, accountLabel };
                     if (!weeklyMembers) {
                       return <LimitRow key={key} {...props} reading={reading} />;
                     }
@@ -473,15 +473,14 @@ function AccountChip({ email }: { readonly email: string }) {
   );
 }
 
+/** One limit as a row like Context and Memory: room left (or used) as a bar, pace as its tick. */
 function LimitRow({
-  anchor,
   reading,
   member,
   now,
   accountLabel,
   showUsed,
 }: {
-  readonly anchor: RefObject<HTMLDivElement | null>;
   readonly reading: ReturnType<typeof limitReading>;
   readonly member?: LimitPoolMember;
   readonly now: number;
@@ -530,92 +529,48 @@ function LimitRow({
       ? gt`${{ label: window.label }}: ${{ left }}% left across ${{ accounts }} accounts`
       : gt`${{ label: window.label }}: ${{ left }}% left`;
   const ariaValue = showUsed ? gt`${{ used: displayed }}% used` : gt`${{ left }}% left`;
-  const descriptionId = useId();
-  const wide = member !== undefined || window.label.length > 9 || window.label.includes("·");
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Link
-            to="/usage"
-            onClick={openUsageLimits}
-            aria-label={
-              accounts > 1 ? title : gt`${{ label: window.label }}: ${{ value: ariaValue }}`
-            }
-            aria-describedby={details.length > 0 ? descriptionId : undefined}
-            className={cn(
-              "relative isolate flex min-h-8 min-w-[min(7rem,100%)] grow items-center justify-between gap-1 rounded-md px-2 py-1 text-foreground/80 outline-none hover:text-foreground hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:bg-black/[0.06] data-popup-open:bg-black/[0.035] dark:hover:bg-white/[0.08] dark:active:bg-white/[0.12] dark:data-popup-open:bg-white/[0.08]",
-              wide ? "basis-full" : "basis-[45%]",
-            )}
-          />
-        }
-      >
-        <span
-          aria-hidden
-          className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit] bg-foreground/[0.035] dark:bg-foreground/[0.055]"
-        >
-          <span
-            className={cn(
-              "absolute inset-y-0 start-0",
-              tone === "error"
-                ? "bg-error/15"
-                : tone === "warning"
-                  ? "bg-warning/15"
-                  : "bg-foreground/10",
-            )}
-            style={{ width: `${displayed}%` }}
-          />
-          {tick !== null ? (
-            <span
-              className="absolute inset-y-0 w-px border-y-5 border-foreground/50"
-              style={{ insetInlineStart: `clamp(3px, ${tick}%, calc(100% - 4px))` }}
-            />
-          ) : null}
-        </span>
-        <span className="flex min-w-0 items-center gap-1.5 wrap-anywhere">
-          {window.label}
-          {chip ? (
-            <AccountChip email={chip} />
-          ) : name ? (
-            <span className="truncate text-muted-foreground">{name}</span>
-          ) : null}
-        </span>
-        <span
-          className={cn(
-            "inline-flex shrink-0 items-center gap-0.5 font-medium tabular-nums",
-            limitValueColor(tone),
-            tone && "light:brightness-85",
-          )}
-        >
-          {ahead ? <TrendingUpIcon className="size-3" aria-hidden /> : null}
-          {displayed}%
-        </span>
-        {details.length > 0 ? (
-          <span id={descriptionId} hidden>
-            {details.join(". ")}
-          </span>
-        ) : null}
-      </TooltipTrigger>
-      <TooltipPopup anchor={anchor} side="left" sideOffset={16}>
-        <div className="flex flex-col gap-0.5 text-muted-foreground">
+    <UsageRow
+      label={window.label}
+      labelAddon={
+        chip ? (
+          <AccountChip email={chip} />
+        ) : name ? (
+          <span className="truncate text-muted-foreground">{name}</span>
+        ) : null
+      }
+      fill={displayed}
+      tone={tone}
+      tick={tick}
+      muted
+      value={`${displayed}%`}
+      valueIcon={ahead ? <TrendingUpIcon className="size-3" aria-hidden /> : null}
+      ariaValue={accounts > 1 ? title : ariaValue}
+      description={details}
+      tooltip={
+        <>
           <span className="text-foreground">{title}</span>
           {details.map((detail) => (
-            <span key={detail}>{detail}</span>
+            <span key={detail} className="text-muted-foreground">
+              {detail}
+            </span>
           ))}
-          <span>{gt`Open usage`}</span>
-        </div>
-      </TooltipPopup>
-    </Tooltip>
+        </>
+      }
+      opensUsage
+    />
   );
 }
 
 /** One label, hairline, and value row; the whole row opens the details tooltip. With `opensUsage` it links to the usage page. */
 export function UsageRow({
   label,
+  labelAddon = null,
   fill,
   tone,
   tick = null,
   value,
+  valueIcon = null,
   ariaValue = value,
   description = [],
   tooltip,
@@ -623,12 +578,15 @@ export function UsageRow({
   opensUsage = false,
 }: {
   readonly label: string;
+  /** Shown after the label, such as the account a limit belongs to. */
+  readonly labelAddon?: ReactNode;
   /** Bar fill from 0 to 100. Null hides the bar. */
   readonly fill: number | null;
   readonly tone: UsageTone;
   /** A marker on the bar, from 0 to 100. */
   readonly tick?: number | null;
   readonly value: string;
+  readonly valueIcon?: ReactNode;
   readonly ariaValue?: string;
   /** Tooltip details a screen reader announces after the row's name. */
   readonly description?: readonly string[];
@@ -659,9 +617,16 @@ export function UsageRow({
           )
         }
       >
-        <span className="max-w-28 truncate text-muted-foreground group-hover:text-foreground">
-          {label}
-        </span>
+        {labelAddon ? (
+          <span className="flex max-w-28 min-w-0 items-center gap-1.5 text-muted-foreground group-hover:text-foreground">
+            <span className="truncate">{label}</span>
+            {labelAddon}
+          </span>
+        ) : (
+          <span className="max-w-28 truncate text-muted-foreground group-hover:text-foreground">
+            {label}
+          </span>
+        )}
         {fill !== null ? (
           <span className="relative h-[3px] rounded-full bg-muted-foreground/30 dark:bg-muted-foreground/20 forced-colors:outline">
             {fill > 0 ? (
@@ -692,7 +657,7 @@ export function UsageRow({
         <span
           className={cn(
             // Text-only rows span the bar column so they never widen the shared value column.
-            "text-end font-medium whitespace-nowrap tabular-nums",
+            "inline-flex items-center justify-end gap-0.5 font-medium whitespace-nowrap tabular-nums",
             fill === null && "col-span-2",
             tone === "error"
               ? "text-error-foreground"
@@ -703,6 +668,7 @@ export function UsageRow({
                   : "text-foreground/80",
           )}
         >
+          {valueIcon}
           {value}
         </span>
         {description.length > 0 ? (
