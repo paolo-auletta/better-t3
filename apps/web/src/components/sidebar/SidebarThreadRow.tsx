@@ -911,7 +911,7 @@ type SidebarThreadRowProps = {
    * like an outline row. `lastInGroup` and `activeGroup` style the connector.
    */
   inGroup?: boolean | undefined;
-  /** Outline rows: the group's color, drawn behind the row. */
+  /** Outline and grouped card rows: the group's color, drawn behind the row. */
   groupTint?: ProjectIconColor | undefined;
   layout: SidebarRowLayout;
   navigationParent?: string | undefined;
@@ -2171,6 +2171,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         // A dragged row sits at the depth the drop gives it.
         (props.dragInGroup ?? props.inGroup) && "ps-5",
         props.inGroup && "relative",
+        // Grouped cards carry the group's tint as outline rows do, so a group reads as one block.
+        props.inGroup &&
+          props.groupTint &&
+          props.dragInGroup == null &&
+          cn(
+            "isolate before:absolute before:inset-x-0 before:-top-px before:bottom-0 before:-z-10",
+            props.lastInGroup && "before:rounded-b-md",
+            projectIconTintClassName(props.groupTint),
+          ),
       )}
       style={{ ...sortableRootProps.style, containIntrinsicSize: `auto ${cardHeight}` }}
     >
