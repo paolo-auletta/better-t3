@@ -21,7 +21,7 @@ import { groupBy } from "effect/Array";
 import * as Schema from "effect/Schema";
 import { msg, part, plural, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon, TrendingUpIcon } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
@@ -482,8 +482,7 @@ function LimitRow({
           time: formatUpcomingTimestamp(resetsAt, timestampFormat, now, undefined, m),
         }
       : null;
-  const details = [
-    identity || accountLabel || null,
+  const timing = [
     pace && timeLeft !== null
       ? `${m(PACE_LABEL[pace])} · ${gt`${{ timeLeft }}% of the window left`}`
       : null,
@@ -494,6 +493,8 @@ function LimitRow({
       : null,
     sourceLabels.length > 0 ? gt`From ${{ sources: sourceLabels.join(", ") }}` : null,
   ].filter((detail) => detail !== null);
+  const account = identity || accountLabel;
+  const details = account ? [account, ...timing] : timing;
   const title = showUsed
     ? accounts > 1
       ? gt`${{ label: window.label }}: ${{ used: displayed }}% used across ${{ accounts }} accounts`
@@ -519,7 +520,8 @@ function LimitRow({
       value={`${displayed}%`}
       valueIcon={ahead ? <TrendingUpIcon className="size-3" aria-hidden /> : null}
       ariaValue={accounts > 1 ? title : ariaValue}
-      description={details}
+      // Screen readers hear the timing before the account, as on the standard frontend.
+      description={account ? [...timing, account] : timing}
       tooltip={
         <>
           <span className="text-foreground">{title}</span>
@@ -561,17 +563,16 @@ export function UsageRow({
   readonly value: string;
   readonly valueIcon?: ReactNode;
   readonly ariaValue?: string;
-  /** Tooltip details a screen reader announces after the row's name. */
+  /** Tooltip details a screen reader reads after the value, as part of the row's name. */
   readonly description?: readonly string[];
   readonly tooltip: ReactNode;
   readonly muted?: boolean;
   readonly opensUsage?: boolean;
 }) {
   const gt = useGT();
-  const descriptionId = useId();
+  // A description is only read on focus, so NVDA browse mode would skip these details.
   const rowProps = {
-    "aria-label": gt`${{ label }}: ${{ value: ariaValue }}`,
-    "aria-describedby": description.length > 0 ? descriptionId : undefined,
+    "aria-label": [gt`${{ label }}: ${{ value: ariaValue }}`, ...description].join(". "),
     className: cn(
       "col-span-3 grid h-6 grid-cols-subgrid items-center rounded-lg px-2.5 outline-none hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:bg-black/[0.035] dark:hover:bg-white/[0.08] dark:data-popup-open:bg-white/[0.08]",
       opensUsage
@@ -644,11 +645,6 @@ export function UsageRow({
           {valueIcon}
           {value}
         </span>
-        {description.length > 0 ? (
-          <span id={descriptionId} hidden>
-            {description.join(". ")}
-          </span>
-        ) : null}
       </TooltipTrigger>
       {/* Rows sit 8px inside the card; clear its edge instead of overlapping it. */}
       <TooltipPopup side="left" sideOffset={16}>
