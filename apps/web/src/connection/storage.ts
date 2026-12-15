@@ -68,6 +68,32 @@ const QUERY_MAX_AGE_MS = 30 * 24 * 60 * 60_000;
 const QUERY_PRUNE_BATCH_ROWS = 32;
 const QUERY_PRUNE_BATCH_BYTES = 1024 * 1024;
 const CATALOG_KEY = "document";
+// Cached rows lack the fields their build predates, and resuming keys them by server version alone,
+// so a frontend updated apart from the server would never see those fields on unchanged threads.
+// An origin names the build that wrote it (the chunk's hashed URL); another build shows the rows
+// but reloads the shell instead of resuming.
+const SHELL_CACHE_BUILD = import.meta.url;
+const SHELL_CACHE_BUILD_MARK = "#build=";
+
+function stampShellCacheOrigin(origin: Persistence.ShellCacheOrigin): Persistence.ShellCacheOrigin {
+  return {
+    ...origin,
+    serverVersion: `${origin.serverVersion}${SHELL_CACHE_BUILD_MARK}${SHELL_CACHE_BUILD}`,
+  };
+}
+
+/** The origin this build wrote, unstamped; undefined for another build's. */
+export function readShellCacheOrigin(
+  origin: Persistence.ShellCacheOrigin,
+  build: string = SHELL_CACHE_BUILD,
+): Persistence.ShellCacheOrigin | undefined {
+  const mark = origin.serverVersion.lastIndexOf(SHELL_CACHE_BUILD_MARK);
+  if (mark < 0 || origin.serverVersion.slice(mark + SHELL_CACHE_BUILD_MARK.length) !== build) {
+    return undefined;
+  }
+  return { ...origin, serverVersion: origin.serverVersion.slice(0, mark) };
+}
+
 const StoredShellSnapshot = StoredOrchestrationShellSnapshot;
 const StoredShellSnapshotJson = Schema.fromJsonString(StoredShellSnapshot);
 const StoredThreadSnapshot = StoredOrchestrationThreadSnapshot;
@@ -917,15 +943,14 @@ export const layer = Layer.effectContext(
             return decodeOrDiscardOrchestrationCache(
               decodeStoredShellSnapshot(raw).pipe(
                 Effect.mapError((cause) => persistenceError("load-shell", cause)),
-                Effect.map((stored) =>
-                  stored.environmentId === environmentId
-                    ? Option.some(
-                        stored.origin === undefined
-                          ? stored.snapshot
-                          : { ...stored.snapshot, origin: stored.origin },
-                      )
-                    : Option.none(),
-                ),
+                Effect.map((stored) => {
+                  if (stored.environmentId !== environmentId) return Option.none();
+                  const origin =
+                    stored.origin === undefined ? undefined : readShellCacheOrigin(stored.origin);
+                  return Option.some(
+                    origin === undefined ? stored.snapshot : { ...stored.snapshot, origin },
+                  );
+                }),
               ),
               removeDatabaseValue(database, SHELL_STORE_NAME, environmentId),
             );
@@ -939,7 +964,7 @@ export const layer = Layer.effectContext(
             schemaVersion: ORCHESTRATION_CACHE_SCHEMA_VERSION,
             environmentId,
             snapshot,
-            ...(origin === undefined ? {} : { origin }),
+            ...(origin === undefined ? {} : { origin: stampShellCacheOrigin(origin) }),
           }).pipe(Effect.mapError((cause) => persistenceError("save-shell", cause)));
           yield* writeDatabaseValue(database, SHELL_STORE_NAME, environmentId, encoded);
         },

@@ -233,3 +233,20 @@ describe("browser GitHub routing permissions", () => {
     }),
   );
 });
+
+describe("ConnectionStorage.readShellCacheOrigin", () => {
+  const origin = {
+    serverVersion: "1.2.3",
+    databaseMigration: 7,
+    omitIdleSubagents: true,
+    omitOlderSettled: false,
+    snapshotAt: 1,
+  };
+
+  it("resumes only from a shell cache the same frontend build wrote", () => {
+    const stamped = { ...origin, serverVersion: "1.2.3#build=/assets/main-a.js" };
+    expect(ConnectionStorage.readShellCacheOrigin(stamped, "/assets/main-a.js")).toEqual(origin);
+    expect(ConnectionStorage.readShellCacheOrigin(stamped, "/assets/main-b.js")).toBeUndefined();
+    expect(ConnectionStorage.readShellCacheOrigin(origin, "/assets/main-a.js")).toBeUndefined();
+  });
+});
