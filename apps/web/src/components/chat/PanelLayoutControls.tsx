@@ -39,7 +39,7 @@ export interface PanelLayoutControlsProps {
   threadPanelPresentation: ThreadPanelPresentation;
   threadPanelPopoverHandle?: ReturnType<typeof PopoverCreateHandle>;
   threadPanelShortcutLabel: string | null;
-  /** Counts this thread's side chats and subagents that need you or finished unseen. */
+  /** Counts this thread's side chats that need you or finished unseen. */
   threadPanelAttentionRef?: ScopedThreadRef | null;
   rightPanelAvailable: boolean;
   rightPanelOpen: boolean;
@@ -82,7 +82,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
       onPressedChange={threadPanelPresentation === "popover" ? undefined : onToggleThreadPanel}
       aria-label={
         childAttentionSummary
-          ? gt`Toggle thread details panel. Side chats and subagents: ${{ summary: childAttentionSummary }}`
+          ? gt`Toggle thread details panel. Side chats: ${{ summary: childAttentionSummary }}`
           : gt`Toggle thread details panel`
       }
       variant="ghost"
@@ -103,7 +103,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
             : gt`Toggle thread details`}
           {childAttentionSummary ? (
             <span className="block text-muted-foreground">
-              {gt`Side chats and subagents: ${{ summary: childAttentionSummary }}`}
+              {gt`Side chats: ${{ summary: childAttentionSummary }}`}
             </span>
           ) : null}
         </>

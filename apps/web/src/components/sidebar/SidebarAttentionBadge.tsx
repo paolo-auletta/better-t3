@@ -41,15 +41,16 @@ export function useSidebarAttention(): SidebarAttention {
 }
 
 /**
- * The same flags for one thread's side chats and subagents, which the sidebar nests out of
- * sight: the thread details toggle carries them instead.
+ * The same flags for one thread's side chats, which the sidebar nests out of sight: the thread
+ * details toggle carries them instead. Subagents and non-side-chat forks stay out.
  */
 export function useChildThreadAttention(parent: ScopedThreadRef | null): SidebarAttention {
   return useThreadAttention(
     (thread) =>
       parent !== null &&
       thread.environmentId === parent.environmentId &&
-      thread.lineage.parentThreadId === parent.threadId,
+      thread.lineage.parentThreadId === parent.threadId &&
+      thread.lineage.sideChat === true,
   );
 }
 
