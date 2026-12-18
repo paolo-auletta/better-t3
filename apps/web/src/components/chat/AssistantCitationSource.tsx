@@ -20,17 +20,24 @@ const COMMENT_HIGHLIGHT_NAME = "t3-assistant-citation-comment";
 /** The body belongs to this window. A pop-out mirrors the main window's root attributes. */
 const COMMENT_HIGHLIGHT_MARKER = "data-citation-comment-highlights";
 
-/** Where the comment popover attaches: the cited text's last line, kept within its message. */
+/**
+ * Where the comment popover attaches: the point where Cite was clicked, otherwise the cited
+ * text's last line, kept within its message. Every in-view check must use this same rect.
+ */
 export function assistantCitationAnchorRect({
   source,
   range,
+  clickedAt,
 }: AssistantCitationSourceAnchor): DOMRect {
+  const bounds = source.getBoundingClientRect();
+  if (clickedAt) {
+    return new DOMRect(bounds.left + clickedAt.x, bounds.top + clickedAt.y, 0, 0);
+  }
   const rects = range.getClientRects();
   const rect = rects.item(rects.length - 1) ?? range.getBoundingClientRect();
   // Code blocks and tables scroll sideways inside the message, so the cited
   // text can end in their hidden overflow. Base UI only shifts the popup while
   // it still touches the anchor, so clamp the anchor to the message's width.
-  const bounds = source.getBoundingClientRect();
   const left = Math.min(Math.max(rect.left, bounds.left), bounds.right);
   const right = Math.max(Math.min(rect.right, bounds.right), left);
   return new DOMRect(left, rect.top, right - left, rect.height);
