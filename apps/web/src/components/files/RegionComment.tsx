@@ -23,11 +23,15 @@ function capture(root: HTMLElement, box: PreviewAnnotationRect) {
   const panel = root.getBoundingClientRect();
   const x = panel.left + box.x,
     y = panel.top + box.y;
+  const preview = root.parentElement!;
   const source = Array.from(
-    root.parentElement!.querySelectorAll<
+    preview.querySelectorAll<
       HTMLCanvasElement | HTMLImageElement | HTMLIFrameElement | HTMLVideoElement
-    >("canvas, img, iframe:not([inert]), video"),
+    >("canvas, img, iframe, video"),
   ).find((node) => {
+    // Hidden documents the panel keeps mounted sit under the shown one, inside an inert wrapper.
+    const hidden = node.closest("[inert]");
+    if (hidden && preview.contains(hidden)) return false;
     const r = node.getBoundingClientRect();
     return (
       r.left <= x + box.width / 2 &&
