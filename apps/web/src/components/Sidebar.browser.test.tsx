@@ -1634,6 +1634,35 @@ describe("sidebar thread group rows", () => {
 
     expect(groupedRow()!.querySelector('[data-slot="project-monogram"]')).toBeNull();
   });
+
+  it("puts a grouped card's title in its project name's place", async () => {
+    const groupedProject = project("whole");
+    vi.mocked(useProjects).mockReturnValue([groupedProject]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([
+      makeThreadFixture({
+        environmentId: groupedProject.environmentId,
+        projectId: groupedProject.id,
+        id: ThreadId.make("compact-grouped-thread"),
+        title: "Grouped thread",
+        group: { id: "compact-group", name: "Compact group" },
+      }),
+    ]);
+    vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(
+      new Set([groupedProject.environmentId]),
+    );
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    const card = () =>
+      screen.container.querySelector<HTMLElement>('[data-testid="sidebar-row-card"]');
+    await expect.poll(card).not.toBeNull();
+
+    const firstLine = card()!.firstElementChild!.firstElementChild!;
+    expect(firstLine.textContent).toContain("Grouped thread");
+    expect(card()!.textContent).not.toContain("whole");
+  });
 });
 
 describe("sidebar thread hover card", () => {
