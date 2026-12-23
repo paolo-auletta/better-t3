@@ -2,7 +2,9 @@ import { observeResize } from "./observeResize";
 
 const CELL = 2;
 const ROWS = 3;
-const TIP = 11;
+// The dither mostly trails past the level, so the solid part reads as the percentage.
+const TIP_BEFORE = 2;
+const TIP_AFTER = 9;
 // A dissolving cell steps through these before it disappears, one path each.
 export const DITHER_SHADES = [1, 0.68, 0.36] as const;
 const BAYER = [
@@ -22,8 +24,12 @@ const EMPTY: Edges = { solid: 0, outer: 0 };
 
 function restingEdges(fill: number, columns: number): Edges {
   if (fill <= 0 || columns === 0) return EMPTY;
-  const outer = Math.max(1, (Math.min(fill, 100) / 100) * columns);
-  return { solid: outer - Math.min(TIP, outer * 0.6), outer };
+  const level = Math.max(1, (Math.min(fill, 100) / 100) * columns);
+  return {
+    // Near the end there is no room to trail, so the solid part closes up to a full bar.
+    solid: level - Math.min(TIP_BEFORE, level * 0.3, columns - level),
+    outer: level + Math.min(TIP_AFTER, level * 0.8),
+  };
 }
 
 function noise(column: number, row: number, seed: number) {
