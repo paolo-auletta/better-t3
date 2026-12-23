@@ -768,26 +768,29 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       toggle={rowToggleProps}
       wrapLabel={wrapLabel}
       icon={
-        <span
-          className={iconWrapperClass}
-          role={showFailedIndicator ? "img" : undefined}
-          aria-label={showFailedIndicator ? gt`Tool call failed` : undefined}
-        >
-          {entryIconName === "circle-alert" ? (
-            <ToolActivityIconView
-              icon={undefined}
-              fallbackName={entryIconName}
-              className="block size-4 shrink-0 stroke-2"
-              muted
-            />
-          ) : isReasoning ? null : (
-            <TraceSignal
-              pattern={tracePattern(entryIconName)}
-              live={props.live === true && !showFailedIndicator}
-              className={showFailedIndicator ? failedToolIconClassName : undefined}
-            />
-          )}
-        </span>
+        // Thought text stays unmarked and flush with the reply, so it reserves no icon slot.
+        isReasoning && entryIconName !== "circle-alert" ? undefined : (
+          <span
+            className={iconWrapperClass}
+            role={showFailedIndicator ? "img" : undefined}
+            aria-label={showFailedIndicator ? gt`Tool call failed` : undefined}
+          >
+            {entryIconName === "circle-alert" ? (
+              <ToolActivityIconView
+                icon={undefined}
+                fallbackName={entryIconName}
+                className="block size-4 shrink-0 stroke-2"
+                muted
+              />
+            ) : (
+              <TraceSignal
+                pattern={tracePattern(entryIconName)}
+                live={props.live === true && !showFailedIndicator}
+                className={showFailedIndicator ? failedToolIconClassName : undefined}
+              />
+            )}
+          </span>
+        )
       }
       label={
         <div className="min-w-0 flex-1 overflow-hidden">
