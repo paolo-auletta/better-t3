@@ -94,8 +94,14 @@ export function revealImage(image: HTMLImageElement | null, file?: File) {
   resize.observe(image);
   image.addEventListener("load", check);
 
-  void import("img-fx")
-    .then(({ createInstance, createReveal, destroyInstance, PRESETS }) => {
+  // Image FX uses .width and .height as source pixels. The displayed node
+  // reports CSS dimensions, so give the shader a detached, intrinsic-size image.
+  const source = new view.Image();
+  source.referrerPolicy = image.referrerPolicy;
+  if (image.crossOrigin !== null) source.crossOrigin = image.crossOrigin;
+  source.src = src;
+  void Promise.all([import("img-fx"), source.decode()])
+    .then(([{ createInstance, createReveal, destroyInstance, PRESETS }]) => {
       if (!layer.isConnected) return;
       const shaderCanvas = image.ownerDocument.createElement("canvas");
       const canvas = image.ownerDocument.createElement("canvas");
@@ -113,7 +119,15 @@ export function revealImage(image: HTMLImageElement | null, file?: File) {
       // Use the demo's first-cycle delay and native dissolve, then return to the
       // original accessible image instead of cycling through the gallery.
       delay = view.setTimeout(() => {
-        reveal.startReveal({ ...size, image, onRevealComplete: finish });
+        reveal.startReveal({
+          ...size,
+          image: source,
+          onRevealComplete: () => {
+            // The shader overscans the edges slightly. Blend back to the exact crop.
+            const fade = layer.animate([{ opacity: 1 }, { opacity: 0 }], 150);
+            fade.onfinish = finish;
+          },
+        });
       }, Math.random() * 1500);
     })
     .catch(finish);
