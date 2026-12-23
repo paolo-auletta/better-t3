@@ -3014,9 +3014,13 @@ code {
 .message-pending {
   --contrast-message-foreground: var(--muted-foreground);
   color: var(--muted-foreground);
-  background: color-mix(in srgb, var(--message) 45%, var(--background));
+  /* Mixed from the text, not the bubble: a theme's bubble can sit right on the background, and a
+     fill fainter than that left the message with no card at all. */
+  background: color-mix(in srgb, var(--foreground) 3.5%, var(--background));
+  border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
   &[data-user-message-bubble] {
-    background: color-mix(in srgb, var(--message) 45%, var(--background)) !important;
+    background: color-mix(in srgb, var(--foreground) 3.5%, var(--background)) !important;
+    border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent) !important;
   }
 }
 

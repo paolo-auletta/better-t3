@@ -666,9 +666,9 @@ function QueuedMessage(props: {
         className={cn(
           "message-pending flex min-w-0 max-w-[80%] flex-col rounded-2xl text-sm",
           props.isEditing
-            ? "text-foreground! ring-1 ring-primary/60"
+            ? "border-transparent! text-foreground! ring-1 ring-primary/60"
             : attribution === "guest" && "ring-1 ring-guest/50",
-          fold === null && "px-3 py-2",
+          fold === null && "p-3",
           fold !== null && expanded && "w-full",
         )}
       >
