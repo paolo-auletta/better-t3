@@ -83,7 +83,7 @@ import {
 } from "@t3tools/contracts";
 import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
 
-import { ChevronDownIcon, ListFilterIcon, PlusIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, ListFilterIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -261,7 +261,7 @@ import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { blockConfirmationShortcut, isInsideKeybindingCapture } from "../shortcuts/dispatcher";
 import { Button } from "./ui/button";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
-import { SidebarContent, SidebarGroup, useSidebarMobile } from "./ui/sidebar";
+import { SidebarContent, SidebarGroup, SidebarMenuButton, useSidebarMobile } from "./ui/sidebar";
 import {
   joinableGroups,
   openThreadGroupDialog,
@@ -3859,8 +3859,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               />
               {showRecentSearches ? (
                 // Floats over the list, which stays in place until there is something to search for.
-                <div className="absolute inset-x-0 top-full z-10 mt-1 flex flex-col rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg/20">
-                  <div className="max-h-64 overflow-y-auto">
+                <div className="absolute inset-x-0 top-full z-10 mt-1 flex flex-col overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-lg/20">
+                  <div className="max-h-64 overflow-y-auto p-1">
                     <SidebarRecentSearches
                       queries={recentSearches}
                       highlight={searchHighlight}
@@ -3871,18 +3871,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       }}
                     />
                   </div>
-                  <button
-                    type="button"
-                    className="mt-1 h-7 cursor-pointer rounded-md px-2.5 text-left text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                    onPointerDown={(event) => event.preventDefault()}
-                    onClick={() => {
-                      changeThreadSearch("");
-                      useSearchQueryHistoryStore.getState().clear();
-                      threadSearchInputRef.current?.focus();
-                    }}
-                  >
-                    {gt`Clear search history`}
-                  </button>
+                  <div className="shrink-0 border-t border-border/60 p-1">
+                    <SidebarMenuButton
+                      type="button"
+                      size="sm"
+                      onPointerDown={(event) => event.preventDefault()}
+                      onClick={() => {
+                        changeThreadSearch("");
+                        useSearchQueryHistoryStore.getState().clear();
+                        threadSearchInputRef.current?.focus();
+                      }}
+                    >
+                      <Trash2Icon aria-hidden className="size-3.5" />
+                      <span>{gt`Clear search history`}</span>
+                    </SidebarMenuButton>
+                  </div>
                 </div>
               ) : null}
             </div>

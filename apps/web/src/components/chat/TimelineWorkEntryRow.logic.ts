@@ -89,6 +89,7 @@ ${{ input: JSON.stringify(input, null, 2) }}`),
 // or reference definition beyond this prefix remains unresolved by the parser.
 const THOUGHT_PREVIEW_SOURCE_MAX_LENGTH = 8_192;
 const THOUGHT_PREVIEW_MAX_LENGTH = 2_048;
+const THOUGHT_TAIL_MAX_LENGTH = 1_200;
 
 export function sliceThoughtPreviewSource(text: string): string {
   return text.slice(
@@ -103,6 +104,21 @@ export function sliceThoughtPreviewSource(text: string): string {
 export function thoughtPreviewDirection(source: string): TextDirection | undefined {
   const shown = source.replace(/(?<=\])\([^()`\n]*\)/g, "").slice(0, THOUGHT_PREVIEW_MAX_LENGTH);
   return markdownProseDirection(shown, { flatten: true });
+}
+
+/**
+ * The end of a thought still being written: its last paragraph, cut at a word when it runs long.
+ * Codex starts each step with a heading, which shows alone until its text arrives.
+ */
+export function liveThoughtTail(detail: string): string {
+  const paragraph = detail
+    .trimEnd()
+    .split(/\n[ \t]*\n/)
+    .at(-1)!
+    .trim();
+  if (paragraph.length <= THOUGHT_TAIL_MAX_LENGTH) return paragraph;
+  const tail = paragraph.slice(-THOUGHT_TAIL_MAX_LENGTH);
+  return tail.slice(tail.search(/\s/u) + 1);
 }
 
 const thoughtPreviews = new Map<string, MarkdownExtensions>();

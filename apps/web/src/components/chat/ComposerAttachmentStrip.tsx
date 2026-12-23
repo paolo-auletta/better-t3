@@ -59,6 +59,7 @@ import type { PreparingComposerImage } from "./preparingComposerImages";
 import {
   attachVideoThumbnail,
   buildAttachmentVideoAsset,
+  buildAttachmentVideoPreview,
   buildExpandedImagePreview,
   type ExpandedImagePreview,
 } from "./ExpandedImagePreview";
@@ -208,7 +209,6 @@ export function ComposerAttachmentMediaRow({
   onExpandImage,
   onCopySnapshot,
   onSaveImageEdit,
-  onFileOpen,
   onRemoveImage,
   onRemoveFile,
 }: {
@@ -229,7 +229,6 @@ export function ComposerAttachmentMediaRow({
   readonly onCopySnapshot: (imageId: string) => Promise<void>;
   readonly onSaveImageEdit: (imageId: string, file: File) => Promise<EditedImage | null>;
   readonly onExpandImage: (preview: ExpandedImagePreview) => void;
-  readonly onFileOpen: (attachment: ChatFileAttachment) => void;
   readonly onRemoveImage: (imageId: string) => void;
   readonly onRemoveFile: (fileId: string) => void;
 }) {
@@ -449,8 +448,16 @@ export function ComposerAttachmentMediaRow({
                   if (preview) onExpandImage(preview);
                   return;
                 }
-                if (!file.uploadedAttachmentId) return;
-                onFileOpen({ ...file, id: file.uploadedAttachmentId });
+                // A video from a saved draft plays in the same dialog as one just added.
+                if (!file.uploadedAttachmentId || !file.uploadEnvironmentId) return;
+                const preview = buildAttachmentVideoPreview(file.uploadEnvironmentId, {
+                  type: "file",
+                  id: file.uploadedAttachmentId,
+                  name: file.name,
+                  mimeType: file.mimeType,
+                  sizeBytes: file.sizeBytes,
+                });
+                if (preview) onExpandImage(preview);
               }}
             >
               {thumbnail && (

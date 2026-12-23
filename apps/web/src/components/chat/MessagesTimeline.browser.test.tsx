@@ -513,6 +513,49 @@ describe("MessagesTimeline work rows", () => {
     await vi.waitFor(() => expect(distanceFromEnd()).toBeLessThan(2));
   });
 
+  it("shows one live line, and a thought as plain text without a Thinking label", async () => {
+    const runId = RunId.make("live-run");
+    const step = (id: string, entry: object) =>
+      work(id, { runId, tone: "tool", toolLifecycleStatus: "inProgress", ...entry } as never);
+    const command = step("command", {
+      label: "Command",
+      itemType: "command_execution",
+      command: "sleep 60",
+    });
+    const thought = step("thought", {
+      label: "Thinking",
+      tone: "thinking",
+      itemType: "reasoning",
+      detail: "**Checking the list**\n\nThe rows come from the sidebar.",
+    });
+    const props = {
+      ...baseProps(),
+      isWorking: true,
+      runningRunId: runId,
+      activeTurnStartedAt: CREATED_AT,
+    };
+    await using screen = await renderElement(
+      <MessagesTimeline
+        {...props}
+        timelineEntries={[
+          command,
+          step("read", {
+            label: "Read shot.png",
+            itemType: "dynamic_tool",
+            viewedImagePath: "/repo/shot.png",
+          }),
+        ]}
+      />,
+    );
+    expect(screen.text()).toContain("Running sleep");
+    expect(screen.text()).not.toContain("Read");
+
+    await screen.rerender(<MessagesTimeline {...props} timelineEntries={[thought]} />);
+    expect(screen.text()).toContain("The rows come from the sidebar.");
+    expect(screen.text()).not.toContain("Thinking");
+    expect(screen.container.querySelector("[data-trace-signal]")).toBeNull();
+  });
+
   it("keeps a turn the reader expanded open when the next run starts", async () => {
     const readRunId = RunId.make("read-run");
     const nextRunId = RunId.make("next-run");

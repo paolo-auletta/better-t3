@@ -108,14 +108,10 @@ describe("deriveMessagesTimelineRows", () => {
         supportsConversationRollback: false,
         expandedWorkGroupIds: new Set([workRows[0]!.groupId]),
       });
-      const expanded = expandedRows.find((row) => row.kind === "work-live");
-      expect(expanded?.expanded).toBe(true);
-      expect(expanded?.running.map((entry) => entry.itemType)).toEqual([
-        "command_execution",
-        "approval_request",
-        "user_input_request",
-      ]);
-      expect(expanded?.history).toEqual([]);
+      const expanded = expandedRows.find((row) => row.kind === "work" && row.isExpandedToolGroup);
+      expect(
+        expanded?.kind === "work" && expanded.groupedEntries.map((entry) => entry.itemType),
+      ).toEqual(["command_execution", "approval_request", "user_input_request"]);
       expect(rows.some((row) => row.kind === "event")).toBe(false);
       expect(workRows[0]).not.toMatchObject({ expanded: true });
       expect(workRows[0]).not.toMatchObject({ isExpandedToolGroup: true });
@@ -859,8 +855,6 @@ describe("deriveMessagesTimelineRows", () => {
     expect(rows.find((row) => row.kind === "work-live")).toMatchObject({
       entry: { id: "running-command" },
       active: true,
-      history: [{ id: "completed-edit" }, { id: "completed-command" }],
-      running: [{ id: "running-command" }],
       groupedEntries: [
         { id: "running-command" },
         { id: "completed-edit" },
@@ -910,8 +904,6 @@ describe("deriveMessagesTimelineRows", () => {
 
     expect(rows.find((row) => row.kind === "work-live")).toMatchObject({
       entry: { id: "command" },
-      history: [],
-      running: [{ id: "command" }, { id: "read" }],
     });
   });
 
@@ -1407,17 +1399,20 @@ describe("deriveMessagesTimelineRows", () => {
     expect(initialActivityRow).toMatchObject({ kind: "thinking" });
     expect(runningActivityRow).toMatchObject({ kind: "work-live", active: true });
     expect(completedActivityRow).toMatchObject({ kind: "work-live", active: true });
-    const failedStack = failedRows.find((row) => row.kind === "work-live");
-    expect(failedStack).toMatchObject({
-      active: false,
-      running: [],
-      history: [{ id: "latest-command" }],
-    });
+    expect(failedRows.some((row) => row.kind === "work-live")).toBe(false);
     expect(failedRows.at(-1)).toMatchObject({ kind: "thinking", id: "live-activity-row" });
-    const expandedFailedRows = deriveRows("failed", new Set([failedStack!.groupId]));
+    const failedThinkingRow = failedRows.at(-1);
+    const failedGroupId =
+      failedThinkingRow?.kind === "thinking" ? failedThinkingRow.groupId : undefined;
+    expect(failedGroupId).toBeDefined();
+    const expandedFailedRows = deriveRows("failed", new Set([failedGroupId!]));
     expect(expandedFailedRows.slice(-2)).toMatchObject([
-      { kind: "work-live", expanded: true, history: [{ id: "latest-command" }] },
-      { kind: "thinking", id: "live-activity-row" },
+      { kind: "thinking", id: "live-activity-row", expanded: true },
+      {
+        kind: "work",
+        isExpandedToolGroup: true,
+        groupedEntries: [{ id: "latest-command" }],
+      },
     ]);
     expect(declinedRows.find((row) => row.kind === "work-live")).toMatchObject({ active: false });
     expect(declinedRows.at(-1)).toMatchObject({ kind: "thinking", id: "live-activity-row" });

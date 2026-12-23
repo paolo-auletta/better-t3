@@ -329,7 +329,6 @@ type WorkEntryRowProps = {
   workspaceRoot: string | undefined;
   displayLabel?: string | undefined;
   groupAnchorKey?: string;
-  live?: boolean;
 };
 
 /** The threads a row names: what a notice is about, who answered, or what a tool call acted on. */
@@ -706,11 +705,9 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
     ? "font-medium text-warning-foreground"
     : showDestructiveRowStyle
       ? "font-medium text-destructive-foreground"
-      : props.live
-        ? "text-foreground/85"
-        : workLogEntryIsToolLike(workEntry)
-          ? "text-secondary-label"
-          : "text-foreground/80";
+      : workLogEntryIsToolLike(workEntry)
+        ? "text-secondary-label"
+        : "text-foreground/80";
   const threadLabel = isReasoning ? null : threadReadLabel(previewText, workEntry, threadTarget, m);
   const accessiblePreview = [threadLabel?.text ?? previewText, answerPreview]
     .filter(Boolean)
@@ -785,7 +782,6 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
             ) : (
               <TraceSignal
                 pattern={tracePattern(entryIconName)}
-                live={props.live === true && !showFailedIndicator}
                 className={showFailedIndicator ? failedToolIconClassName : undefined}
               />
             )}

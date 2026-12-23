@@ -4949,7 +4949,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         onCopySnapshot={copyComposerSnapshotStable}
         onSaveImageEdit={saveComposerImageEditStable}
         onExpandImage={onExpandImage}
-        onFileOpen={onFileOpen}
         onRemoveImage={removeComposerImage}
         onRemoveFile={removeComposerFileFromDraft}
       />

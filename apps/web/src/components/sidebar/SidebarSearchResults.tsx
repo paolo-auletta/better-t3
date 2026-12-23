@@ -2,11 +2,10 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
 import { useGT } from "gt-react";
-import { ArrowUpLeftIcon } from "lucide-react";
+import { HistoryIcon } from "lucide-react";
 import type { ComponentProps, RefObject } from "react";
 import { createStore, useStore } from "zustand";
 
-import { cn } from "~/lib/utils";
 import { textDirection } from "../../textDirection";
 import { SidebarMenuButton } from "../ui/sidebar";
 import { SidebarSearchResultRow } from "./SidebarThreadRow";
@@ -62,7 +61,6 @@ export function SidebarRecentSearches(props: {
         <li
           key={query}
           role="presentation"
-          className="group/recent-search"
           ref={index === 0 ? scrollRecentSearchIntoView : undefined}
         >
           <SidebarMenuButton
@@ -77,16 +75,10 @@ export function SidebarRecentSearches(props: {
             onPointerDown={(event) => event.preventDefault()}
             onClick={() => props.onSelect(query)}
           >
+            <HistoryIcon aria-hidden className="size-3.5 text-icon-muted" />
             <span className="min-w-0 flex-1 truncate" dir={textDirection(query) ?? "auto"}>
               {query}
             </span>
-            <ArrowUpLeftIcon
-              aria-hidden
-              className={cn(
-                "size-3.5 rtl:-scale-x-100",
-                activeIndex !== index && "opacity-60 group-hover/recent-search:opacity-100",
-              )}
-            />
           </SidebarMenuButton>
         </li>
       ))}

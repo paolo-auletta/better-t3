@@ -2180,7 +2180,9 @@ const TimelineRowContent = memo(function TimelineRowContent({
     row.kind === "work-live" ||
     row.kind === "work-toggle" ||
     row.kind === "thinking";
-  const isExpandedToolGroupHeader = row.kind === "work-toggle" && row.expanded;
+  const isExpandedToolGroupHeader =
+    (row.kind === "work-toggle" || row.kind === "work-live" || row.kind === "thinking") &&
+    row.expanded === true;
 
   return (
     <div
