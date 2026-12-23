@@ -273,8 +273,7 @@ export function ThreadDetailsUsage({
                 </span>
               </CollapsibleTrigger>
               <CollapsiblePanel className="col-span-3 grid grid-cols-subgrid">
-                {/* Limits hang off the provider: their labels start under its name. */}
-                <div className="col-span-3 grid grid-cols-subgrid *:ps-9">
+                <div className="col-span-3 grid grid-cols-subgrid">
                   {limits.flatMap(({ key, reading }) => {
                     const { weeklyMembers } = reading;
                     const props = { now, showUsed, accountLabel };

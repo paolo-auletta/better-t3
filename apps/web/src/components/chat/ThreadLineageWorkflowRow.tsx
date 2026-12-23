@@ -23,8 +23,8 @@ import { Tooltip, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
 import {
+  THREAD_DETAILS_PANEL_CHEVRON_CLASS,
   THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS,
-  THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS,
 } from "./threadDetailsPanelStyles";
 
 export function phaseElapsed(phase: SubagentWorkflowGroup["phases"][number]) {
@@ -198,7 +198,6 @@ export function ThreadLineageWorkflowRow({
             </SharedTooltipTrigger>
           </div>
         ) : null}
-        <span aria-hidden="true" className={THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS} />
         <ThreadDetailsControl
           size="sm"
           variant="ghost"
@@ -210,7 +209,8 @@ export function ThreadLineageWorkflowRow({
           <ChevronDownIcon
             aria-hidden
             className={cn(
-              "size-3.5 text-muted-foreground transition-transform",
+              THREAD_DETAILS_PANEL_CHEVRON_CLASS,
+              "transition-transform",
               expanded && "rotate-180",
             )}
           />

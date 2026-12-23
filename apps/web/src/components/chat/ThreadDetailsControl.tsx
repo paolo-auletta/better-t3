@@ -17,8 +17,6 @@ import {
   THREAD_DETAILS_PANEL_ICON_ACTION_CLASS,
   THREAD_DETAILS_PANEL_META_ACTION_CLASS,
   THREAD_DETAILS_PANEL_CHEVRON_CLASS,
-  THREAD_DETAILS_PANEL_SELECT_LABEL_CLASS,
-  THREAD_DETAILS_PANEL_SELECT_ICON_CLASS,
 } from "./threadDetailsPanelStyles";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 
@@ -70,10 +68,8 @@ export function ThreadDetailsControl({
           "relative inline-flex shrink-0 cursor-pointer items-center whitespace-nowrap border outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background pointer-coarse:after:absolute pointer-coarse:after:top-1/2 pointer-coarse:after:left-1/2 pointer-coarse:after:size-full pointer-coarse:after:min-h-8 pointer-coarse:after:min-w-8 pointer-coarse:after:-translate-x-1/2 pointer-coarse:after:-translate-y-1/2 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 disabled:pointer-events-none disabled:opacity-64 aria-disabled:cursor-not-allowed aria-disabled:opacity-64 [&_svg]:shrink-0",
           buttonParts.has(part)
             ? THREAD_DETAILS_PANEL_BUTTON_PRESS_CLASS
-            : // Inline parts and item titles sit in a row that draws the fill for them.
-              part !== "title" &&
-                part !== "inlinePrimary" &&
-                part !== "inlineMeta" &&
+            : (part === "row" || part === "select" || part === "backgroundAgent") &&
+                // The other parts sit in a row that draws the fill for them.
                 THREAD_DETAILS_PANEL_ROW_PRESS_CLASS,
           parts[part],
           multiline && "h-auto min-h-8 py-1.5 disabled:opacity-100 sm:h-auto",
@@ -98,12 +94,11 @@ export function ThreadDetailsControl({
         children:
           part === "select" ? (
             <>
-              <span data-slot="select-label" className={THREAD_DETAILS_PANEL_SELECT_LABEL_CLASS}>
-                {children}
-              </span>
-              <span data-slot="select-icon" className={THREAD_DETAILS_PANEL_SELECT_ICON_CLASS}>
-                <ChevronDownIcon className={THREAD_DETAILS_PANEL_CHEVRON_CLASS} />
-              </span>
+              {children}
+              <ChevronDownIcon
+                aria-hidden
+                className={cn(THREAD_DETAILS_PANEL_CHEVRON_CLASS, "ms-auto")}
+              />
             </>
           ) : (
             children
