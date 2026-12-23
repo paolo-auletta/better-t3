@@ -49,7 +49,6 @@ import {
   type TimelineWorkEntry,
   type TimelineRow,
 } from "./timelineRowContext";
-import { ProviderStartingIcon } from "./ProviderStartingIcon";
 import { TimelineRowTimestamp } from "./TimelineRowParts";
 import {
   failedToolIconClassName,
@@ -504,13 +503,8 @@ export function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
   const m = useMessages();
-  const {
-    isCompacting,
-    isPreparingWorktree,
-    liveAnswerPreview,
-    providerStartingLabel,
-    providerStarting,
-  } = use(TimelineRowActivityCtx);
+  const { isCompacting, isPreparingWorktree, liveAnswerPreview, providerStartingLabel } =
+    use(TimelineRowActivityCtx);
   if (isPreparingWorktree || isCompacting) return <WorkLogRow label="" />;
   // A failed group keeps this disclosure while an approval waits, but nothing is thinking then.
   const live = ctx.pendingApprovals.size === 0;
@@ -524,15 +518,6 @@ export function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
       label={label}
       dir={textDirection(label)}
       iconName={row.label === undefined ? "brain" : "bot"}
-      iconNode={
-        providerStarting === null ? undefined : (
-          <ProviderStartingIcon
-            environmentId={ctx.activeThreadEnvironmentId ?? null}
-            instanceId={providerStarting.instanceId}
-            driver={providerStarting.driver}
-          />
-        )
-      }
       active={live}
     />
   );
@@ -554,7 +539,6 @@ function LiveActivityRow({
   label,
   dir,
   iconName,
-  iconNode,
   toolIcon,
   failed = false,
   active = false,
@@ -562,27 +546,22 @@ function LiveActivityRow({
   label: ReactNode;
   /** The direction of a label the agent wrote. */
   dir?: TextDirection | undefined;
-  iconName?: WorkEntryIconName;
-  /** Replaces the named icon. */
-  iconNode?: ReactNode;
+  iconName: WorkEntryIconName;
   toolIcon?: ToolActivityIcon | undefined;
   failed?: boolean;
   active?: boolean;
 }) {
   const gt = useGT();
-  const animated = active && !failed && iconName !== undefined;
-  const thinking = animated && iconName === "brain" && !iconNode && !toolIcon;
-  const showTrailingFailureMark =
-    failed && iconName !== undefined && !toolIconAcceptsTint(toolIcon);
+  const animated = active && !failed;
+  const showTrailingFailureMark = failed && !toolIconAcceptsTint(toolIcon);
 
   return (
     <div className="w-fit min-w-0 max-w-full">
-      {" "}
       <WorkLogRow
         icon={
-          thinking ? (
-            <TraceSignal pattern="think" />
-          ) : iconName ? (
+          animated ? (
+            <TraceSignal pattern={tracePattern(iconName)} />
+          ) : (
             <span
               className={cn(
                 "flex size-4 items-center justify-center",
@@ -591,18 +570,14 @@ function LiveActivityRow({
               role={failed ? "img" : undefined}
               aria-label={failed ? gt`Tool call failed` : undefined}
             >
-              {iconNode ? (
-                <span className="flex opacity-70">{iconNode}</span>
-              ) : (
-                <ToolActivityIconView
-                  icon={toolIcon}
-                  fallbackName={iconName}
-                  className="block size-4 shrink-0 stroke-2"
-                  muted
-                />
-              )}
+              <ToolActivityIconView
+                icon={toolIcon}
+                fallbackName={iconName}
+                className="block size-4 shrink-0 stroke-2"
+                muted
+              />
             </span>
-          ) : null
+          )
         }
         label={
           <span className={cn("block truncate", animated && "text-foreground/85")} dir={dir}>
@@ -610,9 +585,7 @@ function LiveActivityRow({
           </span>
         }
         trailing={
-          animated && !thinking ? (
-            <TraceSignal pattern={tracePattern(iconName)} />
-          ) : showTrailingFailureMark ? (
+          showTrailingFailureMark ? (
             <XIcon aria-hidden className={cn("size-3 shrink-0", failedToolIconClassName)} />
           ) : null
         }
@@ -671,16 +644,6 @@ export function LiveWorkEntryTimelineRow({
     >
       {thoughtLine ? (
         <WorkLogRow
-          icon={
-            <span className="flex size-4 items-center justify-center text-icon-muted">
-              <ToolActivityIconView
-                icon={undefined}
-                fallbackName="brain"
-                className="block size-4 shrink-0 stroke-2"
-                muted
-              />
-            </span>
-          }
           label={
             <span className="line-clamp-4 w-fit text-start" dir={textDirection(thoughtLine)}>
               <ChatMarkdown
