@@ -3057,15 +3057,29 @@ code {
 .usage-track {
   position: relative;
   height: 8px;
-  /* Plain levels sit a step under the text, so a near-full bar is not a white stripe. */
-  &[data-level="normal"] {
-    color: color-mix(in srgb, var(--foreground) 58%, transparent);
-  }
   & .usage-pool-rest {
     inset: 1px 0;
     border-radius: 3px;
     opacity: var(--usage-rest-opacity, 0.16);
   }
+}
+/* Cuts a gap at the pace mark's two dots, so they need no painted notch over a hover tint. */
+.usage-notched {
+  position: absolute;
+  inset: 0;
+  mask-image:
+    linear-gradient(
+      to right,
+      #000 calc(var(--usage-tick) - 2px),
+      transparent 0 calc(var(--usage-tick) + 2px),
+      #000 0
+    ),
+    linear-gradient(#000, #000);
+  mask-size:
+    100% 100%,
+    100% 2px;
+  mask-position: center;
+  mask-repeat: no-repeat;
 }
 .usage-cells {
   position: absolute;
@@ -3089,7 +3103,7 @@ code {
   inset: 0;
   background-image: repeating-conic-gradient(currentColor 0 25%, transparent 0 50%);
   background-size: 4px 4px;
-  opacity: var(--usage-rest-opacity, 0.08);
+  opacity: var(--usage-rest-opacity, 0.1);
 }
 @media (forced-colors: active) {
   .usage-cells {

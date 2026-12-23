@@ -22,7 +22,7 @@ import { groupBy } from "effect/Array";
 import * as Schema from "effect/Schema";
 import { msg, part, plural, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon, TrendingUpIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
@@ -548,6 +548,9 @@ function LimitRow({
 }
 
 /** One label, hairline, and value row; the whole row opens the details tooltip. With `opensUsage` it links to the usage page. */
+// Kept inside the track, so both dots and their gaps stay whole at the ends.
+const tickLeft = (tick: number) => `clamp(2px, ${tick}%, calc(100% - 2px))`;
+
 export function UsageRow({
   label,
   labelAddon = null,
@@ -613,13 +616,24 @@ export function UsageRow({
         )}
         {opensUsage && fill !== null ? (
           <span aria-hidden className="usage-track" data-level={tone ?? "normal"}>
-            <UsageMeter fill={fill} track />
-            {tick !== null && (
-              <span
-                className="absolute -top-px h-2.5 w-px rounded-full bg-foreground/75"
-                style={{ left: `clamp(0px, ${tick}%, calc(100% - 1px))` }}
-              />
-            )}
+            {/* Without a tick the mask's position is unset, so nothing is cut. */}
+            <span
+              className="usage-notched"
+              style={
+                tick === null ? undefined : ({ "--usage-tick": tickLeft(tick) } as CSSProperties)
+              }
+            >
+              <UsageMeter fill={fill} track />
+            </span>
+            {tick === null
+              ? null
+              : (["-top-px", "-bottom-px"] as const).map((edge) => (
+                  <span
+                    key={edge}
+                    className={`absolute ${edge} h-[3px] w-0.5 -translate-x-1/2 rounded-full bg-foreground/70`}
+                    style={{ left: tickLeft(tick) }}
+                  />
+                ))}
           </span>
         ) : fill !== null ? (
           <span className="relative h-[3px] rounded-full bg-muted-foreground/30 dark:bg-muted-foreground/20 forced-colors:outline">

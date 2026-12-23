@@ -486,7 +486,7 @@ function SegmentTriggers({
                   }
                   style={paceMark.tick}
                 >
-                  <span className="h-full w-0.5 rounded-full bg-foreground" />
+                  <span className="h-full w-0.5 rounded-full bg-foreground/70" />
                 </span>
               ))
             : null}
