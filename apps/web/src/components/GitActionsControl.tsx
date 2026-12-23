@@ -1654,8 +1654,8 @@ function CheckoutGitActionsControl({
           disabled={!canWriteSourceControl || initAction.isPending}
           onClick={initializeGit}
         >
-          <GitBranchPlusIcon className="size-3.5" aria-hidden />
-          <span className={cn("ml-0.5", THREAD_DETAILS_PANEL_LABEL_CLASS)}>
+          <GitBranchPlusIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />
+          <span className={THREAD_DETAILS_PANEL_LABEL_CLASS}>
             {initAction.isPending ? <T>Initializing...</T> : <T>Initialize Git</T>}
           </span>
         </ThreadDetailsControl>
@@ -1827,29 +1827,32 @@ function CheckoutGitActionsControl({
             }
           >
             <FileDiffIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />
-            <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
-              <span className="shrink-0">
-                <T>Changes</T>
+            <span className="flex min-w-0 flex-1 items-center gap-1.5">
+              {/* The base drops out whole when it does not fit; a clipped "vs o…" says nothing. */}
+              <span className="flex h-5 min-w-0 flex-1 flex-wrap items-center gap-x-1.5 overflow-hidden leading-5">
+                <span className="shrink-0">
+                  <T>Changes</T>
+                </span>
+                {changesBaseLabel ? (
+                  <SharedTooltipTrigger
+                    render={
+                      <span
+                        dir="ltr"
+                        className="pointer-events-auto max-w-full truncate font-normal text-muted-foreground"
+                      />
+                    }
+                    label={<bdi dir="ltr">{changesBaseLabel}</bdi>}
+                    className="max-w-96 break-words"
+                  >
+                    {changesBaseLabel}
+                  </SharedTooltipTrigger>
+                ) : null}
               </span>
-              {changesBaseLabel ? (
-                <SharedTooltipTrigger
-                  render={
-                    <span
-                      dir="ltr"
-                      className="pointer-events-auto min-w-0 truncate font-normal text-muted-foreground"
-                    />
-                  }
-                  label={<bdi dir="ltr">{changesBaseLabel}</bdi>}
-                  className="max-w-96 break-words"
-                >
-                  {changesBaseLabel}
-                </SharedTooltipTrigger>
-              ) : null}
               {resolvedChangesTotals ? (
                 <span
                   role="group"
                   aria-label={gt`${{ additions: changesTotals.insertions }} additions, ${{ deletions: changesTotals.deletions }} deletions`}
-                  className="ml-auto flex shrink-0 items-baseline gap-2 ps-2 font-mono tabular-nums"
+                  className="flex shrink-0 items-baseline gap-2 font-mono text-xs tabular-nums"
                 >
                   <span
                     aria-hidden="true"

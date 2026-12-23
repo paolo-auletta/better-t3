@@ -227,7 +227,7 @@ function ThreadServersList(props: ThreadServersPanelProps) {
                       actionCount === 2 && "pe-12",
                     )}
                   >
-                    <span className="truncate text-sm font-medium leading-4 text-foreground/85">
+                    <span className="truncate leading-4 text-foreground/85">
                       localhost:{server.port}
                     </span>
                     <span className="truncate text-2xs font-normal leading-4 text-muted-foreground">
@@ -257,7 +257,7 @@ function ThreadServersList(props: ThreadServersPanelProps) {
               {actionCount > 0 ? (
                 <div
                   className={cn(
-                    "absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5",
+                    "absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center gap-0.5",
                     // A forward stays visible: it holds a port on this machine.
                     !forward &&
                       "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",

@@ -97,11 +97,11 @@ export function ThreadDetailsTasks({
           <li className="px-2.5 py-1 text-muted-foreground/60">{gt`All done`}</li>
         ) : null}
         {(expanded ? plan.steps : current ? [current] : []).map((step) => (
-          <li key={step.id} className="flex min-w-0 items-start gap-2 px-2.5 py-1">
+          <li key={step.id} className="flex min-w-0 items-start gap-2.5 px-2.5 py-1">
             <span
               aria-hidden
               className={cn(
-                "flex h-4 shrink-0 items-center [&>svg]:size-3.5",
+                "flex size-4 shrink-0 items-center justify-center [&>svg]:size-3.5",
                 step.status === "completed"
                   ? "text-success"
                   : step.status === "running"

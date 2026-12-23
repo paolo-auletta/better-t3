@@ -215,8 +215,9 @@ export function ThreadDetailsUsage({
                     iconClassName="size-4"
                   />
                 ) : null}
-                <span className="flex min-w-0 items-baseline gap-1.5">
-                  <span className="truncate">{label}</span>
+                {/* What does not fit beside the name drops out whole, so the name is never cut for it. */}
+                <span className="flex h-5 min-w-0 flex-wrap items-baseline gap-x-1.5 overflow-hidden leading-5">
+                  <span className="max-w-full truncate">{label}</span>
                   {weekly ? (
                     <span className="truncate text-xs font-normal text-muted-foreground group-aria-expanded/limits:hidden">
                       {weekly.reading.window.label}
@@ -272,7 +273,8 @@ export function ThreadDetailsUsage({
                 </span>
               </CollapsibleTrigger>
               <CollapsiblePanel className="col-span-3 grid grid-cols-subgrid">
-                <div className="col-span-3 grid grid-cols-subgrid pb-1">
+                {/* Limits hang off the provider: their labels start under its name. */}
+                <div className="col-span-3 grid grid-cols-subgrid *:ps-9">
                   {limits.flatMap(({ key, reading }) => {
                     const { weeklyMembers } = reading;
                     const props = { now, showUsed, accountLabel };

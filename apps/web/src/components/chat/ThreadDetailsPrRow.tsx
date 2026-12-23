@@ -79,6 +79,8 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { textDirection } from "~/textDirection";
 import {
   THREAD_DETAILS_PANEL_ICON_CLASS,
+  THREAD_DETAILS_PANEL_ITEM_CLASS,
+  THREAD_DETAILS_PANEL_ITEM_META_CLASS,
   THREAD_DETAILS_PANEL_LABEL_CLASS,
   THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS,
   THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS,
@@ -587,10 +589,10 @@ export function ThreadDetailsPrRow({
   return (
     <>
       {detail !== null && (showChecks || trailingAction !== null || watching) ? (
-        <div className="pb-1.5">
+        <div className={THREAD_DETAILS_PANEL_ITEM_CLASS}>
           {openRow(detail.title, "row", true)}
-          <div className="flex h-5 min-w-0 items-center gap-0.5 ps-9 pe-2.5 text-xs text-muted-foreground pointer-coarse:h-8">
-            <span aria-hidden className="me-1 shrink-0 tabular-nums">
+          <div className={THREAD_DETAILS_PANEL_ITEM_META_CLASS}>
+            <span aria-hidden className="shrink-0 tabular-nums">
               #{number}
             </span>
             {showChecks && checksRollup !== null ? (

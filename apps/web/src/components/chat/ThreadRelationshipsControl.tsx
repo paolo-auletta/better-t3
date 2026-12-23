@@ -391,10 +391,7 @@ function RemoteSubagentRow(props: {
             status={status}
           />
           <span className="min-w-0 flex-1">
-            <span
-              className="block truncate text-left text-sm font-medium leading-4 text-foreground/85"
-              dir={textDirection(title)}
-            >
+            <span className="block truncate text-left leading-4" dir={textDirection(title)}>
               {title}
             </span>
           </span>
@@ -504,10 +501,7 @@ function DelegatedFromRow(props: {
             status={null}
           />
           <span className="min-w-0 flex-1">
-            <span
-              className="block truncate text-left text-sm font-medium leading-4 text-foreground/85"
-              dir={textDirection(title)}
-            >
+            <span className="block truncate text-left leading-4" dir={textDirection(title)}>
               {title}
             </span>
           </span>
@@ -1039,10 +1033,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
           status={rowStatus}
         />
         <span className="min-w-0 flex-1">
-          <span
-            className="block truncate text-left text-sm font-medium leading-4 text-foreground/85"
-            dir={textDirection(threadTitle)}
-          >
+          <span className="block truncate text-left leading-4" dir={textDirection(threadTitle)}>
             {threadTitle}
           </span>
         </span>
@@ -1169,7 +1160,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
           relationshipLink
         )}
         {canStop && agent ? (
-          <div className="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">
+          <div className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">
             <SharedTooltipTrigger
               render={
                 <ThreadDetailsControl

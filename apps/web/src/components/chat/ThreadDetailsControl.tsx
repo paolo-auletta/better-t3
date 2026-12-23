@@ -11,6 +11,7 @@ import {
   THREAD_DETAILS_PANEL_ROW_PRESS_CLASS,
   THREAD_DETAILS_PANEL_SELECT_ROW_CLASS,
   THREAD_DETAILS_PANEL_INLINE_CLASS,
+  THREAD_DETAILS_PANEL_ITEM_TITLE_CLASS,
   THREAD_DETAILS_PANEL_SPLIT_PRIMARY_CLASS,
   THREAD_DETAILS_PANEL_SPLIT_SECONDARY_CLASS,
   THREAD_DETAILS_PANEL_ICON_ACTION_CLASS,
@@ -30,11 +31,8 @@ const parts = {
     "flex-1 justify-start hover:text-foreground max-sm:h-auto max-sm:min-h-8 max-sm:py-1.5",
   ),
   inlineMeta: cn(THREAD_DETAILS_PANEL_INLINE_CLASS, "w-8 justify-center"),
-  title: cn(
-    THREAD_DETAILS_PANEL_ROW_CLASS,
-    "h-auto min-h-8 items-start pt-1.5 pb-0 disabled:opacity-100 sm:h-auto [&>svg]:mt-px",
-  ),
-  checks: cn(THREAD_DETAILS_PANEL_META_ACTION_CLASS, "min-w-0 shrink border-0 font-normal"),
+  title: THREAD_DETAILS_PANEL_ITEM_TITLE_CLASS,
+  checks: cn(THREAD_DETAILS_PANEL_META_ACTION_CLASS, "-mx-1.5 min-w-0 shrink border-0 font-normal"),
   select: THREAD_DETAILS_PANEL_SELECT_ROW_CLASS,
   primary: THREAD_DETAILS_PANEL_SPLIT_PRIMARY_CLASS,
   secondary: THREAD_DETAILS_PANEL_SPLIT_SECONDARY_CLASS,
@@ -72,8 +70,9 @@ export function ThreadDetailsControl({
           "relative inline-flex shrink-0 cursor-pointer items-center whitespace-nowrap border outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background pointer-coarse:after:absolute pointer-coarse:after:top-1/2 pointer-coarse:after:left-1/2 pointer-coarse:after:size-full pointer-coarse:after:min-h-8 pointer-coarse:after:min-w-8 pointer-coarse:after:-translate-x-1/2 pointer-coarse:after:-translate-y-1/2 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 disabled:pointer-events-none disabled:opacity-64 aria-disabled:cursor-not-allowed aria-disabled:opacity-64 [&_svg]:shrink-0",
           buttonParts.has(part)
             ? THREAD_DETAILS_PANEL_BUTTON_PRESS_CLASS
-            : // Inline parts sit in a row that draws the fill for them.
-              part !== "inlinePrimary" &&
+            : // Inline parts and item titles sit in a row that draws the fill for them.
+              part !== "title" &&
+                part !== "inlinePrimary" &&
                 part !== "inlineMeta" &&
                 THREAD_DETAILS_PANEL_ROW_PRESS_CLASS,
           parts[part],
