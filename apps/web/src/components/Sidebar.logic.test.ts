@@ -602,6 +602,30 @@ describe("Working shelf (beta)", () => {
       expect(resolveSidebarDropVerb("active", "working")).toBeNull();
     });
 
+    it("drops a loose thread below the Idle heading only, past Groups and Working", () => {
+      const sections: readonly SidebarListItem[] = [
+        marker("pinned-header"),
+        marker("pinned-divider"),
+        marker("groups-header"),
+        { kind: "group", key: "heading:G", section: "active", group: "G" },
+        { kind: "thread", key: "g1", section: "active", group: "G" },
+        marker("working-header"),
+        row("w1", "working"),
+        marker("idle-header"),
+        marker("active-placeholder"),
+        row("a1", "active"),
+        row("a2", "active"),
+        marker("settled-header"),
+      ];
+      expect(resolveSidebarDropTarget(sections, "a2", "a1")).toMatchObject({
+        section: "active",
+        activeOrder: ["g1", "a2", "a1"],
+      });
+      expect(resolveSidebarDropTarget(sections, "a2", "w1")).toBeNull();
+      expect(resolveSidebarDropTarget(sections, "a2", "working-header")).toBeNull();
+      expect(resolveSidebarDropTarget(sections, "a2", "g1")).toMatchObject({ group: "G" });
+    });
+
     describe("thread groups", () => {
       const member = (key: string, group: string, hidden = false): SidebarListItem => ({
         kind: "thread",

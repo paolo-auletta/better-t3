@@ -39,6 +39,7 @@ import {
   sidebarCardHeightRem,
 } from "./SidebarThreadRow";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { SidebarSectionLabel } from "./SidebarListMarkers";
 import { resolveSidebarRowLines, type SidebarRowLayout } from "./sidebarRowLayout";
 
 /**
@@ -401,6 +402,11 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
   const cardHeight = `${draftCardHeightRem(props.layout)}rem`;
   return (
     <>
+      <SidebarSectionLabel
+        name="drafts"
+        label={gt({ context: "sidebar section" })`Drafts`}
+        count={drafts.length}
+      />
       {drafts.map(({ composer, draftId, session }) => {
         const projectKey = `${session.environmentId}:${session.projectId}`;
         return (
@@ -427,11 +433,6 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
           />
         );
       })}
-      <li
-        aria-hidden
-        data-testid="sidebar-draft-divider"
-        className="mx-2.5 my-1.5 h-px list-none bg-sidebar-border/60"
-      />
     </>
   );
 });

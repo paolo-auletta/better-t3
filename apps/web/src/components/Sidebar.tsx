@@ -226,12 +226,14 @@ import {
   resolveSidebarDropTarget,
   resolveSidebarDropVerb,
   resolveSidebarReorderableThreadKeys,
+  resolveThreadLastVisitedAt,
   shouldCreateNewThreadInCurrentProject,
   resolveScopedNewThreadProjectRef,
   shouldNavigateAfterThreadPark,
   sidebarListItemId,
   sidebarThreadKeyAtY,
   useSnoozeWakeClock,
+  threadNeedsUser,
   threadShortcutContext,
   useThreadJumpHintsVisible,
   type SidebarListItem,
@@ -312,8 +314,8 @@ import {
 } from "./sidebar/SidebarProjectFolderHeader";
 import {
   SidebarDragBoundary,
-  SidebarInboxLabel,
   SidebarSectionHeader,
+  SidebarSectionLabel,
   SidebarSectionPlaceholder,
 } from "./sidebar/SidebarListMarkers";
 
@@ -616,8 +618,27 @@ function useSidebarThreads(input: {
     clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
-  const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
-    partition;
+  const { pinnedThreads, workingThreads, snoozedThreads, settledThreads } = partition;
+  const localVisits = useUiStateStore((store) => store.threadLastVisitedAtById);
+  // Groups keep their members, and their headings say what one of them needs.
+  const needsThreads =
+    folderGroups === null
+      ? partition.activeThreads.filter(
+          (thread) =>
+            !thread.group &&
+            threadNeedsUser({
+              ...thread,
+              lastVisitedAt: resolveThreadLastVisitedAt(
+                thread.lastVisitedAt,
+                localVisits[threadShellKey(thread)],
+              ),
+            }),
+        )
+      : EMPTY_THREADS;
+  const activeThreads =
+    needsThreads.length === 0
+      ? partition.activeThreads
+      : partition.activeThreads.filter((thread) => !needsThreads.includes(thread));
   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
   const olderSettledShelf = useOlderSettledShelf({
     scopes: resolveOlderSettledScopes({
@@ -679,10 +700,14 @@ function useSidebarThreads(input: {
           };
         });
   const orderedThreads = [
-    ...visibleWorkingThreads,
+    ...needsThreads,
     ...pinnedThreads,
     ...(projectFolders === null
-      ? activeThreads
+      ? [
+          ...activeThreads.filter((thread) => thread.group),
+          ...visibleWorkingThreads,
+          ...activeThreads.filter((thread) => !thread.group),
+        ]
       : projectFolders.flatMap((folder) => folder.threads)),
     ...visibleSnoozedThreads,
     ...renderedSettledThreads,
@@ -691,6 +716,7 @@ function useSidebarThreads(input: {
   for (const [list, section] of [
     [pinnedThreads, "pinned"],
     [activeThreads, "active"],
+    [needsThreads, "active"],
     [workingThreads, "working"],
     [snoozedThreads, "snoozed"],
     [settledThreads, "settled"],
@@ -699,6 +725,8 @@ function useSidebarThreads(input: {
   }
   return {
     ...partition,
+    activeThreads,
+    needsThreads,
     workingShelfEnabled,
     threads,
     searchableThreads:
@@ -706,7 +734,7 @@ function useSidebarThreads(input: {
         ? partition.searchableThreads
         : [
             ...pinnedThreads,
-            ...activeThreads,
+            ...partition.activeThreads,
             ...workingThreads,
             ...snoozedThreads,
             ...settledThreads,
@@ -1023,7 +1051,7 @@ function readRouteThreadKey(router: AnyRouter): string | null {
 const sortableItemsByList = new WeakMap<readonly SidebarListItem[], readonly SidebarListItem[]>();
 
 /**
- * Nothing sorts in Working or drops into it, so dragging sees the list from Pinned down. One
+ * Nothing sorts in Needs you or drops into it, so dragging sees the list from Pinned down. One
  * result per list: a new array each render would re-render every sortable row.
  */
 function sidebarSortableItems(items: readonly SidebarListItem[]) {
@@ -1483,6 +1511,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const {
     pinnedThreads,
     draggableThreadKeys,
+    needsThreads,
     activeThreads,
     workingThreads,
     snoozedThreads,
@@ -2398,6 +2427,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
   });
 
+  const idleCount =
+    projectFolders === null
+      ? activeThreads.filter((thread) => !thread.group).length
+      : activeThreads.length;
   const handleThreadDragStart = (event: DragStartEvent) => {
     const activeKey = String(event.active.id);
     contextDragKeyRef.current = activeKey;
@@ -2414,13 +2447,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       (SIDEBAR_DRAG_LABEL_HEIGHT *
         Number.parseFloat(getComputedStyle(document.documentElement).fontSize)) /
       16;
+    // With pinned threads the Pinned heading always shows, so a drag adds no label for it.
+    const pinnedLabels = pinnedThreads.length > 0 ? 0 : 1;
     // dnd-kit compensates for the headers above the lifted row once, on pickup.
     dragScrollRef.current =
       viewport && projectFolders === null && activeSection !== "working" && !draggedGroup
         ? {
             viewport,
             top: viewport.scrollTop,
-            labelHeight: labelHeight * (activeSection === "pinned" ? 1 : 2),
+            labelHeight: labelHeight * (pinnedLabels + (activeSection === "pinned" ? 0 : 1)),
             outside: false,
           }
         : null;
@@ -2436,7 +2471,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       dragLabelOffsetRef.current =
         header.getBoundingClientRect().top -
         listRect.top +
-        (draggedGroup ? 0 : labelHeight * scale);
+        (draggedGroup ? 0 : pinnedLabels * labelHeight * scale);
     } else {
       dragLabelOffsetRef.current = 0;
     }
@@ -2474,9 +2509,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           36 * scale
         : 0;
     const hints =
-      Number(
-        activeThreads.length === 0 || (activeSection === "active" && activeThreads.length === 1),
-      ) +
+      Number(idleCount === 0 || (activeSection === "active" && !draggedGroup && idleCount === 1)) +
       Number(
         renderedSettledThreads.length === 0 ||
           (activeSection === "settled" && renderedSettledThreads.length === 1),
@@ -2490,7 +2523,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       // Two labels, the hints, and a slim row turning into a card, less the space above the shelves
       // and the room the list gains for the labels.
       reach:
-        2 * labelHeight +
+        (1 + pinnedLabels) * labelHeight +
         hints * (36 * scale + 1) +
         cardGrowth -
         (firstShelf ? Number.parseFloat(getComputedStyle(firstShelf).marginTop) : 0) -
@@ -2511,7 +2544,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     showThreadList &&
     draftIds.length === 0 &&
     !hasProjectFolders &&
-    pinnedThreads.length + activeThreads.length + workingThreads.length + snoozedThreads.length ===
+    pinnedThreads.length +
+      needsThreads.length +
+      activeThreads.length +
+      workingThreads.length +
+      snoozedThreads.length ===
       0 &&
     (settledCount === 0 || scopedProjectGroups.length > 0);
   const showEmptyState = useComposerDraftStore(
@@ -2563,6 +2600,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (
       !hasProjectFolders &&
       pinnedThreads.length +
+        needsThreads.length +
         activeThreads.length +
         workingThreads.length +
         snoozedThreads.length +
@@ -2572,17 +2610,33 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       return [];
     }
     const items: SidebarListItem[] = [];
-    if (workingThreads.length > 0) {
-      items.push({ kind: "marker", marker: "working-header" });
-      items.push(...rowsOf(visibleWorkingThreads, "working"));
+    if (needsThreads.length > 0) {
+      items.push({ kind: "marker", marker: "needs-header" });
+      items.push(...rowsOf(needsThreads, "active"));
     }
     items.push({ kind: "marker", marker: "pinned-header" });
-    const pinnedRows = rowsOf(pinnedThreads, "pinned");
-    items.push(...pinnedRows);
+    items.push(...rowsOf(pinnedThreads, "pinned"));
     items.push({ kind: "marker", marker: "pinned-divider" });
-    const activeRows = rowsOf(activeThreads, "active");
+    if (projectFolders === null) {
+      const groupRows = rowsOf(
+        activeThreads.filter((thread) => thread.group),
+        "active",
+      );
+      if (groupRows.length > 0) items.push({ kind: "marker", marker: "groups-header" });
+      items.push(...groupRows);
+      if (workingThreads.length > 0) {
+        items.push({ kind: "marker", marker: "working-header" });
+        items.push(...rowsOf(visibleWorkingThreads, "working"));
+      }
+      items.push({ kind: "marker", marker: "idle-header" });
+    }
     items.push({ kind: "marker", marker: "active-placeholder" });
-    items.push(...activeRows);
+    items.push(
+      ...rowsOf(
+        projectFolders === null ? activeThreads.filter((thread) => !thread.group) : activeThreads,
+        "active",
+      ),
+    );
     if (snoozedThreads.length > 0) {
       items.push({ kind: "marker", marker: "snoozed-header" });
       items.push(...rowsOf(visibleSnoozedThreads, "snoozed"));
@@ -4371,16 +4425,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       }
                       switch (item.marker) {
                         case "pinned-header":
-                          if (
-                            workingThreads.length > 0 &&
-                            projectFolders === null &&
-                            pinnedThreads.length + activeThreads.length > 0
-                          ) {
+                          if (pinnedThreads.length > 0) {
                             items.push(
-                              <SidebarInboxLabel
-                                key="inbox-label"
-                                label={gt({ context: "sidebar section" })`Inbox`}
-                                count={pinnedThreads.length + activeThreads.length}
+                              <SidebarSectionLabel
+                                key="pinned-label"
+                                name="pinned"
+                                label={gt({ context: "sidebar section" })`Pinned`}
+                                count={pinnedThreads.length}
                               />,
                             );
                           }
@@ -4389,7 +4440,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               key="pinned-header"
                               marker="pinned-header"
                               label={gt({ context: "sidebar section" })`Pinned`}
-                              visible={from !== null}
+                              visible={from !== null && pinnedThreads.length === 0}
                               isDropTarget={dragTargetSection === "pinned"}
                             />,
                           );
@@ -4405,17 +4456,55 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             />,
                           );
                           break;
+                        case "needs-header":
+                          items.push(
+                            <SidebarSectionLabel
+                              key="needs-label"
+                              name="needs"
+                              label={gt({ context: "sidebar section" })`Needs you`}
+                              count={needsThreads.length}
+                            />,
+                          );
+                          break;
+                        case "groups-header":
+                          items.push(
+                            <SidebarSectionHeader
+                              key="groups-header"
+                              marker="groups-header"
+                              label={gt({ context: "sidebar section" })`Groups`}
+                              count={
+                                new Set(activeThreads.flatMap(({ group }) => group?.id ?? [])).size
+                              }
+                            />,
+                          );
+                          break;
+                        case "idle-header":
+                          // Without idle threads the heading only marks where one can be dropped.
+                          items.push(
+                            <SidebarSectionHeader
+                              key="idle-header"
+                              marker="idle-header"
+                              className={cn(from === null && idleCount === 0 && "hidden")}
+                              label={gt({ context: "sidebar section" })`Idle`}
+                              count={idleCount}
+                              dragging={from !== null}
+                              isDropTarget={
+                                dragTargetSection === "active" && dragState?.targetGroup === null
+                              }
+                            />,
+                          );
+                          break;
                         case "active-placeholder":
                           items.push(
                             <SidebarSectionPlaceholder
                               key="active-placeholder"
                               marker="active-placeholder"
-                              label={gt({ context: "sidebar section" })`Active`}
+                              label={gt({ context: "sidebar section" })`Idle`}
                               showHint={
                                 from !== null &&
-                                (activeThreads.length === 0 ||
+                                (idleCount === 0 ||
                                   (from === "active" &&
-                                    activeThreads.length === 1 &&
+                                    idleCount === 1 &&
                                     dragTargetSection !== null &&
                                     dragTargetSection !== "active"))
                               }

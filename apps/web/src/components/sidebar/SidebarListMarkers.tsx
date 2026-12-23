@@ -114,10 +114,14 @@ function SectionCount(props: { count: number }) {
   return <span className="font-normal tabular-nums opacity-70">{props.count}</span>;
 }
 
-/** Heads the threads below the Working section. It takes no part in dragging. */
-export function SidebarInboxLabel(props: { label: string; count: number }) {
+/** Heads the threads of a section above the ones rows can be dropped in. */
+export function SidebarSectionLabel(props: { name: string; label: string; count: number }) {
   return (
-    <li data-thread-selection-safe data-testid="sidebar-inbox-label" className="mx-0.5 list-none">
+    <li
+      data-thread-selection-safe
+      data-testid={`sidebar-${props.name}-label`}
+      className="mx-0.5 list-none"
+    >
       <CollapsibleSectionHeader variant="plain" accessory={<SectionCount count={props.count} />}>
         {props.label}
       </CollapsibleSectionHeader>
@@ -126,21 +130,18 @@ export function SidebarInboxLabel(props: { label: string; count: number }) {
 }
 
 export function SidebarSectionHeader(props: {
-  marker: "working-header" | "snoozed-header" | "settled-header";
+  marker: "groups-header" | "idle-header" | "working-header" | "snoozed-header" | "settled-header";
   label: string;
   /** A muted trailing count. */
   count: number;
   className?: string;
   dragging?: boolean;
   isDropTarget?: boolean;
-  toggle: { expanded: boolean; onToggle: () => void };
+  /** Left out for a section that always shows its threads. */
+  toggle?: { expanded: boolean; onToggle: () => void };
 }) {
-  const shelf =
-    props.marker === "working-header"
-      ? "working"
-      : props.marker === "snoozed-header"
-        ? "snoozed"
-        : "settled";
+  const shelf = props.marker.slice(0, -"-header".length);
+  const toggle = props.count > 0 ? props.toggle : undefined;
   return (
     <SortableSidebarMarker
       marker={props.marker}
@@ -148,12 +149,12 @@ export function SidebarSectionHeader(props: {
       className={cn("relative mx-0.5 h-8", props.className)}
     >
       <CollapsibleSectionHeader
-        data-sidebar-row={props.count > 0 ? `shelf:${shelf}` : undefined}
-        onClick={props.count > 0 ? props.toggle.onToggle : undefined}
-        expanded={props.count > 0 ? props.toggle.expanded : undefined}
+        data-sidebar-row={toggle ? `shelf:${shelf}` : undefined}
+        onClick={toggle?.onToggle}
+        expanded={toggle?.expanded}
         tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
-        data-testid={props.count > 0 ? `sidebar-${shelf}-shelf-toggle` : undefined}
-        aria-label={props.count > 0 ? `${props.label} ${props.count}` : undefined}
+        data-testid={toggle ? `sidebar-${shelf}-shelf-toggle` : undefined}
+        aria-label={toggle ? `${props.label} ${props.count}` : undefined}
         variant="plain"
         accessory={<SectionCount count={props.count} />}
       >

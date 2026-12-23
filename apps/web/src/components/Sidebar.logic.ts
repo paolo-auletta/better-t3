@@ -7,6 +7,7 @@ import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
 import { type ThreadListSection } from "@t3tools/client-runtime/state/thread-list";
 import {
   hasUnseenCompletion,
+  resolveThreadListRowStatus,
   resolveThreadListStatus,
   type ThreadListStatusInput,
   waitsOnlyOnUserAction,
@@ -216,6 +217,9 @@ export type SidebarListMarker =
   | "active-placeholder"
   | "settled-placeholder"
   | "pinned-divider"
+  | "needs-header"
+  | "groups-header"
+  | "idle-header"
   | "working-header"
   | "snoozed-header"
   | "settled-header";
@@ -253,7 +257,7 @@ function sectionAtSidebarSlot(items: readonly SidebarListItem[], index: number):
   for (let i = 0; i < index && i < items.length; i += 1) {
     const item = items[i]!;
     if (item.kind !== "marker") continue;
-    if (item.marker === "pinned-divider") section = "active";
+    if (item.marker === "pinned-divider" || item.marker === "idle-header") section = "active";
     else if (item.marker === "working-header") section = "working";
     else if (item.marker === "snoozed-header") section = "snoozed";
     else if (item.marker === "settled-header") section = "settled";
@@ -336,10 +340,14 @@ export function resolveSidebarDropTarget(
   const pinnedRows: string[] = [];
   const activeRows: string[] = [];
   let listsGroup = active.kind === "group" || active.group !== undefined;
+  // Working lists between the groups and the Idle threads, whose heading parts Active in two.
+  const idleAt = moved.findIndex((item) => item.kind === "marker" && item.marker === "idle-header");
   let currentSection: SidebarSection = "pinned";
   for (const item of moved) {
     if (item.kind === "marker") {
-      if (item.marker === "pinned-divider") currentSection = "active";
+      if (item.marker === "pinned-divider" || item.marker === "idle-header")
+        currentSection = "active";
+      else if (item.marker === "working-header" && idleAt >= 0) currentSection = "working";
       else if (
         item.marker === "working-header" ||
         item.marker === "snoozed-header" ||
@@ -348,6 +356,7 @@ export function resolveSidebarDropTarget(
         break;
       continue;
     }
+    if (currentSection === "working") continue;
     (currentSection === "pinned" ? pinnedRows : activeRows).push(item.key);
     if (item.kind === "thread")
       (currentSection === "pinned" ? pinnedOrder : activeOrder).push(item.key);
@@ -380,7 +389,7 @@ export function resolveSidebarDropTarget(
     group === null
       ? below?.kind === "group" || (below?.kind === "thread" && !loose(below))
       : loose(before);
-  if (section === "active" && crosses) return null;
+  if (section === "active" && (crosses || (group === null && at <= idleAt))) return null;
   // The first member of a row's unit: the row itself, or the first member of its group.
   const lead = (index: number, step: 1 | -1): string | null => {
     const item = moved[index];
@@ -1550,4 +1559,20 @@ export function threadGroupDestinations(input: {
     environmentLabel:
       machines.size > 1 ? input.environmentLabel(destination.projectRef.environmentId) : null,
   }));
+}
+
+/** Whether a thread waits on the user, or holds a result they have not opened. */
+export function threadNeedsUser(
+  thread: Parameters<typeof resolveThreadListRowStatus>[0] &
+    Parameters<typeof hasUnseenCompletion>[0],
+): boolean {
+  const status = resolveThreadListRowStatus(thread);
+  return (
+    status === "approval" ||
+    status === "input" ||
+    status === "request" ||
+    status === "limited" ||
+    status === "failed" ||
+    (status === "ready" && hasUnseenCompletion(thread))
+  );
 }
