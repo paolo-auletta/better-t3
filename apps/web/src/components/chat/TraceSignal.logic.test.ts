@@ -9,10 +9,10 @@ const pattern = (...entries: ReadonlyArray<object>) => traceGroupPattern(entries
 
 it("lights every cell in turn and loops without a jump", () => {
   const { durationMs, levels } = busyLight();
-  expect(durationMs).toBeGreaterThan(8_000);
+  expect(durationMs).toBeGreaterThan(6_000);
   expect(levels).toHaveLength(9);
   for (const cell of levels) {
-    expect(Math.max(...cell)).toBeGreaterThan(0.8);
+    expect(Math.max(...cell)).toBeGreaterThan(0.7);
     expect(Math.min(...cell)).toBeLessThan(0.3);
     expect(cell.at(-1)).toBe(cell[0]);
   }

@@ -3002,6 +3002,34 @@ it("renders lone in-progress tools on settled failed turns in WorkGroupSection",
     expect(row).not.toBeNull();
     expect(row?.textContent).toContain("git status");
   });
+
+  const limitRunId = RunId.make("failed-limit-run");
+  await screen.rerender(
+    <MessagesTimeline
+      {...props}
+      routeThreadKey={`${props.routeThreadKey}-limit`}
+      timelineEntries={deriveTimelineEntriesFromVisibleTurnItems({
+        visibleTurnItems: [
+          makeItem(limitRunId, "limit", 0, {
+            type: "error",
+            status: "failed",
+            failure: {
+              class: "usage_limit",
+              message: "You've hit your limit.",
+              code: null,
+              retryable: true,
+              resetAt: "2099-12-27T15:26:00.000Z",
+            },
+          }),
+        ],
+        optimisticMessages: [],
+      })}
+      latestRun={null}
+      isWorking={false}
+    />,
+  );
+  await expect.element(screen.getByText("Usage limit reached")).toBeVisible();
+  await expect.element(screen.getByText(/^Resets .*\d/)).toBeVisible();
 });
 
 it("keeps the selected minimap turn on assistive activation without pointer coordinates", async () => {

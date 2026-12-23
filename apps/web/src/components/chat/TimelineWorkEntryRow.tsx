@@ -67,9 +67,9 @@ import { workEntryDisplayLabel, workEntryReadOutput } from "./MessagesTimeline.l
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import type { MessageResolver } from "~/i18n/messages";
-import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { FetchedToolOutput, TurnItemDetailStatus, V2ItemInspector } from "./V2ItemInspector";
 import { ThreadNameLink } from "./ThreadNameLink";
+import { UsageLimitNotice } from "./UsageLimitNotice";
 import { SubagentNotificationLink } from "./V2LifecycleRow";
 import {
   TimelineRowCtx,
@@ -510,20 +510,16 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
     );
   }
   if (item?.type === "error" && item.status === "failed") {
-    const warning = item.failure.class === "usage_limit";
-    const resetAt = item.failure.resetAt;
     const verificationUrl = item.failure.verificationUrl;
-    // The reset time is the viewer's local time; naming the zone keeps it
-    // unambiguous. Both read the zone now, since the device's can change.
-    const timeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const resetTime = resetAt
-      ? `${formatUpcomingTimestamp(resetAt, timestampFormat, undefined, timeZone, m)} (${timeZone})`
-      : null;
-    const label = warning
-      ? resetTime
-        ? gt`Usage limit reached. Retry after ${{ resetTime }}.`
-        : gt`Usage limit reached.`
-      : workEntry.label;
+    if (item.failure.class === "usage_limit" && verificationUrl === undefined) {
+      return (
+        <UsageLimitNotice
+          resetAt={item.failure.resetAt ?? null}
+          timestampFormat={timestampFormat}
+          visibility={workEntry.projectedItem?.visibility}
+        />
+      );
+    }
     const retryRunId =
       item.runId !== null &&
       retryableWorkspacePreparationRunIds.has(item.runId) &&
@@ -535,20 +531,9 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
         data-v2-item-type="error"
         data-v2-item-visibility={workEntry.projectedItem?.visibility}
         wrapLabel
-        icon={
-          <CircleAlertIcon
-            className={cn("size-4", warning ? "text-warning" : "text-destructive")}
-          />
-        }
+        icon={<CircleAlertIcon className="size-4 text-destructive" />}
         label={
-          <span
-            className={cn(
-              "text-sm font-medium",
-              warning ? "text-warning-foreground" : "text-destructive-foreground",
-            )}
-          >
-            {label}
-          </span>
+          <span className="text-sm font-medium text-destructive-foreground">{workEntry.label}</span>
         }
         trailing={
           <TimelineRowTimestamp
@@ -558,11 +543,9 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
           />
         }
       >
-        {!warning ? (
-          <p className="ms-6 whitespace-pre-wrap break-words py-1 text-sm leading-relaxed text-foreground/80">
-            {item.failure.message}
-          </p>
-        ) : null}
+        <p className="ms-6 whitespace-pre-wrap break-words py-1 text-sm leading-relaxed text-foreground/80">
+          {item.failure.message}
+        </p>
         {verificationUrl !== undefined ? (
           <div className="ms-6 pb-1">
             <Button

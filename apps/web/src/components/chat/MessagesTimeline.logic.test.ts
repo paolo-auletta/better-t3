@@ -343,7 +343,7 @@ describe("deriveMessagesTimelineRows", () => {
         afterTokenCount: 12_500,
       },
     };
-    const rows = deriveMessagesTimelineRows({
+    const input = {
       locale: "de",
       timelineEntries: deriveTimelineEntriesFromVisibleTurnItems({
         visibleTurnItems: [...fixture.visibleTurnItems.slice(0, -1), compact],
@@ -354,6 +354,14 @@ describe("deriveMessagesTimelineRows", () => {
       activeTurnStartedAt: null,
       turnDiffSummaries: [],
       supportsConversationRollback: false,
+    } satisfies Parameters<typeof deriveMessagesTimelineRows>[0];
+    // A settled turn folds its compaction with the rest of its work.
+    const folded = deriveMessagesTimelineRows(input);
+    expect(folded.some((row) => row.kind === "turn-fold")).toBe(true);
+    expect(folded.some((row) => row.kind === "context-compaction")).toBe(false);
+    const rows = deriveMessagesTimelineRows({
+      ...input,
+      expandedRunIds: new Set([fixture.runId]),
     });
     expect(rows.find((row) => row.kind === "context-compaction")).toMatchObject({
       label: "Context compacted 45,6K → 12,5K tokens",

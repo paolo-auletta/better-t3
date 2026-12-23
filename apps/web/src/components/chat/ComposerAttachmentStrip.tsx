@@ -15,7 +15,7 @@ import {
   FolderIcon,
   ImageIcon,
   KeyRoundIcon,
-  PlusIcon,
+  PaperclipIcon,
   PlayIcon,
   XIcon,
 } from "lucide-react";
@@ -868,7 +868,7 @@ export function ComposerAttachButton({
   readonly onAddSecret?: (() => void) | undefined;
 }) {
   const gt = useGT();
-  const icon = <PlusIcon className="size-4.5" />;
+  const icon = <PaperclipIcon className="size-4.5" />;
   if (onPickFolder === undefined && onAddSecret === undefined) {
     return (
       <SharedTooltipTrigger

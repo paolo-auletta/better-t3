@@ -1501,8 +1501,11 @@ function deriveTurnFolds(input: {
     const terminalEntryIndex = terminalEntry
       ? group.entries.indexOf(terminalEntry)
       : group.entries.length;
-    // Folded dividers lose their place in the turn, so only the latest stays visible.
-    const visibleCompactionId = group.entries.findLast(timelineEntryIsCompaction)?.id;
+    // A compaction folds with the work around it. After the reply it divides two messages instead,
+    // so the latest one there stays.
+    const visibleCompactionId = group.entries.findLast(
+      (entry, index) => index > terminalEntryIndex && timelineEntryIsCompaction(entry),
+    )?.id;
     for (const [index, entry] of group.entries.entries()) {
       if (entry === terminalEntry) {
         continue;
