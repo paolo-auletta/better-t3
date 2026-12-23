@@ -2,12 +2,16 @@
    refurnish (https://github.com/maria-rcks/refurnish, MIT): one frame stays mounted, follows the
    size of what it holds, and turns from one state into the next. */
 
-/* Leave the last message clear of the pill, or of the whole card while it waits for an answer. */
+/* Leave the last message clear of the pill, or of the whole card while it waits for an answer.
+   A box, not padding: the timeline follows this height through a content-box resize observer. */
 [data-chat-composer-overlay]:not(.inset-0):is(
     :has([data-activity="frame"][data-paired]),
     :has([data-activity="frame"] [data-dock-speech])
-  ) {
-  padding-top: calc(var(--status-dock-height, 32px) + 8px);
+  )::before {
+  content: "";
+  display: block;
+  flex: none;
+  height: calc(var(--status-dock-height, 32px) + 8px);
 }
 [data-activity="anchor"] {
   position: absolute;
