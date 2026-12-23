@@ -3008,6 +3008,18 @@ code {
   outline: none;
 }
 
+/* Not sent or not read yet: the steer tab's darker fill, with the text muted to match. The
+   message text reads its own token, so that is muted too. A theme may paint user bubbles with
+   !important, so the pending fill states it as firmly. */
+.message-pending {
+  --contrast-message-foreground: var(--muted-foreground);
+  color: var(--muted-foreground);
+  background: color-mix(in srgb, var(--message) 45%, var(--background));
+  &[data-user-message-bubble] {
+    background: color-mix(in srgb, var(--message) 45%, var(--background)) !important;
+  }
+}
+
 /* Like the composer's stash tab: straight into the card, a shade darker, with a line between. */
 .steer-tab {
   position: absolute;

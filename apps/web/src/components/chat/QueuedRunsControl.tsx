@@ -661,15 +661,13 @@ function QueuedMessage(props: {
       {presentation?.guestName === undefined ? null : (
         <GuestMessageName name={presentation.guestName} />
       )}
-      {/* Dashed and unfilled: a turn that has not been sent yet. */}
+      {/* The darker, muted fill of a message that has not been sent yet. */}
       <div
         className={cn(
-          "flex min-w-0 max-w-[80%] flex-col rounded-2xl border border-dashed text-sm",
+          "message-pending flex min-w-0 max-w-[80%] flex-col rounded-2xl text-sm",
           props.isEditing
-            ? "border-primary/60 text-foreground"
-            : attribution === "guest"
-              ? "border-guest/50 text-muted-foreground"
-              : "border-muted-foreground/40 text-muted-foreground",
+            ? "text-foreground! ring-1 ring-primary/60"
+            : attribution === "guest" && "ring-1 ring-guest/50",
           fold === null && "px-3 py-2",
           fold !== null && expanded && "w-full",
         )}
