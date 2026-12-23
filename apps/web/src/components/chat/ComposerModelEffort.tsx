@@ -148,18 +148,23 @@ export function describeComposerEffort(
     );
   if (!word && !glyph && !display.speedIcon && !display.ultracode && !contextWindow)
     return { suffix: null, detail: display.label };
+  // Words that follow other words get the font's own space, not a fixed gap, which reads too
+  // tight in monospace fonts and too loose in narrow ones.
+  const contextWindowFollowsWord =
+    Boolean(word) && !display.speedIcon && !display.ultracode && Boolean(contextWindow);
   return {
     detail: display.label,
     suffix: (
       <span
         className={cn(
           "flex shrink-0 items-center gap-1.5 text-muted-foreground group-hover/model-trigger:text-foreground group-data-pressed/model-trigger:text-foreground group-data-popup-open/model-trigger:text-foreground",
-          // A word space after the model name: the regular trigger's gap is wider than one.
-          size === "sm" && "-ms-0.5",
+          // Cancels the trigger's gap after the model name; the word brings its own space.
+          word && (size === "xs" ? "-ms-1" : "-ms-1.5"),
         )}
       >
         {word ? (
           <span data-composer-control-label className="max-w-24 truncate">
+            {"\u00a0"}
             {word}
           </span>
         ) : glyph ? (
@@ -174,8 +179,9 @@ export function describeComposerEffort(
             // A label, so icon-only footers drop it; compacted rows drop it before the model.
             data-composer-control-label
             data-composer-secondary-trait
-            className="max-w-24 truncate text-xs"
+            className={cn("max-w-24 truncate text-xs", contextWindowFollowsWord && "-ms-1.5")}
           >
+            {contextWindowFollowsWord ? "\u00a0" : null}
             {contextWindow}
           </span>
         ) : null}
