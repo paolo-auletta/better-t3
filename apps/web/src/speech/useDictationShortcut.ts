@@ -203,6 +203,13 @@ export function useDictationShortcut(input: ShortcutInput) {
     targetsByWindow.set(view, targets);
     targets.set(id.current, () => current.current);
 
+    let composingIn: EventTarget | null = null;
+    const onCompositionStart = (event: CompositionEvent) => {
+      composingIn = event.target;
+    };
+    const onCompositionEnd = () => {
+      composingIn = null;
+    };
     const onKeyDown = (event: KeyboardEvent) => {
       // The discard dialog owns Escape while it's up: it closes it and the recording goes on.
       if (event.key === "Escape" && isVoiceCancelConfirmationOpen()) return;
@@ -225,8 +232,10 @@ export function useDictationShortcut(input: ShortcutInput) {
         // Switching routes can unmount the composer while its recording stays in the global pill.
         const background = busy ? null : backgroundVoiceInput();
         if (!busy && !background) return;
-        event.preventDefault();
         event.stopImmediatePropagation();
+        // Some browsers drop isComposing on an Escape the input method still owns.
+        if (event.target === composingIn) return;
+        event.preventDefault();
         if (background) {
           // A long recording asks before it's thrown away, even once its composer is gone.
           cancelVoiceInputWithConfirmation({
@@ -289,10 +298,14 @@ export function useDictationShortcut(input: ShortcutInput) {
       keyup: relay,
       blur: releaseHoldOnBlur,
     });
+    view.addEventListener("compositionstart", onCompositionStart, true);
+    view.addEventListener("compositionend", onCompositionEnd, true);
     view.addEventListener("keydown", onKeyDown, true);
     return () => {
       targets.delete(id.current);
       unsubscribe?.();
+      view.removeEventListener("compositionstart", onCompositionStart, true);
+      view.removeEventListener("compositionend", onCompositionEnd, true);
       view.removeEventListener("keydown", onKeyDown, true);
     };
   }, [mode, subscribeKeys, view]);
