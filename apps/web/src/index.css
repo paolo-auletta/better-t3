@@ -2992,71 +2992,170 @@ code {
 .usage-track {
   position: relative;
   height: 8px;
-  overflow-x: clip;
+  --usage-width: round(nearest, var(--usage-fill), 1px);
 }
-.usage-track::before,
-.usage-fill::before {
-  content: "";
+.usage-clip {
   position: absolute;
   inset: 1px 0;
   border-radius: 3px;
-  background: currentColor;
+  overflow: hidden;
+  background: color-mix(in srgb, currentColor 15%, transparent);
 }
-.usage-track::before {
-  opacity: 0.15;
+/* Slide the whole rail so a changing percentage never stretches the cells.
+   The solid extension is only visible while a previously longer fill recedes. */
+.usage-rail {
+  position: absolute;
+  inset: 0;
+  transform: translateX(calc(var(--usage-width) - 100%));
+  --usage-start: color-mix(in srgb, currentColor 64%, transparent);
+}
+.usage-rail::before {
+  content: "";
+  position: absolute;
+  inset: 0 var(--usage-width) 0 0;
+  background: var(--usage-start);
 }
 .usage-fill {
   position: absolute;
-  inset: 0 auto 0 0;
+  inset: 0 0 0 auto;
+  width: var(--usage-width);
   container-type: inline-size;
 }
 .usage-fill::before {
-  background: linear-gradient(
-    to right,
-    color-mix(in srgb, currentColor 64%, transparent),
-    currentColor
-  );
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(to right, var(--usage-start), currentColor);
 }
-/* Keep the end on a fixed grid. Short fills drop whole cells instead of squeezing them. */
+.usage-tip {
+  display: none;
+}
 @container (min-width: 13px) {
   .usage-fill::before {
     right: 8px;
-    border-radius: 3px 0 0 3px;
+    border-radius: 0;
   }
-  .usage-fill::after {
+  .usage-tip,
+  .usage-tip::before,
+  .usage-tip::after {
     content: "";
+    display: block;
     position: absolute;
-    top: 3px;
-    right: 0;
     width: 2px;
     height: 2px;
+  }
+  .usage-tip {
+    top: 2px;
+    right: 0;
     background: color-mix(in srgb, currentColor 50%, transparent);
     box-shadow:
-      -2px -2px color-mix(in srgb, currentColor 74%, transparent),
-      -4px 2px color-mix(in srgb, currentColor 80%, transparent),
       -6px 0 currentColor,
       -6px -2px currentColor;
+  }
+  .usage-tip::before {
+    right: 2px;
+    top: -2px;
+    background: currentColor;
+    opacity: 0.74;
+  }
+  .usage-tip::after {
+    right: 4px;
+    top: 2px;
+    background: currentColor;
+    opacity: 0.8;
   }
 }
 @container (min-width: 32px) {
   .usage-fill::before {
     right: 18px;
   }
-  .usage-fill::after {
+  .usage-tip {
     box-shadow:
-      -4px -2px color-mix(in srgb, currentColor 56%, transparent),
-      -6px 2px color-mix(in srgb, currentColor 60%, transparent),
       -8px 0 color-mix(in srgb, currentColor 82%, transparent),
-      -10px -2px color-mix(in srgb, currentColor 72%, transparent),
       -12px 0 currentColor,
       -14px 2px color-mix(in srgb, currentColor 90%, transparent),
       -14px -2px currentColor,
       -16px -2px currentColor,
       -16px 0 currentColor;
   }
+  .usage-tip::before {
+    right: 4px;
+    box-shadow: -6px 0 currentColor;
+  }
+  .usage-tip::after {
+    right: 6px;
+  }
+}
+
+@keyframes usage-spark {
+  0%,
+  46%,
+  80%,
+  100% {
+    opacity: 0.72;
+    transform: translateY(0);
+  }
+  24%,
+  44%,
+  78% {
+    opacity: 0.32;
+    transform: translateY(0);
+  }
+  26%,
+  69% {
+    opacity: 0.86;
+    transform: translateY(var(--shift));
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .usage-rail {
+    transition: transform 420ms cubic-bezier(0.23, 1, 0.32, 1);
+    @starting-style {
+      transform: translateX(-100%);
+    }
+  }
+  /* The cutoff follows the new value immediately. The trailing edge catches up
+     more slowly, so only a decrease exposes a faint strip of the old fill. */
+  .usage-clip::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    opacity: 0.24;
+    background: linear-gradient(
+      to right,
+      transparent var(--usage-width),
+      currentColor var(--usage-width)
+    );
+    clip-path: inset(0 calc(100% - var(--usage-width)) 0 0);
+    transition: clip-path 720ms cubic-bezier(0.23, 1, 0.32, 1) 90ms;
+  }
+  [data-slot="collapsible-panel"][data-closed] .usage-rail {
+    transform: translateX(-100%);
+    transition: none;
+  }
+  [data-slot="collapsible"]:nth-child(even) .usage-track {
+    --usage-phase: 370ms;
+  }
+  :nth-child(even) > .usage-track {
+    --usage-stagger: 520ms;
+  }
+  .usage-tip::before,
+  .usage-tip::after {
+    --shift: 4px;
+    animation: usage-spark 3.2s steps(1, end) infinite;
+    animation-delay: calc(var(--usage-phase, 0ms) + var(--usage-stagger, 0ms));
+    animation-play-state: var(--visible-animation-state, paused);
+  }
+  .usage-tip::after {
+    --shift: -2px;
+    animation-duration: 4.7s;
+    animation-delay: calc(320ms + var(--usage-stagger, 0ms) - var(--usage-phase, 0ms));
+  }
 }
 @media (forced-colors: active) {
-  .usage-fill::before {
+  .usage-fill::before,
+  .usage-rail::before {
     background: Highlight;
     forced-color-adjust: none;
   }

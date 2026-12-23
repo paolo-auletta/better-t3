@@ -22,7 +22,7 @@ import { groupBy } from "effect/Array";
 import * as Schema from "effect/Schema";
 import { msg, part, plural, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon, TrendingUpIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
@@ -34,6 +34,7 @@ import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
+import { observeVisibleAnimation } from "../../lib/visibleAnimation";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { providerClients } from "../settings/providerDriverMeta";
 import { Button } from "../ui/button";
@@ -84,34 +85,6 @@ function limitTone(left: number, ahead: boolean): UsageTone {
 
 function openUsageLimits() {
   saveUsagePagePreferences({ ...readUsagePagePreferences(), metric: "limits" });
-}
-
-// The section mounts on panel open or thread change. Refreshes, hover and
-// expanding an account should leave the meters at their current values.
-function revealLimits(section: HTMLDivElement | null) {
-  if (
-    !section ||
-    section.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches
-  )
-    return;
-  const bars = section.querySelectorAll(".usage-fill");
-  const animations = Array.from(bars, (bar, index) =>
-    bar.animate(
-      [
-        { transform: "translateX(-100%)", opacity: 0 },
-        { transform: "translateX(0)", opacity: 1 },
-      ],
-      {
-        duration: 540,
-        delay: Math.min(index, 4) * 55,
-        easing: "cubic-bezier(0.23,1,0.32,1)",
-        fill: "backwards",
-      },
-    ),
-  );
-  return () => {
-    for (const animation of animations) animation.cancel();
-  };
 }
 
 export function ThreadDetailsUsage({
@@ -193,10 +166,7 @@ export function ThreadDetailsUsage({
         limits?.needsUsageAccess || rows.length === 0 ? true : undefined
       }
     >
-      <div
-        ref={revealLimits}
-        className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 gap-y-1 text-xs"
-      >
+      <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 gap-y-1 text-xs">
         {limits?.needsUsageAccess && providerInstanceId !== null ? (
           <UsageAccessRow
             environmentId={environmentId}
@@ -642,8 +612,20 @@ export function UsageRow({
           </span>
         )}
         {opensUsage && fill !== null ? (
-          <span aria-hidden className="usage-track" data-level={tone ?? "normal"}>
-            <span className="usage-fill" style={{ width: `round(nearest, ${fill}%, 1px)` }} />
+          <span
+            aria-hidden
+            ref={observeVisibleAnimation}
+            className="usage-track"
+            data-level={tone ?? "normal"}
+            style={{ "--usage-fill": `${fill}%` } as CSSProperties}
+          >
+            <span className="usage-clip">
+              <span className="usage-rail">
+                <span className="usage-fill">
+                  <span className="usage-tip" />
+                </span>
+              </span>
+            </span>
             {tick !== null && (
               <span
                 className="absolute -top-px h-2.5 w-px rounded-full bg-foreground/75"
