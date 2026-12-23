@@ -256,13 +256,13 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           onClick={handleSettingsClick}
         />
       )}
+      <SidebarHostPressureWarning />
       <SidebarThreadUndoNotice />
       <SidebarUpdatePill />
-      <SidebarHostPressureWarning />
       {!isOnUtilityPage && (showPullRequests || showIssues || showUsage) ? (
-        // Notices already push right, and a second auto margin would split the space with them.
+        // The undo and update notices already push right, and a second auto margin would split the space with them.
         // These buttons are 4px wider than the header's, so half of that lines the icons up.
-        <li className="-me-0.5 shrink-0 nth-2:ms-auto">
+        <li className="-me-0.5 shrink-0 nth-2:ms-auto [[data-sidebar-warning]+&]:ms-auto">
           <ul className="flex items-center gap-1">
             {showPullRequests ? (
               <SidebarUtilityItem
