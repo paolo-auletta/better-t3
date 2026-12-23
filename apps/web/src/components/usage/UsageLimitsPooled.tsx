@@ -442,8 +442,8 @@ function SegmentTriggers({
   ]
     .filter(Boolean)
     .join(", ");
-  const refill = reset ? Math.min(100 - remaining, refillPercent) : 0;
-  const refillColor = showUsed ? "var(--background)" : color;
+  // Showing what is left, the faint track already covers what will refill.
+  const refill = showUsed && reset ? Math.min(100 - remaining, refillPercent) : 0;
   return (
     <>
       <PopoverTrigger
@@ -461,16 +461,16 @@ function SegmentTriggers({
         }
       >
         <div aria-hidden className="usage-pool absolute inset-0 overflow-hidden rounded-md">
-          <div className="absolute inset-0 opacity-40" style={{ color }}>
-            <UsageMeter fill={displayed} />
+          <div className="absolute inset-0" style={{ color }}>
+            <UsageMeter fill={displayed} track cellOpacity={0.4} />
           </div>
           {refill > 0 ? (
             <div
               className="absolute inset-y-0 opacity-10"
               style={{
-                right: showUsed ? `${100 - displayed}%` : 0,
+                right: `${100 - displayed}%`,
                 width: `${refill}%`,
-                backgroundImage: `repeating-conic-gradient(${refillColor} 0 25%, transparent 0 50%)`,
+                backgroundImage: `repeating-conic-gradient(var(--background) 0 25%, transparent 0 50%)`,
                 backgroundSize: "4px 4px",
               }}
             />
@@ -895,7 +895,7 @@ export function UsageLimitsPooled({
                       aria-hidden
                       className="usage-pool relative h-5 overflow-hidden rounded-md bg-muted md:h-8"
                     >
-                      <UsageMeter fill={usageLimitDisplayPercent(remaining, showUsed)} />
+                      <UsageMeter fill={usageLimitDisplayPercent(remaining, showUsed)} track />
                     </span>
                   </div>
                 );

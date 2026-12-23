@@ -3081,11 +3081,22 @@ code {
   height: 100%;
   border-radius: 0;
 }
+/* What the level has not reached: one faint checker in the bar's color across the whole track. */
+.usage-pool-rest {
+  position: absolute;
+  inset: 0;
+  background-image: repeating-conic-gradient(currentColor 0 25%, transparent 0 50%);
+  background-size: 4px 4px;
+  opacity: 0.1;
+}
 @media (forced-colors: active) {
   .usage-cells {
     color: Highlight;
     outline: 1px solid;
     mask-image: none;
+  }
+  .usage-pool-rest {
+    display: none;
   }
 }
 

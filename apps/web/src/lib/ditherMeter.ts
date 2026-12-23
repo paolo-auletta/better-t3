@@ -42,7 +42,12 @@ const easeOut = (progress: number, power: number) => 1 - (1 - Math.min(1, progre
 const mix = (from: number, to: number, amount: number) => from + (to - from) * amount;
 
 /** Draws a usage level as square cells and moves between levels by dithering its edge. */
-export function createDitherMeter(svg: SVGSVGElement, initialFill: number) {
+export function createDitherMeter(
+  svg: SVGSVGElement,
+  initialFill: number,
+  /** Told the width of the solid part, in pixels, whenever it is redrawn. */
+  onSolid?: (width: number) => void,
+) {
   const view = svg.ownerDocument.defaultView;
   const paths = [...svg.querySelectorAll("path")];
   const reducedMotion = view?.matchMedia("(prefers-reduced-motion: reduce)");
@@ -108,6 +113,7 @@ export function createDitherMeter(svg: SVGSVGElement, initialFill: number) {
       }
     }
     paths.forEach((path, index) => path.setAttribute("d", shades[index] ?? ""));
+    onSolid?.(first * cell);
   };
 
   const stop = () => {
