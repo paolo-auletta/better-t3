@@ -38,6 +38,7 @@ import {
 } from "../../session-logic";
 import {
   type ChatFileAttachment,
+  type ChatImageAttachment,
   isFileAttachment,
   isImageAttachment,
   isVideoAttachment,
@@ -61,6 +62,7 @@ import { TimelineSystemDivider } from "./TimelineSystemDivider";
 import { FreshSessionRow, useModelSwitchNote } from "./V2LifecycleRow";
 import { useAssetUrlRefresh, useAssetUrls, useAssetUrlState } from "../../assets/assetUrls";
 import { AttachmentImage } from "../media/AttachmentImage";
+import { MediaUnavailable } from "../media/MediaUnavailable";
 import { MediaVideoPlayer } from "../media/MediaVideoPlayer";
 import {
   buildAttachmentVideoAsset,
@@ -157,6 +159,7 @@ function LoneMessageImage({
         "block max-w-full transform-gpu object-contain",
         frame ? "h-auto" : "h-48 w-auto min-w-24",
       )}
+      unavailableClassName="h-48 w-64 max-w-full"
       style={
         frame
           ? {
@@ -168,6 +171,30 @@ function LoneMessageImage({
           : undefined
       }
     />
+  );
+}
+
+/** An image still waiting for its URL, or one whose file the server no longer has. */
+function MessageImageWithoutUrl(props: {
+  readonly image: ChatImageAttachment;
+  readonly className: string;
+}) {
+  const { activeThreadEnvironmentId } = use(TimelineRowCtx);
+  const [resource] = selectMessageImageResources([props.image]);
+  const assetUrl = useAssetUrlState(activeThreadEnvironmentId, resource ?? null);
+  return assetUrl._tag === "Failure" ? (
+    <div className={cn("relative size-full", props.className)}>
+      <MediaUnavailable name={props.image.name} />
+    </div>
+  ) : (
+    <div
+      className={cn(
+        "flex items-center justify-center px-2 py-3 text-center text-2xs text-muted-foreground/70",
+        props.className,
+      )}
+    >
+      {props.image.name}
+    </div>
   );
 }
 
@@ -1057,15 +1084,14 @@ function UserTimelineRow({
                 )}
               </button>
             ) : (
-              <div
+              <MessageImageWithoutUrl
+                image={image}
                 className={cn(
-                  "flex min-h-[72px] items-center justify-center px-2 py-3 text-center text-2xs text-muted-foreground/70",
+                  "min-h-[72px]",
                   loneImage && "h-48 w-64 max-w-full",
                   collage && "h-full",
                 )}
-              >
-                {image.name}
-              </div>
+              />
             )}
             {image.previewUrl && image.source?.kind === "snap-shot" ? (
               <SnapShotAttachmentDetails

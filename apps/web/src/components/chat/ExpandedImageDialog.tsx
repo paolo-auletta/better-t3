@@ -88,7 +88,7 @@ const EXPANDED_MEDIA_STATE_CLASS_NAME =
 
 function ExpandedMediaFailure({ children }: { children: ReactNode }) {
   return (
-    <div role="alert" className={EXPANDED_MEDIA_STATE_CLASS_NAME}>
+    <div role="alert" className={cn("media-still", EXPANDED_MEDIA_STATE_CLASS_NAME)}>
       {children}
     </div>
   );
@@ -424,7 +424,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
               ) : null
             ) : item.src === null || failedImageSrc === item.src ? (
               <ExpandedMediaFailure>
-                <p>
+                <p className="text-white/75">
                   {openOriginalLink
                     ? gt`This image could not be loaded.`
                     : gt`Image unavailable. The file may have been moved or deleted.`}

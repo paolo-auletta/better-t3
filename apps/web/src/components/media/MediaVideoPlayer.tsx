@@ -1,6 +1,6 @@
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
-import { PlayIcon, RotateCwIcon, TriangleAlertIcon } from "lucide-react";
+import { PlayIcon, RotateCwIcon } from "lucide-react";
 import { useGT } from "gt-react";
 import { useState, type CSSProperties } from "react";
 
@@ -8,6 +8,7 @@ import { observeIntersection } from "../../lib/observeIntersection";
 import { cn } from "../../lib/utils";
 import { prepareVideoFirstFrame } from "../../lib/videoFirstFrame";
 import { Button } from "../ui/button";
+import { MediaUnavailableText } from "./MediaUnavailable";
 import { OpenMediaLink } from "./OpenMediaLink";
 import { MediaActions, type MediaActionSource } from "./MediaActions";
 
@@ -142,14 +143,11 @@ export function MediaVideoPlayer({
         <span
           role="alert"
           className={cn(
-            "flex aspect-video max-h-full w-full flex-col items-center justify-center gap-3 rounded-lg border border-border/40 bg-muted/40 p-4 text-center text-sm text-muted-foreground",
+            "media-still flex aspect-video max-h-full w-full flex-col items-center justify-center gap-3 rounded-lg border border-border/40 p-4",
             stateClassName,
           )}
         >
-          <span data-thread-find-ignore className="inline-flex items-center gap-1.5">
-            <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0" />
-            {[gt`Video unavailable`, label, unavailableDetail].filter(Boolean).join(" · ")}
-          </span>
+          <MediaUnavailableText kind="video" name={label} detail={unavailableDetail} />
           <span className="flex flex-wrap items-center justify-center gap-2">
             {latestSrc !== null || onRetry ? (
               <Button
@@ -203,7 +201,11 @@ export function MediaVideoPlayer({
         <span
           role="status"
           aria-label={failed ? gt`Video preview unavailable` : gt`Loading video`}
-          className={cn("block aspect-video w-full rounded-lg bg-muted/60", stateClassName)}
+          className={cn(
+            "block aspect-video w-full rounded-lg bg-muted/60",
+            failed && "media-still",
+            stateClassName,
+          )}
           style={style}
         />
       )}

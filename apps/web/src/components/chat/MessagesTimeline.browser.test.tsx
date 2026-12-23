@@ -2039,6 +2039,26 @@ describe("MessagesTimeline attachments", () => {
     expect(onFileOpen).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "photo" }));
   });
 
+  it("a sent image that cannot load says so in its place", async () => {
+    setup();
+    await using screen = await renderTimeline([
+      message("Look", {
+        attachments: [
+          {
+            type: "image",
+            id: "broken",
+            name: "shot.png",
+            mimeType: "image/png",
+            sizeBytes: 4,
+            previewUrl: "data:image/png;base64,AAAA",
+          },
+        ],
+      }),
+    ]);
+    await expect.element(screen.getByText("Image unavailable")).toBeVisible();
+    await expect.element(screen.getByText("shot.png")).toBeVisible();
+  });
+
   it("expands a photo sent as a generic file beside an image attachment", async () => {
     const previewUrl =
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";

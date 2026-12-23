@@ -64,6 +64,8 @@ function createCover(host: HTMLElement) {
   const fade = (duration = 250) => {
     if (disposed) return;
     if (!layer.isConnected) return dispose();
+    // A failed image leaves the page while its cover settles into the still frame.
+    resize.disconnect();
     layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration, fill: "forwards" }).onfinish =
       dispose;
   };
@@ -252,12 +254,14 @@ export function coverWhileLoading(image: HTMLImageElement | null) {
   const cancel = coverAfterWait(image, (created) => {
     cover = created;
   });
+  let failed = false;
+  image.addEventListener("error", () => (failed = true), { once: true });
   revealWhenLoaded(image, () => {
     cancel();
     return cover;
   });
   return () => {
     cancel();
-    cover?.dispose();
+    if (!failed) cover?.dispose();
   };
 }

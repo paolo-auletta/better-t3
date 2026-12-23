@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState, type ComponentProps, type SyntheticEvent } from "react";
 import { isHeicImageFile } from "../../lib/imageCompression";
+import { cn } from "../../lib/utils";
+import { MediaUnavailable } from "./MediaUnavailable";
 
 type AttachmentImageProps = ComponentProps<"img"> & {
   name: string;
   mimeType?: string | undefined;
   allowLargeFile?: boolean;
   onDecodeError?: (cause: unknown) => void;
+  /** Sizes the frame of an image that failed, which has no dimensions of its own. */
+  unavailableClassName?: string;
 };
 
 // Keep import expressions outside hooks until React Compiler supports them.
@@ -16,8 +20,23 @@ export function AttachmentImage({
   mimeType,
   allowLargeFile = false,
   onDecodeError,
+  unavailableClassName,
   ...props
 }: AttachmentImageProps) {
+  const [failedSrc, setFailedSrc] = useState<string>();
+  // A caller that handles the error shows its own state.
+  const onError = props.onError ?? (() => setFailedSrc(props.src));
+  if (failedSrc !== undefined && failedSrc === props.src) {
+    return (
+      <span
+        role="img"
+        aria-label={props.alt}
+        className={cn("relative block size-full", unavailableClassName)}
+      >
+        <MediaUnavailable name={name} />
+      </span>
+    );
+  }
   const fallback =
     isHeicImageFile({ name, type: mimeType ?? "" }) ||
     /\.tiff?$/i.test(name) ||
@@ -26,13 +45,14 @@ export function AttachmentImage({
     <DecodedImage
       key={JSON.stringify([props.src, allowLargeFile])}
       {...props}
+      onError={onError}
       name={name}
       mimeType={mimeType}
       allowLargeFile={allowLargeFile}
       {...(onDecodeError ? { onDecodeError } : {})}
     />
   ) : (
-    <img {...props} />
+    <img {...props} onError={onError} />
   );
 }
 
@@ -46,7 +66,7 @@ function DecodedImage({
   allowLargeFile,
   onDecodeError,
   ...props
-}: AttachmentImageProps) {
+}: Omit<AttachmentImageProps, "unavailableClassName">) {
   const [previewUrl, setPreviewUrl] = useState<string>();
   // One decode per mount; the parent keys this component by src.
   const decodeRef = useRef<DecodeAttempt | null>(null);

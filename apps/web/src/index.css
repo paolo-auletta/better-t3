@@ -3038,6 +3038,26 @@ code {
   }
 }
 
+/* One frame of the loading mosaic, for media that cannot be shown. Inlined, so it never fails too. */
+.media-still {
+  background:
+    radial-gradient(ellipse closest-side, var(--media-still-calm, #1b1b1b) 35%, transparent),
+    url("./assets/media-still.svg?inline") center,
+    #1b1b1b;
+}
+.media-still-icon {
+  display: none;
+}
+@container (width < 8rem) or (height < 4rem) {
+  .media-still-text {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .media-still-icon {
+    display: block;
+  }
+}
+
 .media-wait {
   position: absolute;
   inset: 0;

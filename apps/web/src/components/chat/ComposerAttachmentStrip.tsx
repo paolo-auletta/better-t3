@@ -90,7 +90,7 @@ function ComposerImageFallback() {
     <span
       role="img"
       aria-label={gt`Image attachment`}
-      className="flex size-full items-center justify-center p-3 text-secondary-label"
+      className="media-still flex size-full items-center justify-center p-3 text-white/60 [--media-still-calm:transparent]"
     >
       <ImageIcon aria-hidden="true" className="size-4" />
     </span>
