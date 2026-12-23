@@ -20,10 +20,12 @@ export function TimelineContextRow({
   state,
   label,
   detail,
+  showDivider = true,
 }: {
   state: "live" | "done" | "failed";
   label: ReactNode;
   detail?: ReactNode;
+  showDivider?: boolean;
 }) {
   const failed = state === "failed";
   return (
@@ -42,7 +44,9 @@ export function TimelineContextRow({
               <span className={cn("min-w-0", failed && "text-destructive")}>{label}</span>
               {detail}
             </span>
-            <span aria-hidden className="h-px min-w-0 flex-1 bg-border" />
+            {showDivider ? (
+              <span aria-hidden className="min-w-0 flex-1 border-b border-border/60" />
+            ) : null}
           </span>
         }
         wrapLabel

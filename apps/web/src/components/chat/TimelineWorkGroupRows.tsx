@@ -344,12 +344,14 @@ const workEntryKey = (entry: TimelineWorkEntry) => entry.id;
 export function WorkDisclosure({
   expanded,
   loading,
+  hoverChevron,
   onToggle,
   agents,
   label,
 }: {
   expanded: boolean;
   loading?: boolean;
+  hoverChevron?: boolean;
   onToggle: () => void;
   agents: Extract<TimelineRow, { kind: "turn-fold" }>["agents"];
   label: ReactNode;
@@ -364,7 +366,7 @@ export function WorkDisclosure({
       data-scroll-anchor-ignore
       onClick={onToggle}
       aria-busy={loading}
-      className="flex min-w-0 cursor-pointer select-none items-center gap-1 rounded-md px-1 text-sm leading-relaxed text-muted-foreground tabular-nums transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+      className="group/disclosure flex min-w-0 cursor-pointer select-none items-center gap-1 rounded-md px-1 text-sm leading-relaxed text-muted-foreground tabular-nums transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
     >
       <span>
         {label}
@@ -376,7 +378,13 @@ export function WorkDisclosure({
           </>
         ) : null}
       </span>
-      <Chevron className="size-3.5 shrink-0" />
+      <Chevron
+        className={cn(
+          "size-3.5 shrink-0",
+          hoverChevron &&
+            "opacity-0 group-hover/disclosure:opacity-100 group-focus-visible/disclosure:opacity-100",
+        )}
+      />
     </button>
   );
 }

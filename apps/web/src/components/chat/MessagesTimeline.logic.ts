@@ -700,6 +700,7 @@ type MessagesTimelineRowContent =
       label: string;
       tokenCounts: ReturnType<typeof contextCompactionTokenCounts>;
       active: boolean;
+      showDivider?: true;
       /** Replaces "Context compacted" when T3 Code compacted without being asked. */
       title?: string;
       /** The compaction finished, so `title` names it. */
@@ -3009,6 +3010,22 @@ export function deriveMessagesTimelineRows(
     if (timelineRowIsWorkLog(row) && timelineRowIsWorkLog(result[index + 1])) {
       return { ...row, continuesWorkLog: true };
     }
+    if (row.kind === "context-compaction") {
+      const before = result[index - 1];
+      const after = result[index + 1];
+      if (
+        before?.kind === "message" &&
+        after?.kind === "message" &&
+        before.message.role !== "system" &&
+        after.message.role !== "system" &&
+        (before.message.role === "user" ||
+          after.message.role === "user" ||
+          before.message.runId !== after.message.runId)
+      ) {
+        return { ...row, showDivider: true };
+      }
+      return row;
+    }
     if (!timelineRowIsOwnUserMessage(row)) return row;
     const previous = result[index - 1];
     const groupedWithNext = timelineRowIsOwnUserMessage(result[index + 1]);
@@ -3413,6 +3430,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.label === bc.label &&
         a.active === bc.active &&
         a.title === bc.title &&
+        a.showDivider === bc.showDivider &&
         a.failed === bc.failed &&
         a.failure === bc.failure
       );
