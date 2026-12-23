@@ -8,18 +8,21 @@ const thought = { itemType: "reasoning", tone: "thinking", label: "Thought" };
 const pattern = (...entries: ReadonlyArray<object>) => traceGroupPattern(entries as never);
 
 describe("trace marks", () => {
-  it("sorts every activity into one of four marks", () => {
+  it("distinguishes commands from other actions", () => {
     expect(tracePattern("brain")).toBe("think");
     expect(tracePattern("eye")).toBe("look");
     expect(tracePattern("globe")).toBe("look");
     expect(tracePattern("square-pen")).toBe("work");
-    expect(tracePattern("terminal")).toBe("work");
+    expect(tracePattern("terminal")).toBe("command");
+    expect(tracePattern("code")).toBe("command");
+    expect(tracePattern("pull-request")).toBe("work");
     expect(tracePattern("bot")).toBe("wait");
   });
 
-  it("marks a group by its weightiest step", () => {
+  it("distinguishes history from the individual steps inside it", () => {
     expect(pattern(thought)).toBe("think");
-    expect(pattern(thought, read)).toBe("look");
-    expect(pattern(read, read, command, thought)).toBe("work");
+    expect(pattern(thought, read)).toBe("group");
+    expect(pattern(command, command)).toBe("group");
+    expect(pattern(read, read, command, thought)).toBe("group");
   });
 });

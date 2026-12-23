@@ -5,12 +5,13 @@ import type { TracePattern } from "./TraceSignal.logic";
 // `live` is each cell's phase in a cycle, in reading order; null leaves a quiet cell.
 // `rest` marks the cells that stay lit once the work is done.
 const patterns: Record<
-  TracePattern | "stop",
+  Exclude<TracePattern, "command"> | "stop",
   { live: ReadonlyArray<number | null>; rest: ReadonlyArray<0 | 1> }
 > = {
   think: { live: [0, 1, 2, 7, null, 3, 6, 5, 4], rest: [1, 0, 1, 0, 1, 0, 1, 0, 1] },
   look: { live: [0, 3, 6, 0, 3, 6, 0, 3, 6], rest: [0, 1, 0, 0, 1, 0, 0, 1, 0] },
-  work: { live: [6, 6, 6, 3, 3, 3, 0, 0, 0], rest: [1, 1, 1, 1, 1, 1, 1, 1, 1] },
+  work: { live: [6, 6, 6, 3, 3, 3, 0, 0, 0], rest: [0, 1, 0, 1, 1, 1, 0, 1, 0] },
+  group: { live: [], rest: [1, 0, 0, 1, 1, 0, 1, 1, 1] },
   stop: { live: [], rest: [0, 0, 0, 1, 1, 1, 0, 0, 0] },
   wait: { live: [5, 3, 5, 3, 0, 3, 5, 3, 5], rest: [0, 0, 0, 0, 1, 0, 0, 0, 0] },
 };
@@ -57,11 +58,10 @@ export function TraceSignal({
   live = false,
   className,
 }: {
-  pattern: keyof typeof patterns;
+  pattern: TracePattern | "stop";
   live?: boolean;
   className?: string | undefined;
 }) {
-  const { live: phases, rest } = patterns[pattern];
   return (
     <svg
       key={live ? "live" : "rest"}
@@ -77,22 +77,37 @@ export function TraceSignal({
       data-trace-live={live || undefined}
       fill="currentColor"
     >
-      {cells.map(({ x, y }, index) => {
-        const phase = phases[index] ?? null;
-        return (
+      {pattern === "command" ? (
+        <>
+          <path opacity="0.85" d="M2 3h2v2H2zM4 5h2v2H4zM6 7h2v2H6zM4 9h2v2H4zM2 11h2v2H2z" />
           <rect
-            key={`${x}-${y}`}
-            x={x}
-            y={y}
-            width="3"
-            height="3"
-            rx="0.8"
-            opacity={(live ? phase === 0 : rest[index]) ? 0.9 : 0.2}
-            className={live && phase !== null ? "trace-cell" : undefined}
-            style={live ? { animationDelay: ((phase ?? 0) - 9) * 160 + "ms" } : undefined}
+            x="9"
+            y="11"
+            width="5"
+            height="2"
+            opacity="0.85"
+            className={live ? "trace-cell" : undefined}
           />
-        );
-      })}
+        </>
+      ) : (
+        cells.map(({ x, y }, index) => {
+          const { live: phases, rest } = patterns[pattern];
+          const phase = phases[index] ?? null;
+          return (
+            <rect
+              key={`${x}-${y}`}
+              x={x}
+              y={y}
+              width="3"
+              height="3"
+              rx="0.8"
+              opacity={(live ? phase === 0 : rest[index]) ? 0.9 : 0.2}
+              className={live && phase !== null ? "trace-cell" : undefined}
+              style={live ? { animationDelay: ((phase ?? 0) - 9) * 160 + "ms" } : undefined}
+            />
+          );
+        })
+      )}
     </svg>
   );
 }
