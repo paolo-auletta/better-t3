@@ -98,8 +98,8 @@ function revealLimits(section: HTMLDivElement | null) {
   const animations = Array.from(bars, (bar, index) =>
     bar.animate(
       [
-        { transform: "scaleX(0.04)", opacity: 0 },
-        { transform: "scaleX(1)", opacity: 1 },
+        { transform: "translateX(-100%)", opacity: 0 },
+        { transform: "translateX(0)", opacity: 1 },
       ],
       {
         duration: 540,
@@ -643,19 +643,7 @@ export function UsageRow({
         )}
         {opensUsage && fill !== null ? (
           <span aria-hidden className="usage-track" data-level={tone ?? "normal"}>
-            <span className="usage-fill" style={{ width: `${fill}%` }}>
-              <svg
-                aria-hidden
-                className="absolute right-0 top-0 h-2 w-6 max-w-[50%]"
-                preserveAspectRatio="none"
-                viewBox="0 0 24 8"
-                fill="currentColor"
-              >
-                <path d="M0 2h10v1H0zM0 3h16v2H0zM0 5h7v1H0z" />
-                <path opacity=".85" d="M12 1h2v1h-2zM18 3h2v2h-2zM9 5h3v1H9zM22 3h2v1h-2z" />
-                <path opacity=".5" d="M7 1h2v1H7zM16 1h1v1h-1zM14 6h2v1h-2zM20 6h1v1h-1z" />
-              </svg>
-            </span>
+            <span className="usage-fill" style={{ width: `round(nearest, ${fill}%, 1px)` }} />
             {tick !== null && (
               <span
                 className="absolute -top-px h-2.5 w-px rounded-full bg-foreground/75"

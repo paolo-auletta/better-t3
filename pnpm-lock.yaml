@@ -1510,6 +1510,9 @@ importers:
       html-url-attributes:
         specifier: ^3.0.1
         version: 3.0.1
+      img-fx:
+        specifier: 0.5.1
+        version: 0.5.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.180.0)
       jszip:
         specifier: 'catalog:'
         version: 3.10.1
@@ -1549,6 +1552,9 @@ importers:
       tailwind-merge:
         specifier: ^3.4.0
         version: 3.6.0
+      three:
+        specifier: 0.180.0
+        version: 0.180.0
       tiff:
         specifier: 7.1.3
         version: 7.1.3
@@ -12005,6 +12011,13 @@ packages:
   ignore@7.0.8:
     resolution: {integrity: sha512-YYNsSlXBjMk92SKnkwvB5LOVSa6OznlFUGcsvrFgNJbJCd0M1XKeFVRc8ZByeCqz32FivYNHJVooLmdqrmvp/Q==}
     engines: {node: '>= 4'}
+
+  img-fx@0.5.1:
+    resolution: {integrity: sha512-CXIFGoGgK5F80d8I+VXZ96dmfkWqb4EGpecAIVXVXhuUVqCe1571Xhf5oGZ4qmTce0UoTfNMKLQDOgSAbIbH0w==}
+    peerDependencies:
+      react: '>=18.0.0'
+      react-dom: '>=18.0.0'
+      three: '>=0.149.0'
 
   immediate@3.0.6:
     resolution: {integrity: sha512-XXOFtyqDjNDAQxVfYxuF7g9Il/IbWmmlQg2MYKOH8ExIT1qg6xc4zyS3HaEEATgs1btfzxq15ciUiY7gjSXRGQ==}
@@ -25181,6 +25194,12 @@ snapshots:
   ignore@7.0.5: {}
 
   ignore@7.0.8: {}
+
+  img-fx@0.5.1(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(three@0.180.0):
+    dependencies:
+      react: 19.3.0
+      react-dom: 19.3.0(react@19.3.0)
+      three: 0.180.0
 
   immediate@3.0.6: {}
 

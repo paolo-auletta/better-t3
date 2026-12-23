@@ -1,109 +1,120 @@
-// A small, temporary pixel layer over the real image. Drawing without reading
-// pixels also works for remote images that cannot be fetched with CORS.
 const files = new WeakSet<File>();
 const seen = new Set<string>();
 const revealed = new WeakSet<HTMLImageElement>();
+const cardBg = "#1B1B1B";
+
+let accelerated: boolean | undefined;
+
+function supportsReveal() {
+  if (accelerated !== undefined) return accelerated;
+  const gl = document
+    .createElement("canvas")
+    .getContext("webgl2", { failIfMajorPerformanceCaveat: true });
+  if (!gl) return (accelerated = false);
+  // Chromium can still return SwiftShader here. Compiling the mosaic on the CPU
+  // can block the chat for seconds, so leave the original image visible instead.
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  accelerated =
+    !info || !/swiftshader|llvmpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
+  return accelerated;
+}
 
 export function revealImage(image: HTMLImageElement | null, file?: File) {
-  if (!image?.complete || !image.naturalWidth || revealed.has(image)) return;
+  if (!image?.complete || !image.naturalWidth || revealed.has(image) || (file && files.has(file)))
+    return;
   const view = image.ownerDocument.defaultView;
   const src = image.currentSrc || image.src;
   if (!view || !src || seen.has(src) || view.matchMedia("(prefers-reduced-motion: reduce)").matches)
     return;
 
-  const started = view.performance.now();
+  const w = image.offsetWidth;
+  const h = image.offsetHeight;
+  const style = view.getComputedStyle(image);
+  const bounds = image.getBoundingClientRect();
+  if (
+    !image.isConnected ||
+    style.visibility === "hidden" ||
+    Math.min(w, h) < 24 ||
+    bounds.bottom <= 0 ||
+    bounds.top >= view.innerHeight ||
+    !supportsReveal()
+  )
+    return;
 
-  // Wait for the loaded image's size, including a pasted thumbnail's frame.
-  view.requestAnimationFrame(() => {
-    const w = image.offsetWidth;
-    const h = image.offsetHeight;
-    const style = view.getComputedStyle(image);
+  if (file) files.add(file);
+  revealed.add(image);
+  if (src.length < 2048) {
+    seen.add(src);
+    if (seen.size > 512) seen.delete(seen.values().next().value!);
+  }
+
+  // Image FX draws a cover crop. Fit the layer to the painted area for letterboxed images.
+  const scale = Math.min(w / image.naturalWidth, h / image.naturalHeight);
+  const contain = style.objectFit === "contain";
+  const cssWidth = contain ? Math.round(image.naturalWidth * scale) : w;
+  const cssHeight = contain ? Math.round(image.naturalHeight * scale) : h;
+  const layer = image.ownerDocument.createElement("span");
+  layer.setAttribute("aria-hidden", "true");
+  layer.className = "image-reveal";
+  Object.assign(layer.style, {
+    backgroundColor: cardBg,
+    left: image.offsetLeft + (w - cssWidth) / 2 + "px",
+    top: image.offsetTop + (h - cssHeight) / 2 + "px",
+    width: cssWidth + "px",
+    height: cssHeight + "px",
+    borderRadius: style.borderRadius,
+  });
+  image.after(layer);
+
+  let delay: number | undefined;
+  let dispose: (() => void) | undefined;
+  const finish = () => {
+    view.clearTimeout(delay);
+    view.clearTimeout(timeout);
+    resize.disconnect();
+    image.removeEventListener("load", check);
+    layer.remove();
+    dispose?.();
+    dispose = undefined;
+  };
+  // A blocked chunk or lost WebGL context must never leave the photo covered.
+  const timeout = view.setTimeout(finish, 5500);
+  const check = () => {
     if (
       !image.isConnected ||
-      style.visibility === "hidden" ||
-      Math.min(w, h) < 24 ||
-      revealed.has(image) ||
-      seen.has(src) ||
-      (image.currentSrc || image.src) !== src
+      !layer.isConnected ||
+      (!file && (image.currentSrc || image.src) !== src) ||
+      image.offsetWidth !== w ||
+      image.offsetHeight !== h
     )
-      return;
-    if (file && files.has(file)) return;
-    if (file) files.add(file);
-    revealed.add(image);
-    // Bound the cache and never hold on to full data URLs.
-    if (src.length < 2048) {
-      seen.add(src);
-      if (seen.size > 512) seen.delete(seen.values().next().value!);
-    }
-    const size = Math.max(4, Math.max(w, h) / 64);
-    const cols = Math.ceil(w / size);
-    const rows = Math.ceil(h / size);
-    const canvas = image.ownerDocument.createElement("canvas");
+      finish();
+  };
+  const resize = new view.ResizeObserver(check);
+  resize.observe(image);
+  image.addEventListener("load", check);
 
-    canvas.width = cols;
-    canvas.height = rows;
-    canvas.setAttribute("aria-hidden", "true");
-    Object.assign(canvas.style, {
-      position: "absolute",
-      pointerEvents: "none",
-      imageRendering: "pixelated",
-      left: image.offsetLeft + "px",
-      top: image.offsetTop + "px",
-      width: w + "px",
-      height: h + "px",
-      borderRadius: style.borderRadius,
-    });
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    const scale = (style.objectFit === "cover" ? Math.max : Math.min)(
-      w / image.naturalWidth,
-      h / image.naturalHeight,
-    );
-    const width = (image.naturalWidth * scale * cols) / w;
-    const height = (image.naturalHeight * scale * rows) / h;
-    const sample = image.ownerDocument.createElement("canvas");
-    sample.width = cols;
-    sample.height = rows;
-    const pixels = sample.getContext("2d");
-    if (!pixels) return;
-    pixels.drawImage(image, (cols - width) / 2, (rows - height) / 2, width, height);
-    image.after(canvas);
-    const noise = Float32Array.from({ length: cols * rows }, () => Math.random());
-    let last = -1;
-    const paint = (now: number) => {
-      const t = (now - started) / 780;
-      if (
-        t >= 1 ||
-        !image.isConnected ||
-        (!file && (image.currentSrc || image.src) !== src) ||
-        image.offsetWidth !== w ||
-        image.offsetHeight !== h
-      )
-        return canvas.remove();
-      const step = Math.floor(t * 22);
-      if (step !== last) {
-        last = step;
-        ctx.clearRect(0, 0, cols, rows);
-        ctx.globalCompositeOperation = "source-over";
-        ctx.drawImage(sample, 0, 0);
-        ctx.globalCompositeOperation = "source-atop";
-        for (let i = 0; i < noise.length; i++) {
-          const x = i % cols;
-          const y = Math.floor(i / cols);
-          const wave = Math.sin(x * 0.31 + t * 5) + Math.cos(y * 0.44 - t * 6);
-          const threshold = 0.43 + wave * 0.09 + (noise[i]! - 0.5) * 0.49;
-          if (t > threshold) ctx.clearRect(x, y, 1, 1);
-          else {
-            ctx.fillStyle = Math.random() > 0.55 ? "#ffffff" : "#10131a";
-            ctx.globalAlpha = (0.12 + Math.random() * 0.32) * (1 - t);
-            ctx.fillRect(x, y, 1, 1);
-          }
-        }
-        ctx.globalAlpha = 1;
-        canvas.style.opacity = String(Math.min(1, (1 - t) * 3));
-      }
-      view.requestAnimationFrame(paint);
-    };
-    paint(view.performance.now());
-  });
+  void import("img-fx")
+    .then(({ createInstance, createReveal, destroyInstance, PRESETS }) => {
+      if (!layer.isConnected) return;
+      const shaderCanvas = image.ownerDocument.createElement("canvas");
+      const canvas = image.ownerDocument.createElement("canvas");
+      layer.append(shaderCanvas, canvas);
+      const size = { cssWidth, cssHeight };
+      const active = createInstance({
+        ...size,
+        canvas: shaderCanvas,
+        preset: PRESETS["pixels-organic"].modes.dark,
+        cardBg,
+      });
+      dispose = () => destroyInstance(active);
+      const reveal = createReveal({ ...size, canvas, shaderCanvas });
+      active.reveal = reveal;
+      // Use the demo's first-cycle delay and native dissolve, then return to the
+      // original accessible image instead of cycling through the gallery.
+      delay = view.setTimeout(() => {
+        reveal.startReveal({ ...size, image, onRevealComplete: finish });
+      }, Math.random() * 1500);
+    })
+    .catch(finish);
 }
