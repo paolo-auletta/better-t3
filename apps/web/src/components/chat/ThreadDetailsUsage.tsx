@@ -21,8 +21,17 @@ import { Link } from "@tanstack/react-router";
 import { groupBy } from "effect/Array";
 import * as Schema from "effect/Schema";
 import { msg, part, plural, useGT, useMessages } from "gt-react";
-import { ChevronDownIcon, TrendingUpIcon } from "lucide-react";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import {
+  CalendarDaysIcon,
+  ChevronDownIcon,
+  CircleGaugeIcon,
+  ClockIcon,
+  GaugeIcon,
+  Minimize2Icon,
+  TrendingUpIcon,
+  type LucideIcon,
+} from "lucide-react";
+import { Fragment, useState, type ReactNode } from "react";
 
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
@@ -37,7 +46,7 @@ import { cn } from "../../lib/utils";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { providerClients } from "../settings/providerDriverMeta";
 import { Button } from "../ui/button";
-import { UsageMeter } from "./UsageMeter";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
@@ -46,7 +55,11 @@ import { readUsagePagePreferences, saveUsagePagePreferences } from "../usage/usa
 import { formatContextWindowCompactionMessage } from "./compaction.logic";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
-import { THREAD_DETAILS_PANEL_CHEVRON_CLASS } from "./threadDetailsPanelStyles";
+import {
+  THREAD_DETAILS_PANEL_CHEVRON_CLASS,
+  THREAD_DETAILS_PANEL_ICON_CLASS,
+  THREAD_DETAILS_PANEL_READING_CLASS,
+} from "./threadDetailsPanelStyles";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import {
   nextPoolReset,
@@ -74,6 +87,13 @@ export interface ThreadDetailsUsageInput {
   readonly sources: UsageLimitSourceSnapshots;
   readonly contextWindow: ContextWindowSnapshot | null;
 }
+
+const LIMIT_ICON = {
+  session: ClockIcon,
+  weekly: CalendarDaysIcon,
+  monthly: CalendarDaysIcon,
+  other: GaugeIcon,
+} satisfies Record<ServerProviderUsageWindow["kind"], LucideIcon>;
 
 export type UsageTone = "error" | "warning" | null;
 
@@ -163,7 +183,12 @@ export function ThreadDetailsUsage({
       title={gt`Usage limits`}
       showHeading={false}
     >
-      <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 gap-y-1 text-xs">
+      <div
+        className={cn(
+          "grid grid-cols-[auto_auto_minmax(0,1fr)_auto] gap-x-2.5",
+          THREAD_DETAILS_PANEL_READING_CLASS,
+        )}
+      >
         {limits?.needsUsageAccess && providerInstanceId !== null ? (
           <UsageAccessRow
             environmentId={environmentId}
@@ -172,8 +197,8 @@ export function ThreadDetailsUsage({
           />
         ) : notice && quotas.length === 0 ? (
           <UsageRow
+            icon={GaugeIcon}
             label={gt({ context: "usage limits row label" })`Limits`}
-            fill={null}
             tone={null}
             value={gt`Unavailable`}
             description={[notice]}
@@ -191,6 +216,23 @@ export function ThreadDetailsUsage({
           const [weekly] = weeklyLimits;
           const summary = weekly ? [weekly] : limits.length > 3 ? limits.slice(0, 2) : limits;
           const overflow = (weekly ? weeklyLimits : limits).length - summary.length;
+          const limitRows = limits.flatMap(({ key, reading }) => {
+            const { weeklyMembers } = reading;
+            const props = { now, showUsed, accountLabel };
+            if (!weeklyMembers) {
+              return <LimitRow key={key} {...props} reading={reading} />;
+            }
+            return weeklyMembers.map((member) => (
+              <LimitRow
+                key={JSON.stringify([key, member.account.key])}
+                {...props}
+                member={member}
+                reading={limitReading(member.window, now, showUsed)}
+              />
+            ));
+          });
+          // One agent needs no heading; its limits read as rows of the card.
+          if (groups.length === 1) return <Fragment key={key}>{limitRows}</Fragment>;
           return (
             <Collapsible
               key={key}
@@ -199,11 +241,11 @@ export function ThreadDetailsUsage({
                 setCollapsed((current) => ({ ...collapsedGroups(current), [key]: !open }))
               }
               // Subgrids down to each row, so labels, bars and values line up across providers.
-              className="col-span-3 grid min-w-0 grid-cols-subgrid"
+              className="col-span-4 grid min-w-0 grid-cols-subgrid"
             >
               <CollapsibleTrigger
                 render={<ThreadDetailsControl />}
-                className="group/limits col-span-3"
+                className="group/limits col-span-4"
               >
                 {driver ? (
                   <ProviderInstanceIcon
@@ -269,24 +311,8 @@ export function ThreadDetailsUsage({
                   />
                 </span>
               </CollapsibleTrigger>
-              <CollapsiblePanel className="col-span-3 grid grid-cols-subgrid">
-                <div className="col-span-3 grid grid-cols-subgrid">
-                  {limits.flatMap(({ key, reading }) => {
-                    const { weeklyMembers } = reading;
-                    const props = { now, showUsed, accountLabel };
-                    if (!weeklyMembers) {
-                      return <LimitRow key={key} {...props} reading={reading} />;
-                    }
-                    return weeklyMembers.map((member) => (
-                      <LimitRow
-                        key={JSON.stringify([key, member.account.key])}
-                        {...props}
-                        member={member}
-                        reading={limitReading(member.window, now, showUsed)}
-                      />
-                    ));
-                  })}
-                </div>
+              <CollapsiblePanel className="col-span-4 grid grid-cols-subgrid">
+                <div className="col-span-4 grid grid-cols-subgrid">{limitRows}</div>
               </CollapsiblePanel>
             </Collapsible>
           );
@@ -313,8 +339,9 @@ function UsageAccessRow({
   if (provider === undefined) return null;
   return (
     <>
-      <div className="col-span-3 grid h-6 grid-cols-subgrid items-center px-2.5">
-        <span className="text-muted-foreground">
+      <div className="col-span-4 grid h-7 grid-cols-subgrid items-center px-2.5">
+        <GaugeIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />
+        <span className="font-medium text-foreground/80">
           {gt({ context: "usage limits row label" })`Limits`}
         </span>
         <span className="col-span-2 text-end">
@@ -345,7 +372,14 @@ function UsageAccessRow({
 }
 
 /** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
-export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
+export function ThreadDetailsContext({
+  usage,
+  onCompact,
+}: {
+  readonly usage: ContextWindowSnapshot;
+  /** Absent while the thread cannot be compacted. */
+  readonly onCompact?: (() => void) | undefined;
+}) {
   const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
   const used =
     maxTokens !== null && usage.usedPercentage !== null
@@ -367,17 +401,34 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
       title={gt`Context window`}
       showHeading={false}
     >
-      <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
+      <div
+        className={cn(
+          "grid grid-cols-[auto_auto_minmax(3rem,1fr)_auto] gap-x-2.5",
+          THREAD_DETAILS_PANEL_READING_CLASS,
+        )}
+      >
         <UsageRow
+          icon={CircleGaugeIcon}
           label={gt({ context: "context window row label" })`Context`}
           fill={used}
           tone={used === null ? null : used >= 90 ? "error" : used >= 80 ? "warning" : null}
           tick={tick}
-          muted
-          value={
-            maxTokens !== null
-              ? `${usedTokens} / ${formatContextWindowTokens(maxTokens, locale)}`
-              : usedTokens
+          value={used !== null ? `${used}%` : usedTokens}
+          action={
+            onCompact ? (
+              <SharedTooltipTrigger
+                render={
+                  <ThreadDetailsControl
+                    part="icon"
+                    aria-label={gt`Compact context`}
+                    onClick={onCompact}
+                  />
+                }
+                label={gt`Compact context`}
+              >
+                <Minimize2Icon aria-hidden className="size-3.5" />
+              </SharedTooltipTrigger>
+            ) : null
           }
           ariaValue={used !== null ? gt`${{ used }}% used` : gt`${{ usedTokens }} tokens used`}
           tooltip={
@@ -453,7 +504,7 @@ function limitValueColor(tone: UsageTone) {
       : "text-foreground";
 }
 
-/** One limit as a row like Context and Memory: room left (or used) as a bar, pace as its tick. */
+/** One limit as a row like Context: what is left (or used), with an arrow when it runs out early. */
 function LimitRow({
   reading,
   member,
@@ -479,7 +530,6 @@ function LimitRow({
   const sourceLabels = from
     ? [...from.hubs, ...(from.signedIn ? [gt`Signed-in accounts`] : [])]
     : [];
-  const tick = timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed);
   const resetsAt = "members" in window ? next?.member.window.resetsAt : window.resetsAt;
   const resetAt = resetsAt ? Date.parse(resetsAt) : Number.NaN;
   const reset =
@@ -512,6 +562,7 @@ function LimitRow({
   const ariaValue = showUsed ? gt`${{ used: displayed }}% used` : gt`${{ left }}% left`;
   return (
     <UsageRow
+      icon={LIMIT_ICON[window.kind]}
       label={window.label}
       labelAddon={
         chip ? (
@@ -520,12 +571,14 @@ function LimitRow({
           <span className="truncate text-muted-foreground">{name}</span>
         ) : null
       }
-      fill={displayed}
       tone={tone}
-      tick={tick}
-      muted
       value={`${displayed}%`}
-      valueIcon={ahead ? <TrendingUpIcon className="size-3" aria-hidden /> : null}
+      unit={
+        showUsed
+          ? gt({ context: "after a percentage: usage consumed" })`used`
+          : gt({ context: "after a percentage: usage remaining" })`left`
+      }
+      valueIcon={ahead ? <TrendingUpIcon className="size-3.5" aria-hidden /> : null}
       ariaValue={accounts > 1 ? title : ariaValue}
       // Screen readers hear the timing before the account, as on the standard frontend.
       description={account ? [...timing, account] : timing}
@@ -544,39 +597,45 @@ function LimitRow({
   );
 }
 
-/** One label, hairline, and value row; the whole row opens the details tooltip. With `opensUsage` it links to the usage page. */
-// Kept inside the track, so both dots and their gaps stay whole at the ends.
-const tickLeft = (tick: number) => `clamp(2px, ${tick}%, calc(100% - 2px))`;
-
+/**
+ * One reading as a row: icon, label, an optional bar, and the value. The whole row opens the
+ * details tooltip; with `opensUsage` it links to the usage page.
+ */
 export function UsageRow({
+  icon: Icon,
   label,
   labelAddon = null,
-  fill,
+  fill = null,
   tone,
   tick = null,
   value,
+  unit,
   valueIcon = null,
   ariaValue = value,
   description = [],
   tooltip,
-  muted = false,
+  action = null,
   opensUsage = false,
 }: {
+  readonly icon: LucideIcon;
   readonly label: string;
   /** Shown after the label, such as the account a limit belongs to. */
   readonly labelAddon?: ReactNode;
-  /** Bar fill from 0 to 100. Null hides the bar. */
-  readonly fill: number | null;
+  /** Bar fill from 0 to 100. Null leaves the bar out. */
+  readonly fill?: number | null;
   readonly tone: UsageTone;
   /** A marker on the bar, from 0 to 100. */
   readonly tick?: number | null;
   readonly value: string;
+  /** Muted after the value, such as "left". */
+  readonly unit?: string;
   readonly valueIcon?: ReactNode;
   readonly ariaValue?: string;
   /** Tooltip details a screen reader reads after the value, as part of the row's name. */
   readonly description?: readonly string[];
   readonly tooltip: ReactNode;
-  readonly muted?: boolean;
+  /** A small button at the row's end. */
+  readonly action?: ReactNode;
   readonly opensUsage?: boolean;
 }) {
   const gt = useGT();
@@ -584,8 +643,8 @@ export function UsageRow({
   const rowProps = {
     "aria-label": [gt`${{ label }}: ${{ value: ariaValue }}`, ...description].join(". "),
     className: cn(
-      "col-span-3 grid h-6 grid-cols-subgrid items-center rounded-lg px-2.5 outline-none hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:bg-black/[0.035] dark:hover:bg-white/[0.08] dark:data-popup-open:bg-white/[0.08]",
-      opensUsage ? "group cursor-pointer" : "cursor-default",
+      "col-span-4 grid h-7 grid-cols-subgrid items-center rounded-lg px-2.5 outline-none hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:bg-black/[0.035] dark:hover:bg-white/[0.08] dark:data-popup-open:bg-white/[0.08]",
+      opensUsage ? "cursor-pointer" : "cursor-default",
     ),
   };
   return (
@@ -599,83 +658,47 @@ export function UsageRow({
           )
         }
       >
-        {labelAddon ? (
-          <span className="flex max-w-28 min-w-0 items-center gap-1.5 text-muted-foreground group-hover:text-foreground">
-            <span className="truncate">{label}</span>
-            {labelAddon}
-          </span>
-        ) : (
-          <span className="max-w-28 truncate text-muted-foreground group-hover:text-foreground">
-            {label}
-          </span>
-        )}
-        {opensUsage && fill !== null ? (
-          <span aria-hidden className="usage-track" data-level={tone ?? "normal"}>
-            {/* Without a tick the mask's position is unset, so nothing is cut. */}
-            <span
-              className="usage-notched"
-              style={
-                tick === null ? undefined : ({ "--usage-tick": tickLeft(tick) } as CSSProperties)
-              }
-            >
-              <UsageMeter fill={fill} track />
-            </span>
-            {tick === null
-              ? null
-              : (["-top-px", "-bottom-px"] as const).map((edge) => (
-                  <span
-                    key={edge}
-                    className={`absolute ${edge} h-[3px] w-0.5 -translate-x-1/2 rounded-full bg-foreground/70`}
-                    style={{ left: tickLeft(tick) }}
-                  />
-                ))}
-          </span>
-        ) : fill !== null ? (
-          <span className="relative h-[3px] rounded-full bg-muted-foreground/30 dark:bg-muted-foreground/20 forced-colors:outline">
+        <Icon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />
+        <span
+          className={cn(
+            "flex min-w-0 items-center gap-1.5 font-medium text-foreground/80",
+            fill === null && "col-span-2",
+          )}
+        >
+          <span className="truncate">{label}</span>
+          {labelAddon}
+        </span>
+        {fill === null ? null : (
+          <span className="relative h-1 rounded-full bg-foreground/10 forced-colors:outline">
             {fill > 0 ? (
               <span
                 className={cn(
-                  "absolute inset-y-0 left-0 rounded-full",
-                  "forced-colors:bg-[Highlight]",
+                  "absolute inset-y-0 start-0 rounded-full forced-colors:bg-[Highlight]",
                   tone === "error"
                     ? "bg-error"
                     : tone === "warning"
                       ? "bg-warning"
-                      : muted
-                        ? "bg-muted-foreground"
-                        : "bg-foreground/80",
+                      : "bg-foreground/70",
                 )}
-                style={{ width: `max(${fill}%, 6px)` }}
+                style={{ width: `max(${fill}%, 4px)` }}
               />
             ) : null}
             {tick !== null ? (
               <span
                 aria-hidden
-                className="absolute -top-[3px] h-[9px] w-px -translate-x-1/2 bg-foreground/75"
-                style={{ left: `clamp(0.5px, ${tick}%, calc(100% - 0.5px))` }}
+                className="absolute -top-0.5 h-2 w-px bg-foreground/40"
+                style={{ insetInlineStart: `min(${tick}%, calc(100% - 1px))` }}
               />
             ) : null}
           </span>
-        ) : null}
-        <span
-          data-level={tone ?? "normal"}
-          className={cn(
-            // Text-only rows span the bar column so they never widen the shared value column.
-            "inline-flex items-center justify-end gap-0.5 font-medium whitespace-nowrap tabular-nums",
-            fill === null && "col-span-2",
-            opensUsage && fill !== null
-              ? "usage-number"
-              : tone === "error"
-                ? "text-error-foreground"
-                : tone === "warning"
-                  ? "text-warning-foreground"
-                  : fill === null
-                    ? "text-muted-foreground"
-                    : "text-foreground/80",
-          )}
-        >
-          {valueIcon}
-          {value}
+        )}
+        <span className="flex items-center justify-end gap-1 whitespace-nowrap tabular-nums">
+          <span className={cn("flex items-center gap-1 font-medium", limitValueColor(tone))}>
+            {valueIcon}
+            {value}
+          </span>
+          {unit ? <span className="text-muted-foreground">{unit}</span> : null}
+          {action ? <span className="-me-1.5 ms-0.5 flex">{action}</span> : null}
         </span>
       </TooltipTrigger>
       {/* Rows sit 8px inside the card; clear its edge instead of overlapping it. */}

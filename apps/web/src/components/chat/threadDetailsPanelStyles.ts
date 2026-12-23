@@ -19,7 +19,10 @@ export const THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS = "gap-2.5 px-2.5 text-left"
 export const THREAD_DETAILS_PANEL_LABEL_CLASS =
   "[text-box:trim-both_cap_alphabetic] overflow-x-clip overflow-y-visible";
 
-const THREAD_DETAILS_PANEL_CONTROL_CLASS = `h-8 min-w-0 rounded-lg border-0 ${THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS} text-[13px] font-medium text-foreground/80 hover:text-foreground`;
+// Readings share the text size of the rows around them.
+export const THREAD_DETAILS_PANEL_READING_CLASS = "text-[13px]";
+
+const THREAD_DETAILS_PANEL_CONTROL_CLASS = `h-7 min-w-0 rounded-lg border-0 ${THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS} text-[13px] font-medium text-foreground/80 hover:text-foreground`;
 
 export const THREAD_DETAILS_PANEL_INLINE_CLASS = `${THREAD_DETAILS_PANEL_CONTROL_CLASS} px-2 ${THREAD_DETAILS_PANEL_RESTING_BUTTON_SURFACE_CLASS}`;
 
@@ -27,7 +30,7 @@ export const THREAD_DETAILS_PANEL_ROW_CLASS = `${THREAD_DETAILS_PANEL_CONTROL_CL
 
 export const THREAD_DETAILS_PANEL_SELECT_ROW_CLASS = `${THREAD_DETAILS_PANEL_ROW_CLASS} data-popup-open:!bg-black/[0.035] dark:data-popup-open:!bg-white/[0.08]`;
 
-export const THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS = `h-8 w-full min-w-0 justify-start rounded-lg border-0 ${THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS} text-[13px] font-medium text-foreground/80 sm:h-8 sm:text-[13px]`;
+export const THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS = `h-7 w-full min-w-0 justify-start rounded-lg border-0 ${THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS} text-[13px] font-medium text-foreground/80 sm:h-7 sm:text-[13px]`;
 
 export const THREAD_DETAILS_PANEL_ICON_CLASS = "size-4 shrink-0 text-muted-foreground";
 
@@ -44,7 +47,7 @@ export const THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS = `group/details-split flex 
 
 export const THREAD_DETAILS_PANEL_SPLIT_PRIMARY_CLASS = `${THREAD_DETAILS_PANEL_CONTROL_CLASS} flex-1 justify-start group-hover/details-split:text-foreground ${THREAD_DETAILS_PANEL_RESTING_BUTTON_SURFACE_CLASS}`;
 
-export const THREAD_DETAILS_PANEL_SPLIT_SECONDARY_CLASS = `${THREAD_DETAILS_PANEL_CONTROL_CLASS} h-auto min-h-8 w-9 self-stretch justify-center px-0 text-muted-foreground ${THREAD_DETAILS_PANEL_RESTING_BUTTON_SURFACE_CLASS}`;
+export const THREAD_DETAILS_PANEL_SPLIT_SECONDARY_CLASS = `${THREAD_DETAILS_PANEL_CONTROL_CLASS} h-auto min-h-7 w-9 self-stretch justify-center px-0 text-muted-foreground ${THREAD_DETAILS_PANEL_RESTING_BUTTON_SURFACE_CLASS}`;
 
 // A linked item: a title over one line of details, tinted as a single row.
 export const THREAD_DETAILS_PANEL_ITEM_CLASS = `relative isolate rounded-lg pb-1.5 ${THREAD_DETAILS_PANEL_HALF_HOVER_SURFACE_CLASS}`;

@@ -18,12 +18,28 @@ import { stopRequestedRunIds } from "@t3tools/client-runtime/state/thread-workfl
 import { isCompleteTurnItemRow } from "@t3tools/client-runtime/state/threads";
 import { workspacePreparationRetryRunIds } from "@t3tools/client-runtime/state/turn-item-presentation";
 import { hasThreadStartCheckpoint } from "../ChatView.logic";
+import { isPendingRequestItem } from "./pendingRequestItems";
 
 // ChatView reads these through useThreadStructureValue and useQuietThreadVisibleTurnItemsValue,
 // which hold each result while it is equal. A tool call's start and finish replace rows and
 // nodes, so reading the rows themselves would render the whole chat screen for each one.
 
 type Rows = ReadonlyArray<ThreadStructureVisibleTurnItem>;
+
+type LastErrorRowItem = Pick<ThreadStructureVisibleTurnItem["item"], "id" | "type">;
+
+/** An error's source starts with the id of the row that reports it, when it has one. */
+export function lastErrorHasRow(
+  structure: { readonly visibleTurnItems: ReadonlyArray<{ readonly item: LastErrorRowItem }> },
+  source: string | null,
+): boolean {
+  return (
+    source !== null &&
+    structure.visibleTurnItems.some(
+      ({ item }) => item.type === "error" && source.startsWith(`${item.id}@`),
+    )
+  );
+}
 
 function deriveRunState(structure: ThreadStructure | null, providers: ProviderDrivers | undefined) {
   if (structure === null) return null;
@@ -32,6 +48,7 @@ function deriveRunState(structure: ThreadStructure | null, providers: ProviderDr
     latestRun: deriveLatestThreadRun(structure),
     activityRun: deriveThreadActivityRun(structure, providers),
     runtime,
+    lastErrorShownInChat: lastErrorHasRow(structure, runtime?.lastErrorSource ?? null),
     runlessWorkStartedAt: deriveRunlessWorkStartedAt(structure),
     providerSubagentStatus: deriveProviderSubagentStatus(structure),
     resumableRunId: deriveResumableRunId(structure, runtime),
@@ -65,6 +82,12 @@ export const selectRowCounts = (structure: ThreadStructure | null) =>
 
 export const selectPendingRequests = (structure: ThreadStructure | null) =>
   structure === null ? null : derivePendingThreadRequests(structure);
+
+/** Open requests asked in this thread; an inherited one is answered where it was asked. */
+export const selectPendingRequestItems = (rows: Rows) =>
+  rows.flatMap(({ item, visibility }) =>
+    visibility === "local" && isPendingRequestItem(item) ? [item] : [],
+  );
 
 export const selectStopRequestedRunIds = (structure: ThreadStructure | null) =>
   stopRequestedRunIds(structure);

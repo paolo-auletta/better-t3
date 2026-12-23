@@ -3066,43 +3066,6 @@ code {
   }
 }
 
-.usage-track,
-.usage-number {
-  color: color-mix(in srgb, var(--foreground) 78%, transparent);
-  &[data-level="warning"] {
-    color: light-dark(#94600d, #eac178);
-  }
-  &[data-level="error"] {
-    color: light-dark(#b43e39, #ef8980);
-  }
-}
-.usage-track {
-  position: relative;
-  height: 8px;
-  & .usage-pool-rest {
-    inset: 1px 0;
-    border-radius: 3px;
-    opacity: var(--usage-rest-opacity, 0.16);
-  }
-}
-/* Cuts a gap at the pace mark's two dots, so they need no painted notch over a hover tint. */
-.usage-notched {
-  position: absolute;
-  inset: 0;
-  mask-image:
-    linear-gradient(
-      to right,
-      #000 calc(var(--usage-tick) - 2px),
-      transparent 0 calc(var(--usage-tick) + 2px),
-      #000 0
-    ),
-    linear-gradient(#000, #000);
-  mask-size:
-    100% 100%,
-    100% 2px;
-  mask-position: center;
-  mask-repeat: no-repeat;
-}
 .usage-cells {
   position: absolute;
   inset: 1px 0;

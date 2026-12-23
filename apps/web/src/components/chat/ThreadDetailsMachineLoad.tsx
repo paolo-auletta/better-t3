@@ -7,6 +7,7 @@ import {
 import type { EnvironmentId, HostPressureLevel, HostResourcesSnapshot } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useGT, plural, part } from "gt-react";
+import { CpuIcon, HardDriveIcon, MemoryStickIcon } from "lucide-react";
 import { use, useState, useSyncExternalStore } from "react";
 
 import { formatBytes } from "../../lib/formatBytes";
@@ -15,6 +16,8 @@ import { serverEnvironment } from "../../state/server";
 import { HiddenThreadContext } from "./backgroundThread";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { UsageRow, type UsageTone } from "./ThreadDetailsUsage";
+import { cn } from "../../lib/utils";
+import { THREAD_DETAILS_PANEL_READING_CLASS } from "./threadDetailsPanelStyles";
 
 const IDLE_HOST_RESOURCES_ATOM = Atom.make(
   AsyncResult.initial<HostResourcesSnapshot, never>(),
@@ -188,12 +191,17 @@ export function ThreadDetailsMachineLoad({
       title={gt`Machine load`}
       showHeading={false}
     >
-      <div className="grid grid-cols-[auto_minmax(1.5rem,1fr)_auto] gap-x-3 text-xs">
+      <div
+        className={cn(
+          "grid grid-cols-[auto_auto_minmax(1.5rem,1fr)_auto] gap-x-2.5",
+          THREAD_DETAILS_PANEL_READING_CLASS,
+        )}
+      >
         <UsageRow
+          icon={CpuIcon}
           label={gt({ context: "machine load row label" })`CPU`}
           fill={snapshot.cpuUtilization === null ? null : percentOf(snapshot.cpuUtilization)}
           tone={cpuTone}
-          muted
           value={
             snapshot.cpuUtilization === null
               ? gt`Unavailable`
@@ -214,12 +222,12 @@ export function ThreadDetailsMachineLoad({
           }
         />
         <UsageRow
+          icon={MemoryStickIcon}
           label={gt({ context: "machine load row label" })`Memory`}
           fill={
             snapshot.totalMemoryBytes > 0 ? percentOf(usedMemory / snapshot.totalMemoryBytes) : null
           }
           tone={toneOf(pressure?.memory)}
-          muted
           value={`${formatBytes(usedMemory)} / ${formatBytes(snapshot.totalMemoryBytes)}`}
           tooltip={
             <span className="text-foreground">
@@ -231,10 +239,10 @@ export function ThreadDetailsMachineLoad({
         />
         {storage !== null ? (
           <UsageRow
+            icon={HardDriveIcon}
             label={gt({ context: "machine load row label" })`Disk`}
             fill={storage.primary.usedPercent}
             tone={toneOf(pressure?.disk)}
-            muted
             value={`${formatBytes(storage.primary.usedBytes)} / ${formatBytes(storage.primary.totalBytes)}`}
             ariaValue={gt`${{ used: formatBytes(storage.primary.usedBytes) }} of ${{ total: formatBytes(storage.primary.totalBytes) }} used, ${{ free: formatBytes(storage.primary.freeBytes) }} free`}
             tooltip={
@@ -248,6 +256,7 @@ export function ThreadDetailsMachineLoad({
         ) : null}
         {ioTone !== null ? (
           <UsageRow
+            icon={HardDriveIcon}
             label={gt({ context: "machine load row label" })`Disk I/O`}
             fill={null}
             tone={ioTone}

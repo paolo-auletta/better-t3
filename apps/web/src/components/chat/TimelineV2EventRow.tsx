@@ -1,6 +1,7 @@
-import { useGT } from "gt-react";
-import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
-import { WorkLogBlock } from "./WorkLog";
+import { T, useGT } from "gt-react";
+import { ChevronDownIcon, ChevronUpIcon, HandIcon } from "lucide-react";
+import { WorkLogBlock, WorkLogRow } from "./WorkLog";
+import { isPendingRequestItem } from "./pendingRequestItems";
 import { use } from "react";
 import { V2LifecycleRow } from "./V2LifecycleRow";
 import { FeedbackRequestCard } from "./FeedbackRequestCard";
@@ -47,6 +48,14 @@ export function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
           </button>
         ) : null}
       </WorkLogBlock>
+    );
+  }
+  if (ctx.requestsDocked && visibility === "local" && isPendingRequestItem(item)) {
+    return (
+      <WorkLogRow
+        icon={<HandIcon className="size-3.5 text-warning" aria-hidden />}
+        label={<T>Waiting for your answer</T>}
+      />
     );
   }
   if (item.type === "secret_request") {

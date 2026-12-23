@@ -1994,6 +1994,8 @@ export function deriveMessagesTimelineRows(
     locale?: string;
     timelineEntries: ReadonlyArray<TimelineEntry>;
     pendingApprovalRequestIds?: ReadonlySet<RuntimeRequestId>;
+    /** The working time shows outside the timeline, so its row stays only for what it carries. */
+    workingStatusDocked?: boolean;
     latestRun?: TimelineLatestRun | null;
     runningRunId?: RunId | null;
     expandedRunIds?: ReadonlySet<RunId>;
@@ -3006,7 +3008,18 @@ export function deriveMessagesTimelineRows(
     });
   }
   const result = attachTrailingToolGroupsToAssistant(
-    attachCreatedThreadSummaries(nextRows, timelineEntries, collapsedFoldMemberIds),
+    attachCreatedThreadSummaries(
+      input.workingStatusDocked === true
+        ? nextRows.filter(
+            (row) =>
+              row.kind !== "working" ||
+              row.agents !== undefined ||
+              (setupHandedOff && input.worktreeSetup?.phase === "running"),
+          )
+        : nextRows,
+      timelineEntries,
+      collapsedFoldMemberIds,
+    ),
   );
   return result.map((row, index) => {
     if (timelineRowIsWorkLog(row) && timelineRowIsWorkLog(result[index + 1])) {

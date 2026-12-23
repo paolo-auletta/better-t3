@@ -1,6 +1,7 @@
 import { type RuntimeRequestId, type ScopedThreadRef } from "@t3tools/contracts";
-import { markdownFieldsDirection, markdownProseDirection, textDirection } from "~/textDirection";
+import { markdownFieldsDirection, textDirection } from "~/textDirection";
 import { useGT } from "gt-react";
+import { MessageCircleQuestionMarkIcon, XIcon } from "lucide-react";
 import {
   memo,
   use,
@@ -18,14 +19,18 @@ import { type PendingUserInput } from "../../session-logic";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import { derivePendingUserInputProgress } from "../../pendingUserInput";
 import { CheckboxMark } from "../ui/checkbox";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
+import { Button } from "../ui/button";
 import { Kbd } from "../ui/kbd";
 import { cn, isMacPlatform } from "~/lib/utils";
 import { isEditableFocused } from "~/lib/editableFocus";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { isInSideChatPane } from "~/lib/sideChatPane";
 import { ComposerBanner } from "./ComposerBanner";
+import { StatusDockCard } from "./StatusDockCard";
 import ChatMarkdown from "../ChatMarkdown";
+
+/** What fits across the card beside each option's shortcut. */
+const SIDE_BY_SIDE_MAX_CHARACTERS = 36;
 
 interface PendingUserInputPanelProps {
   pendingUserInputs: PendingUserInput[];
@@ -230,6 +235,18 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     return null;
   }
 
+  // Two or three short answers sit side by side; anything longer or with notes is a list.
+  const asButtons =
+    !activeQuestion.multiSelect &&
+    activeQuestion.options.length > 1 &&
+    activeQuestion.options.length <= 3 &&
+    activeQuestion.options.every(
+      (option) => !option.preview && (!option.description || option.description === option.label),
+    ) &&
+    activeQuestion.options.every(
+      (option) =>
+        option.label.length * activeQuestion.options.length <= SIDE_BY_SIDE_MAX_CHARACTERS,
+    );
   const promptDirection = markdownFieldsDirection(
     prompt.questions.flatMap((question) => [
       question.header,
@@ -240,79 +257,50 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   const questionTextAlign = promptDirection === "rtl" ? "text-right" : "text-left";
 
   return (
-    <Collapsible
+    <StatusDockCard
       dir={promptDirection}
       open={!isCollapsed}
+      wide={!asButtons}
       data-pending-user-input-options={shortcutOptionCount > 0 ? shortcutOptionCount : undefined}
       onOpenChange={(open) => {
         setCollapsedQuestionId(open ? null : activeQuestion.id);
       }}
-    >
-      <CollapsibleTrigger
-        render={<ComposerBanner.Row render={<button type="button" />} />}
-        title={
-          isCollapsed
-            ? gt`Show the question and its options`
-            : gt`Hide the question and its options`
-        }
-        data-pending-user-input-toggle={isCollapsed ? "collapsed" : "expanded"}
-        className="px-4 py-1.5"
-      >
-        <ComposerBanner.Content>
-          <span
-            className={cn(
-              "min-w-0 text-muted-foreground",
-              isCollapsed ? "max-w-1/2 truncate" : "wrap-anywhere",
-            )}
-            dir={textDirection(activeQuestion.header)}
+      icon={<MessageCircleQuestionMarkIcon aria-hidden className="text-warning" />}
+      label={gt`Question waiting`}
+      position={
+        prompt.questions.length > 1 ? `${questionIndex + 1}/${prompt.questions.length}` : null
+      }
+      toggleTitle={
+        isCollapsed ? gt`Show the question and its options` : gt`Hide the question and its options`
+      }
+      actions={
+        prompt.dismissible ? (
+          <Button
+            size="icon-xs"
+            variant="ghost-muted"
+            aria-label={gt`Dismiss question without answering`}
+            title={gt`Dismiss question without answering`}
+            disabled={isResponding}
+            data-pending-user-input-dismiss
+            onClick={() => onDismiss(prompt.requestId)}
           >
-            {activeQuestion.header}
-          </span>
-          {isCollapsed ? (
-            <>
-              <ComposerBanner.Separator />
-              <span
-                className={cn("min-w-0 flex-1 truncate text-secondary-label", questionTextAlign)}
-                dir={markdownProseDirection(activeQuestion.question)}
+            <XIcon />
+          </Button>
+        ) : null
+      }
+    >
+      {/* A new question starts at the top, not at the previous question's scroll offset. */}
+      <ComposerBanner.Scroll key={activeQuestion.id}>
+        <div className="p-3 text-sm wrap-anywhere">
+          <div className="px-1.5 pt-1">
+            {activeQuestion.header ? (
+              <p
+                className={cn("text-xs text-muted-foreground", questionTextAlign)}
+                dir={textDirection(activeQuestion.header)}
               >
-                {activeQuestion.question}
-              </span>
-            </>
-          ) : null}
-        </ComposerBanner.Content>
-        <ComposerBanner.Actions className="gap-0">
-          {prompt.questions.length > 1 ? (
-            <ComposerBanner.Count>
-              {questionIndex + 1}/{prompt.questions.length}
-            </ComposerBanner.Count>
-          ) : null}
-          <ComposerBanner.ToggleIcon expanded={!isCollapsed} />
-          {prompt.dismissible ? (
-            <ComposerBanner.Dismiss
-              render={<span role="button" tabIndex={0} />}
-              aria-label={gt`Dismiss question without answering`}
-              title={gt`Dismiss question without answering`}
-              disabled={isResponding}
-              data-pending-user-input-dismiss
-              onClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                onDismiss(prompt.requestId);
-              }}
-              onKeyDown={(event) => {
-                if (event.key !== "Enter" && event.key !== " ") return;
-                event.preventDefault();
-                event.stopPropagation();
-                onDismiss(prompt.requestId);
-              }}
-            />
-          ) : null}
-        </ComposerBanner.Actions>
-      </CollapsibleTrigger>
-      <CollapsiblePanel>
-        {/* A new question starts at the top, not at the previous question's scroll offset. */}
-        <ComposerBanner.Scroll key={activeQuestion.id}>
-          <ComposerBanner.Body className="ps-6 pe-4 pb-1 wrap-anywhere sm:ps-5.5">
+                {activeQuestion.header}
+              </p>
+            ) : null}
             <div id={questionTextId}>
               <ChatMarkdown
                 text={activeQuestion.question}
@@ -322,30 +310,33 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                 className={cn("pt-0.5 text-foreground/85", questionTextAlign)}
               />
             </div>
-            {/* Rows span the header row's width so the radios align with the question text and the shortcut column sits under the dismiss button. */}
-            <div
-              ref={optionsRef}
-              role="group"
-              aria-labelledby={questionTextId}
-              className="-ms-2 mt-1.5 sm:-ms-1.5"
-            >
-              {activeQuestion.options.map((option, index) => {
-                const optionValue = option.value ?? option.label;
-                const isOptimisticallySelected =
-                  optimisticSingleSelect?.questionId === activeQuestion.id &&
-                  optimisticSingleSelect.optionValue === optionValue;
-                const isSelected =
-                  isOptimisticallySelected || draftSelectedOptions?.[index] === true;
-                const className = cn(
-                  questionTextAlign,
-                  "group flex w-full items-start gap-2.5 rounded-md bg-transparent py-1.5 ps-2 sm:ps-1.5 outline-none transition-colors duration-150 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/25",
-                  isSelected ? "text-foreground" : "text-foreground/70 hover:bg-muted/30",
-                  (disabled || isResponding) && "opacity-50 cursor-not-allowed",
-                  !disabled && !isResponding && "cursor-pointer",
-                );
-                // The h-5 slots match the label's line box, so the indicator and shortcut stay on its first line.
-                const content = (
-                  <>
+          </div>
+          <div
+            ref={optionsRef}
+            role="group"
+            aria-labelledby={questionTextId}
+            className={cn("mt-2.5", asButtons && "flex gap-1.5")}
+          >
+            {activeQuestion.options.map((option, index) => {
+              const optionValue = option.value ?? option.label;
+              const isOptimisticallySelected =
+                optimisticSingleSelect?.questionId === activeQuestion.id &&
+                optimisticSingleSelect.optionValue === optionValue;
+              const isSelected = isOptimisticallySelected || draftSelectedOptions?.[index] === true;
+              const className = cn(
+                "group flex w-full gap-2.5 rounded-lg px-1.5 outline-none transition-colors duration-150 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/25",
+                asButtons
+                  ? "h-8 items-center justify-center bg-foreground/6 hover:bg-foreground/10"
+                  : cn(questionTextAlign, "items-start py-1.5 hover:bg-foreground/4"),
+                isSelected ? "text-foreground" : "text-foreground/80",
+                asButtons && isSelected && "bg-foreground/14",
+                (disabled || isResponding) && "opacity-50 cursor-not-allowed",
+                !disabled && !isResponding && "cursor-pointer",
+              );
+              // The h-5 slots match the label's line box, so the indicator and shortcut stay on its first line.
+              const content = (
+                <>
+                  {asButtons ? null : (
                     <span className="pointer-events-none flex h-5 shrink-0 items-center">
                       {activeQuestion.multiSelect ? (
                         <CheckboxMark checked={isSelected} variant="contrast" />
@@ -353,57 +344,62 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                         <OptionRadio checked={isSelected} />
                       )}
                     </span>
-                    <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-                      <span className="text-sm font-medium" dir={textDirection(option.label)}>
-                        {option.label}
+                  )}
+                  <div className={cn("flex min-w-0 flex-col gap-0.5", !asButtons && "flex-1")}>
+                    <span className="text-sm font-medium" dir={textDirection(option.label)}>
+                      {option.label}
+                    </span>
+                    {option.description && option.description !== option.label ? (
+                      <span
+                        className="text-secondary-label text-2xs"
+                        dir={textDirection(option.description)}
+                      >
+                        {option.description}
                       </span>
-                      {option.description && option.description !== option.label ? (
-                        <span
-                          className="text-secondary-label text-2xs"
-                          dir={textDirection(option.description)}
-                        >
-                          {option.description}
-                        </span>
-                      ) : null}
-                    </div>
-                    {index < 9 ? (
-                      <span className="flex h-5 min-w-7 shrink-0 items-center justify-end sm:min-w-6">
-                        <Kbd>{`${shortcutBadgePrefix}${index + 1}`}</Kbd>
-                      </span>
-                    ) : null}
-                  </>
-                );
-                // The preview sits outside the button: it can hold links, and a click on a single-select option advances.
-                return (
-                  <div key={`${activeQuestion.id}:${optionValue}`}>
-                    <button
-                      type="button"
-                      aria-pressed={isSelected}
-                      disabled={disabled || isResponding}
-                      onClick={() => {
-                        handleOptionSelection(activeQuestion.id, optionValue);
-                      }}
-                      className={className}
-                    >
-                      {content}
-                    </button>
-                    {option.preview ? (
-                      <ChatMarkdown
-                        text={option.preview}
-                        cwd={cwd}
-                        threadRef={threadRef}
-                        lineBreaks
-                        className="ps-9 pe-2 pb-1.5 text-xs text-foreground/70 sm:ps-8"
-                      />
                     ) : null}
                   </div>
-                );
-              })}
-            </div>
-          </ComposerBanner.Body>
-        </ComposerBanner.Scroll>
-      </CollapsiblePanel>
-    </Collapsible>
+                  {index < 9 ? (
+                    <span
+                      className={cn(
+                        "flex h-5 shrink-0 items-center justify-end",
+                        !asButtons && "min-w-7 sm:min-w-6",
+                      )}
+                    >
+                      <Kbd>{`${shortcutBadgePrefix}${index + 1}`}</Kbd>
+                    </span>
+                  ) : null}
+                </>
+              );
+              // The preview sits outside the button: it can hold links, and a click on a single-select option advances.
+              return (
+                <div key={`${activeQuestion.id}:${optionValue}`} className="min-w-0 flex-1">
+                  <button
+                    type="button"
+                    aria-pressed={isSelected}
+                    disabled={disabled || isResponding}
+                    onClick={() => {
+                      handleOptionSelection(activeQuestion.id, optionValue);
+                    }}
+                    className={className}
+                  >
+                    {content}
+                  </button>
+                  {option.preview ? (
+                    <ChatMarkdown
+                      text={option.preview}
+                      cwd={cwd}
+                      threadRef={threadRef}
+                      lineBreaks
+                      className="ps-9 pe-2 pb-1.5 text-xs text-foreground/70 sm:ps-8"
+                    />
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </ComposerBanner.Scroll>
+    </StatusDockCard>
   );
 });
 

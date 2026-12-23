@@ -31,10 +31,11 @@ import * as Option from "effect/Option";
 import { memo, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { useDeadlinePassed } from "../hooks/useDeadline";
 import { useNowSecond } from "../hooks/useNowSecond";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import {
   CheckIcon,
   ChevronDownIcon,
+  EllipsisIcon,
   CloudDownloadIcon,
   CloudUploadIcon,
   FileDiffIcon,
@@ -164,6 +165,8 @@ interface GitActionsViewProps {
   showChanges?: boolean;
   onOpenChanges?: () => void;
   workspaceMutationId?: string | null;
+  /** The end of the branch row, where the idle actions show as two small buttons. */
+  inlineHost?: HTMLElement | null;
 }
 
 interface GitActionsControlProps extends GitActionsViewProps {
@@ -1021,6 +1024,7 @@ function CheckoutGitActionsControl({
   showChanges = true,
   onOpenChanges,
   workspaceMutationId = null,
+  inlineHost = null,
 }: GitActionsControlProps) {
   const gt = useGT();
   const formatDiffCount = new Intl.NumberFormat(useFormattingLocale()).format;
@@ -1640,6 +1644,168 @@ function CheckoutGitActionsControl({
     </>
   );
 
+  // Progress and results need the row's width; the idle actions fit beside the branch.
+  const inline = inlineHost !== null && !gitActionProgress && !visibleInlineSuccess;
+  const actionGroup = (
+    <div
+      role="group"
+      aria-label={target ? gt`Git actions for ${{ name: target.name }}` : gt`Git actions`}
+      ref={panelAnchorRef}
+      data-git-actions={inline ? "inline" : "row"}
+      onPointerEnter={hasGitMenuContent ? undefined : refreshStatusForEmptyMenu}
+      onFocus={hasGitMenuContent ? undefined : refreshStatusForEmptyMenu}
+      className={cn(
+        "shrink-0",
+        inline ? "flex items-center gap-0.5 pe-1.5" : THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS,
+        gitActionProgress && "bg-black/[0.035] dark:bg-white/[0.055]",
+      )}
+    >
+      {gitActionProgress ? (
+        <ThreadDetailsControl
+          aria-labelledby={progressLabelId}
+          part="primary"
+          panel
+          multiline
+          disabled
+          size="xs"
+          variant="ghost"
+        >
+          <GitActionProgressButtonContent
+            id={progressLabelId}
+            progress={gitActionProgress}
+            showElapsed={!vcsActionState.cancel}
+          />
+        </ThreadDetailsControl>
+      ) : visibleInlineSuccess ? (
+        <ThreadDetailsControl part="primary" multiline disabled size="xs" variant="ghost">
+          <GitActionSuccessButtonContent success={visibleInlineSuccess} />
+        </ThreadDetailsControl>
+      ) : quickActionDisabledReason ? (
+        <Popover>
+          <PopoverTrigger
+            openOnHover
+            render={
+              <ThreadDetailsControl
+                aria-disabled="true"
+                part={inline ? "icon" : "primary"}
+                panel
+                size="xs"
+                variant="ghost"
+              />
+            }
+          >
+            <GitQuickActionIcon
+              quickAction={quickAction}
+              SourceControlIcon={SourceControlIcon}
+              className={THREAD_DETAILS_PANEL_ICON_CLASS}
+            />
+            <span
+              className={cn(
+                "sr-only @3xl/header-actions:not-sr-only @3xl/header-actions:ml-0.5",
+                !inline && cn("not-sr-only ml-0 truncate", THREAD_DETAILS_PANEL_LABEL_CLASS),
+              )}
+            >
+              {quickAction.label}
+            </span>
+          </PopoverTrigger>
+          <PopoverPopup tooltipStyle side="bottom" align="start">
+            {quickActionDisabledReason}
+          </PopoverPopup>
+        </Popover>
+      ) : (
+        <SharedTooltipTrigger
+          render={
+            <ThreadDetailsControl
+              data-toolbar-control=""
+              variant="ghost"
+              size="xs"
+              part={inline ? "icon" : "primary"}
+              panel
+              disabled={!canWriteSourceControl || isGitActionRunning || quickAction.disabled}
+              onClick={runQuickAction}
+            />
+          }
+          label={quickAction.label}
+        >
+          <GitQuickActionIcon
+            quickAction={quickAction}
+            SourceControlIcon={SourceControlIcon}
+            className={THREAD_DETAILS_PANEL_ICON_CLASS}
+          />
+          <span
+            className={cn(
+              "sr-only @3xl/header-actions:not-sr-only @3xl/header-actions:ml-0.5",
+              !inline && cn("not-sr-only ml-0 truncate", THREAD_DETAILS_PANEL_LABEL_CLASS),
+            )}
+          >
+            {quickAction.label}
+          </span>
+        </SharedTooltipTrigger>
+      )}
+      {gitActionProgress && vcsActionState.cancel ? (
+        <div className="flex h-8 shrink-0 items-center self-start overflow-clip pe-2">
+          <Button
+            size="xs"
+            variant="ghost-destructive"
+            aria-describedby={progressLabelId}
+            onClick={vcsActionState.cancel}
+          >
+            <T>Cancel</T>
+          </Button>
+        </div>
+      ) : null}
+      {!gitActionProgress ? (
+        <>
+          <Menu
+            onOpenChange={(open) => {
+              if (open) {
+                requestVcsStatusRefresh(refreshVcsStatus, activeEnvironmentId, gitCwd);
+              }
+            }}
+          >
+            <SharedTooltipTrigger
+              render={
+                <MenuTrigger
+                  render={
+                    <ThreadDetailsControl
+                      aria-label={gt`Git action options`}
+                      data-toolbar-control=""
+                      size="sm"
+                      variant="ghost"
+                      part={inline ? "icon" : "secondary"}
+                      panel
+                    />
+                  }
+                  disabled={isGitActionRunning || !hasGitMenuContent}
+                />
+              }
+              label={
+                <>
+                  <T>Git action options</T>
+                </>
+              }
+            >
+              {inline ? (
+                <EllipsisIcon aria-hidden="true" />
+              ) : (
+                <ChevronDownIcon
+                  aria-hidden="true"
+                  className={THREAD_DETAILS_PANEL_CHEVRON_CLASS}
+                />
+              )}
+            </SharedTooltipTrigger>
+            <MenuPopup
+              align="end"
+              {...(inline ? {} : { anchor: panelAnchorRef, className: "w-(--anchor-width)" })}
+            >
+              {gitItems}
+            </MenuPopup>
+          </Menu>
+        </>
+      ) : null}
+    </div>
+  );
+
   if (!gitCwd) return null;
 
   return (
@@ -1658,156 +1824,11 @@ function CheckoutGitActionsControl({
             {initAction.isPending ? <T>Initializing...</T> : <T>Initialize Git</T>}
           </span>
         </ThreadDetailsControl>
-      ) : quietEmptyDraft || (compact && !gitActionProgress && !visibleInlineSuccess) ? null : (
-        <div
-          role="group"
-          aria-label={target ? gt`Git actions for ${{ name: target.name }}` : gt`Git actions`}
-          ref={panelAnchorRef}
-          onPointerEnter={hasGitMenuContent ? undefined : refreshStatusForEmptyMenu}
-          onFocus={hasGitMenuContent ? undefined : refreshStatusForEmptyMenu}
-          className={cn(
-            "shrink-0",
-            THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS,
-            gitActionProgress && "bg-black/[0.035] dark:bg-white/[0.055]",
-          )}
-        >
-          {gitActionProgress ? (
-            <ThreadDetailsControl
-              aria-labelledby={progressLabelId}
-              part="primary"
-              panel
-              multiline
-              disabled
-              size="xs"
-              variant="ghost"
-            >
-              <GitActionProgressButtonContent
-                id={progressLabelId}
-                progress={gitActionProgress}
-                showElapsed={!vcsActionState.cancel}
-              />
-            </ThreadDetailsControl>
-          ) : visibleInlineSuccess ? (
-            <ThreadDetailsControl part="primary" multiline disabled size="xs" variant="ghost">
-              <GitActionSuccessButtonContent success={visibleInlineSuccess} />
-            </ThreadDetailsControl>
-          ) : quickActionDisabledReason ? (
-            <Popover>
-              <PopoverTrigger
-                openOnHover
-                render={
-                  <ThreadDetailsControl
-                    aria-disabled="true"
-                    part="primary"
-                    panel
-                    size="xs"
-                    variant="ghost"
-                  />
-                }
-              >
-                <GitQuickActionIcon
-                  quickAction={quickAction}
-                  SourceControlIcon={SourceControlIcon}
-                  className={THREAD_DETAILS_PANEL_ICON_CLASS}
-                />
-                <span
-                  className={cn(
-                    "sr-only @3xl/header-actions:not-sr-only @3xl/header-actions:ml-0.5",
-                    cn("not-sr-only ml-0 truncate", THREAD_DETAILS_PANEL_LABEL_CLASS),
-                  )}
-                >
-                  {quickAction.label}
-                </span>
-              </PopoverTrigger>
-              <PopoverPopup tooltipStyle side="bottom" align="start">
-                {quickActionDisabledReason}
-              </PopoverPopup>
-            </Popover>
-          ) : (
-            <SharedTooltipTrigger
-              render={
-                <ThreadDetailsControl
-                  data-toolbar-control=""
-                  variant="ghost"
-                  size="xs"
-                  part="primary"
-                  panel
-                  disabled={!canWriteSourceControl || isGitActionRunning || quickAction.disabled}
-                  onClick={runQuickAction}
-                />
-              }
-              label={quickAction.label}
-            >
-              <GitQuickActionIcon
-                quickAction={quickAction}
-                SourceControlIcon={SourceControlIcon}
-                className={THREAD_DETAILS_PANEL_ICON_CLASS}
-              />
-              <span
-                className={cn(
-                  "sr-only @3xl/header-actions:not-sr-only @3xl/header-actions:ml-0.5",
-                  cn("not-sr-only ml-0 truncate", THREAD_DETAILS_PANEL_LABEL_CLASS),
-                )}
-              >
-                {quickAction.label}
-              </span>
-            </SharedTooltipTrigger>
-          )}
-          {gitActionProgress && vcsActionState.cancel ? (
-            <div className="flex h-8 shrink-0 items-center self-start overflow-clip pe-2">
-              <Button
-                size="xs"
-                variant="ghost-destructive"
-                aria-describedby={progressLabelId}
-                onClick={vcsActionState.cancel}
-              >
-                <T>Cancel</T>
-              </Button>
-            </div>
-          ) : null}
-          {!gitActionProgress ? (
-            <>
-              <Menu
-                onOpenChange={(open) => {
-                  if (open) {
-                    requestVcsStatusRefresh(refreshVcsStatus, activeEnvironmentId, gitCwd);
-                  }
-                }}
-              >
-                <SharedTooltipTrigger
-                  render={
-                    <MenuTrigger
-                      render={
-                        <ThreadDetailsControl
-                          aria-label={gt`Git action options`}
-                          data-toolbar-control=""
-                          size="sm"
-                          variant="ghost"
-                          part="secondary"
-                          panel
-                        />
-                      }
-                      disabled={isGitActionRunning || !hasGitMenuContent}
-                    />
-                  }
-                  label={
-                    <>
-                      <T>Git action options</T>
-                    </>
-                  }
-                >
-                  <ChevronDownIcon
-                    aria-hidden="true"
-                    className={THREAD_DETAILS_PANEL_CHEVRON_CLASS}
-                  />
-                </SharedTooltipTrigger>
-                <MenuPopup align="end" anchor={panelAnchorRef} className="w-(--anchor-width)">
-                  {gitItems}
-                </MenuPopup>
-              </Menu>
-            </>
-          ) : null}
-        </div>
+      ) : quietEmptyDraft ||
+        (compact && !gitActionProgress && !visibleInlineSuccess) ? null : inline ? (
+        createPortal(actionGroup, inlineHost)
+      ) : (
+        actionGroup
       )}
 
       {showChanges && isRepo && !quietEmptyDraft ? (

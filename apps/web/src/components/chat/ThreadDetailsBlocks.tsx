@@ -7,6 +7,12 @@ import { THREAD_DETAILS_BLOCKS, type ThreadDetailsBlockId } from "./threadDetail
 
 type Block = (typeof THREAD_DETAILS_BLOCKS)[number];
 
+/** Where the work is and its branch read as one section, and so do the limits and the context. */
+function sharesSection(first: Block, block: Block) {
+  if (first.group !== null && block.group !== null) return true;
+  return first.id === "usage" && block.id === "context";
+}
+
 /** Renders the card's blocks in the saved order. */
 export function ThreadDetailsBlocks(props: {
   readonly order: ReadonlyArray<ThreadDetailsBlockId>;
@@ -16,11 +22,10 @@ export function ThreadDetailsBlocks(props: {
   const shown = props.order
     .filter((id) => props.blocks[id] !== null)
     .map((id) => THREAD_DETAILS_BLOCKS.find((block) => block.id === id)!);
-  // Neighbors of one group share a section.
   const runs: Block[][] = [];
   for (const block of shown) {
     const last = runs.at(-1);
-    if (last && block.group !== null && last[0]!.group === block.group) last.push(block);
+    if (last && sharesSection(last[0]!, block)) last.push(block);
     else runs.push([block]);
   }
   const groupTitles = { workspace: gt`Workspace`, versionControl: gt`Version Control` };
@@ -31,7 +36,11 @@ export function ThreadDetailsBlocks(props: {
       <div
         key={block.id}
         data-thread-details-block-id={block.id}
-        className="has-[>div:last-child:empty]:hidden"
+        className={cn(
+          "has-[>div:last-child:empty]:hidden",
+          group === null &&
+            "[[data-thread-details-block-id]:has([data-thread-details-block]>*)~&]:-mt-4",
+        )}
       >
         <div data-thread-details-block>{props.blocks[block.id]}</div>
       </div>

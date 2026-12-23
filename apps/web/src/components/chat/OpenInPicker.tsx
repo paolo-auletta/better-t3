@@ -7,7 +7,7 @@ import {
   type EnvironmentId,
 } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
-import { memo, use, useRef } from "react";
+import { memo, use } from "react";
 import { BackgroundThreadContext } from "./backgroundThread";
 import type { FileManagerAction } from "./OpenInPicker.logic";
 import { OPEN_FAVORITE_EDITOR_ATTRIBUTE } from "./OpenInPickerShortcut";
@@ -34,8 +34,6 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import {
   THREAD_DETAILS_PANEL_CHEVRON_CLASS,
   THREAD_DETAILS_PANEL_ICON_CLASS,
-  THREAD_DETAILS_PANEL_LABEL_CLASS,
-  THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS,
 } from "./threadDetailsPanelStyles";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { useComposerMenuState } from "./useComposerMenuState";
@@ -85,7 +83,6 @@ export const OpenInPicker = memo(function OpenInPicker({
   const messages = useMessages();
   const isPanel = displayMode === "panel";
   const ActionGroup = isPanel ? "div" : Group;
-  const panelAnchorRef = useRef<HTMLDivElement | null>(null);
   const openInEditorMutation = useAtomCommand(shellEnvironment.openInEditor, "open in editor");
   const remote = useRemoteOpenState(environmentId);
   const canOperateHost = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
@@ -203,7 +200,7 @@ export const OpenInPicker = memo(function OpenInPicker({
       data-toolbar-control=""
       size={isPanel ? "sm" : "xs"}
       variant={isPanel ? "ghost" : "outline"}
-      part="primary"
+      part={isPanel ? "icon" : "primary"}
       panel={isPanel}
       disabled={
         !preferredEditor || !openInCwd || !canOpenEditor || isEditorUnavailable(preferredEditor)
@@ -235,8 +232,8 @@ export const OpenInPicker = memo(function OpenInPicker({
         className={cn(
           compact
             ? "sr-only"
-            : "sr-only @3xl/header-actions:not-sr-only @3xl/header-actions:ml-0.5",
-          isPanel && cn("not-sr-only ml-0 min-w-0 truncate", THREAD_DETAILS_PANEL_LABEL_CLASS),
+            : !isPanel && "sr-only @3xl/header-actions:not-sr-only @3xl/header-actions:ml-0.5",
+          isPanel && "sr-only",
         )}
       >
         {primaryLabel}
@@ -248,9 +245,7 @@ export const OpenInPicker = memo(function OpenInPicker({
     <ActionGroup
       aria-label={gt`Open in editor`}
       role="group"
-      {...(isPanel
-        ? { className: THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS, ref: panelAnchorRef }
-        : {})}
+      {...(isPanel ? { className: "flex shrink-0 items-center gap-0.5 pe-1.5" } : {})}
     >
       <SharedTooltipTrigger render={primaryControl} label={primaryControlLabel} />
       {isPanel ? null : (
@@ -267,7 +262,7 @@ export const OpenInPicker = memo(function OpenInPicker({
                   data-toolbar-control=""
                   size={isPanel ? "sm" : "icon-xs"}
                   variant={isPanel ? "ghost" : "outline"}
-                  part="secondary"
+                  part={isPanel ? "icon" : "secondary"}
                   panel={isPanel}
                 />
               }
@@ -284,13 +279,7 @@ export const OpenInPicker = memo(function OpenInPicker({
             className={isPanel ? THREAD_DETAILS_PANEL_CHEVRON_CLASS : "size-4"}
           />
         </SharedTooltipTrigger>
-        <MenuPopup
-          align="end"
-          {...(isPanel ? { anchor: panelAnchorRef } : {})}
-          className={isPanel ? "w-(--anchor-width)" : undefined}
-        >
-          {editorItems}
-        </MenuPopup>
+        <MenuPopup align="end">{editorItems}</MenuPopup>
       </Menu>
     </ActionGroup>
   );

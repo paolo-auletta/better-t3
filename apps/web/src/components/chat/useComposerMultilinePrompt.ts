@@ -1,25 +1,52 @@
 import { useRef, useState } from "react";
 import { observeResize } from "../../lib/observeResize";
 
-function measureComposerMultilinePrompt(body: HTMLElement): boolean | null {
-  const editor = body.querySelector<HTMLElement>('[data-testid="composer-editor"]');
-  if (!editor || editor.clientWidth === 0) return null;
+/** Room a one-line prompt must leave before a stacked composer returns to one row. */
+const INLINE_RETURN_SLACK_PX = 12;
 
-  const bodyStyle = getComputedStyle(body);
-  const expandedWidth =
-    body.clientWidth -
-    Number.parseFloat(bodyStyle.paddingLeft) -
-    Number.parseFloat(bodyStyle.paddingRight);
-  const lineHeight = Number.parseFloat(getComputedStyle(editor).lineHeight);
-  const range = document.createRange();
-  range.selectNodeContents(editor);
-  const bounds = range.getBoundingClientRect();
-
-  // Measure against expanded width to prevent inline actions oscillating collapse.
-  return bounds.height > lineHeight + 1 || bounds.width > expandedWidth + 1;
+function outerWidth(element: HTMLElement): number {
+  const style = getComputedStyle(element);
+  return (
+    element.offsetWidth +
+    Number.parseFloat(style.marginInlineStart) +
+    Number.parseFloat(style.marginInlineEnd)
+  );
 }
 
-/** Whether the prompt wraps, and the ref callback that measures it on the composer body. */
+function measureComposerMultilinePrompt(body: HTMLElement, wasMultiline: boolean): boolean | null {
+  const editor = body.querySelector<HTMLElement>('[data-testid="composer-editor"]');
+  const row = body.parentElement;
+  if (!editor || !row || editor.clientWidth === 0) return null;
+
+  const range = body.ownerDocument.createRange();
+  range.selectNodeContents(editor);
+  const lineHeight = Number.parseFloat(getComputedStyle(editor).lineHeight);
+  if (range.getBoundingClientRect().height > lineHeight * 1.5) return true;
+  if (!wasMultiline) return false;
+
+  // Stacked, the editor is wider than it would be beside the buttons, so a prompt that fits one
+  // line here may still wrap there. Compare it with the width it would get back.
+  const paragraph = editor.firstElementChild ?? editor;
+  range.selectNodeContents(paragraph);
+  const rowStyle = getComputedStyle(row);
+  const bodyStyle = getComputedStyle(body);
+  const besideWidth = Array.from(row.querySelectorAll<HTMLElement>("[data-composer-beside]"))
+    .map(outerWidth)
+    .reduce((total, width) => total + width, 0);
+  const inlineWidth =
+    row.clientWidth -
+    Number.parseFloat(rowStyle.paddingInlineStart) -
+    Number.parseFloat(rowStyle.paddingInlineEnd) -
+    Number.parseFloat(bodyStyle.paddingInlineStart) -
+    Number.parseFloat(bodyStyle.paddingInlineEnd) -
+    besideWidth;
+  return range.getBoundingClientRect().width > inlineWidth - INLINE_RETURN_SLACK_PX;
+}
+
+/**
+ * Whether the prompt needs more than the one line beside the composer's buttons, and the ref
+ * callback that measures it on the composer body.
+ */
 export function useComposerMultilinePrompt(): readonly [
   boolean,
   (body: HTMLElement | null) => (() => void) | undefined,
@@ -35,7 +62,7 @@ export function useComposerMultilinePrompt(): readonly [
       if (frame !== null) return;
       frame = requestAnimationFrame(() => {
         frame = null;
-        const next = measureComposerMultilinePrompt(body);
+        const next = measureComposerMultilinePrompt(body, measuredMultiline.current);
         if (next === null || next === measuredMultiline.current) return;
         measuredMultiline.current = next;
         setIsMultiline(next);

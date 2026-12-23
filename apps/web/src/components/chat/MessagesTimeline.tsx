@@ -270,6 +270,8 @@ export interface MessagesTimelineHistoryControls {
 interface MessagesTimelineProps {
   pendingApprovals?: ReadonlyArray<PendingApproval>;
   heldApprovalRequestIds?: ReadonlySet<string> | undefined;
+  /** The status dock above the composer shows the working time and the requests to answer. */
+  statusDocked?: boolean;
   respondingRequestIds?: TimelineRowSharedState["respondingRequestIds"];
   canOperateThread?: boolean;
   onRespondToApproval?: TimelineRowSharedState["onRespondToApproval"];
@@ -422,6 +424,7 @@ export function MessagesTimeline(props: MessagesTimelineProps) {
 const ConversationTimeline = memo(function ConversationTimeline({
   pendingApprovals = EMPTY_PENDING_APPROVALS,
   heldApprovalRequestIds,
+  statusDocked = false,
   respondingRequestIds = EMPTY_RESPONDING_REQUEST_IDS,
   canOperateThread = false,
   onRespondToApproval,
@@ -757,6 +760,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const rawRows = useIncrementalTimelineRows(`${listIdentityKey}\0${workspaceRoot ?? ""}`, {
     timelineEntries,
     pendingApprovalRequestIds,
+    workingStatusDocked: statusDocked,
     latestRun,
     runningRunId,
     expandedRunIds,
@@ -854,7 +858,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
   }
   const unmatchedPendingApprovals = pendingApprovals.filter(
     (approval) =>
-      isVisiblePendingApproval(approval) && !matchedApprovalRequestIds.has(approval.requestId),
+      !statusDocked &&
+      isVisiblePendingApproval(approval) &&
+      !matchedApprovalRequestIds.has(approval.requestId),
   );
   // Run status/timestamps change per stream event; keep them out of shared row context.
   const runs = useStableHandoffRuns(runsProp);
@@ -1480,12 +1486,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
   // Built from props after the last hook so the compiler can memoize the row context; a map
   // made before a hook would rebuild it, and re-render every row, on each streamed update.
   const pendingApprovalsByRequestId = new Map(
-    pendingApprovals
+    (statusDocked ? [] : pendingApprovals)
       .filter(isVisiblePendingApproval)
       .map((approval) => [approval.requestId, approval]),
   );
   const sharedState: TimelineRowSharedState = {
     pendingApprovals: pendingApprovalsByRequestId,
+    requestsDocked: statusDocked,
     respondingRequestIds,
     canOperateThread,
     onRespondToApproval,

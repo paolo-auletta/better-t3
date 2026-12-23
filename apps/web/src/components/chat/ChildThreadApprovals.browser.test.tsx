@@ -1,12 +1,12 @@
 import type { ChildThreadApproval } from "@t3tools/client-runtime/state/thread-requests";
 import { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { AsyncResult } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../../test/render";
 
-const state = vi.hoisted(() => ({ respond: vi.fn(), approvalsAtom: null as unknown }));
+const state = vi.hoisted(() => ({ respond: vi.fn() }));
 
 vi.mock("../../state/session", async (original) => ({
   ...(await original<typeof import("../../state/session")>()),
@@ -14,13 +14,12 @@ vi.mock("../../state/session", async (original) => ({
 }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => state.respond }));
 vi.mock("../../state/threads", () => ({
-  childThreadApprovalsAtom: () => state.approvalsAtom,
   threadEnvironment: { respondToApproval: {} },
 }));
 
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
 
-function setup() {
+function setup(): ReadonlyArray<ChildThreadApproval> {
   state.respond.mockReset();
   state.respond
     .mockResolvedValueOnce(AsyncResult.failure(Cause.fail(new Error("Child environment offline"))))
@@ -29,7 +28,7 @@ function setup() {
     environmentId: EnvironmentId.make("child-env"),
     threadId: ThreadId.make("child"),
   };
-  state.approvalsAtom = Atom.make<ReadonlyArray<ChildThreadApproval>>([
+  return [
     {
       thread,
       title: "Compile task",
@@ -41,14 +40,13 @@ function setup() {
         responseCapability: "live",
       },
     },
-  ]);
-  return thread;
+  ];
 }
 
 it("shows a failed decision and clears the error when the user retries", async () => {
-  const thread = setup();
+  const approvals = setup();
   await using screen = await render(
-    <ChildThreadApprovals threadRef={thread} onOpenThread={() => {}} />,
+    <ChildThreadApprovals approvals={approvals} onOpenThread={() => {}} />,
   );
   await screen.getByRole("button", { name: "Approve", exact: true }).click();
   await expect.element(screen.getByRole("alert")).toHaveTextContent("Child environment offline");

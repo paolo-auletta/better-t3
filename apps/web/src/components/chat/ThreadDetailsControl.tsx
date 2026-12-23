@@ -92,6 +92,7 @@ export function ThreadDetailsControl({
               {children}
               <ChevronDownIcon
                 aria-hidden
+                data-thread-details-chevron
                 className={cn(THREAD_DETAILS_PANEL_CHEVRON_CLASS, "ms-auto")}
               />
             </>

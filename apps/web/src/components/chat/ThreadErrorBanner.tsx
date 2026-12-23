@@ -72,6 +72,10 @@ export function shouldShowThreadErrorBanner(
   return getThreadErrorBannerKey(threadKey, error) !== null && !isDismissed;
 }
 
+export function threadErrorBannerOffersFix(errorCode: string | null): boolean {
+  return errorCode === CHATGPT_USAGE_LIMIT_CODE || errorCode === CHATGPT_WORKSPACE_USAGE_LIMIT_CODE;
+}
+
 const sessionDismissedThreadErrorBannerKeys = new Set<string>();
 
 export function dismissThreadErrorBannerForSession(bannerKey: string | null): void {
