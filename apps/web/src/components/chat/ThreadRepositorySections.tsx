@@ -134,7 +134,7 @@ const RepositorySection = memo(function RepositorySection(props: {
                   "aria-label": detail
                     ? gt`${{ label: props.name }}: ${{ value: detail }}`
                     : props.name,
-                  className: "cursor-default [&:active:not([aria-haspopup])]:scale-100",
+                  className: "cursor-default",
                   render: <div tabIndex={0} />,
                 })}
           />

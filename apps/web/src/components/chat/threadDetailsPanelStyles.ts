@@ -10,6 +10,14 @@ const THREAD_DETAILS_PANEL_ROW_SURFACE_CLASS = `${THREAD_DETAILS_PANEL_RESTING_B
 const THREAD_DETAILS_PANEL_SPLIT_BUTTON_SURFACE_CLASS = `${THREAD_DETAILS_PANEL_ROW_SURFACE_CLASS} data-popup-open:!bg-black/[0.035] dark:data-popup-open:!bg-white/[0.08]`;
 const THREAD_DETAILS_PANEL_SPLIT_GROUP_SURFACE_CLASS = `${THREAD_DETAILS_PANEL_HOVER_SURFACE_CLASS} has-[[data-popup-open]]:bg-black/[0.035] dark:has-[[data-popup-open]]:bg-white/[0.08]`;
 
+// Rows darken under the press like the sidebar's; a full-width row that shrinks drags its text along.
+export const THREAD_DETAILS_PANEL_ROW_PRESS_CLASS =
+  "transition-shadow [&:active:not([role=group]):not([aria-disabled=true])]:!bg-black/[0.06] dark:[&:active:not([role=group]):not([aria-disabled=true])]:!bg-white/[0.12]";
+
+// Small buttons keep the press every other icon button has.
+export const THREAD_DETAILS_PANEL_BUTTON_PRESS_CLASS =
+  "transition-[box-shadow,scale] [&:not([aria-haspopup]):not(:disabled):not([aria-disabled=true])]:will-change-[scale] [&:active:not([aria-haspopup])]:scale-[0.97]";
+
 export const THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS = "gap-2.5 px-2.5 text-left";
 
 export const THREAD_DETAILS_PANEL_LABEL_CLASS =
