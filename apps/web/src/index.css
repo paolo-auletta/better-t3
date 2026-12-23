@@ -3076,6 +3076,11 @@ code {
   will-change: transform;
   mask-image: linear-gradient(to right, rgb(0 0 0 / 64%), #000 var(--usage-fill));
 }
+.usage-pool .usage-cells {
+  inset: 0;
+  height: 100%;
+  border-radius: 0;
+}
 @media (forced-colors: active) {
   .usage-cells {
     color: Highlight;

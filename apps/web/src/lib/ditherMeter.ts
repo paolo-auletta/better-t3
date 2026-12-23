@@ -1,7 +1,5 @@
 import { observeResize } from "./observeResize";
 
-const CELL = 2;
-const ROWS = 3;
 // The dither mostly trails past the level, so the solid part reads as the percentage.
 const TIP_BEFORE = 2;
 const TIP_AFTER = 9;
@@ -11,6 +9,7 @@ const BAYER = [
   [0, 8, 2, 10],
   [12, 4, 14, 6],
   [3, 11, 1, 9],
+  [15, 7, 13, 5],
 ] as const;
 
 interface Edges {
@@ -49,6 +48,8 @@ export function createDitherMeter(svg: SVGSVGElement, initialFill: number) {
   const reducedMotion = view?.matchMedia("(prefers-reduced-motion: reduce)");
   const seed = Math.floor(Math.random() * 1000);
   let fill = initialFill;
+  let cell = 2;
+  let rows = 0;
   let columns = 0;
   let visible = false;
   let frame = 0;
@@ -72,12 +73,15 @@ export function createDitherMeter(svg: SVGSVGElement, initialFill: number) {
     };
     const remaining = shuffles * (1 - progress) ** 2.4;
     const shades = DITHER_SHADES.map(() => "");
-    for (let row = 0; row < ROWS; row++) {
+    // Only the dithered band needs per-cell sampling, even on a full-width pool.
+    const first = Math.min(columns, Math.floor(current.solid));
+    const end = Math.min(columns, Math.ceil(current.outer));
+    for (let row = 0; row < rows; row++) {
       let start = 0;
-      let shade = -1;
-      for (let column = 0; column <= columns; column++) {
+      let shade = first > 0 ? 0 : -1;
+      for (let column = first; column <= end; column++) {
         let next = -1;
-        if (column < columns) {
+        if (column < end) {
           const level =
             (current.outer - column - 0.5) / Math.max(0.01, current.outer - current.solid);
           if (level >= 1) next = 0;
@@ -86,7 +90,7 @@ export function createDitherMeter(svg: SVGSVGElement, initialFill: number) {
             const beat = Math.floor(remaining + noise(column, row, seed) * 0.98);
             const fine =
               beat === 0
-                ? ((BAYER[row]?.[column % 4] ?? 0) + 0.5) / 16
+                ? ((BAYER[row % BAYER.length]?.[column % 4] ?? 0) + 0.5) / 16
                 : noise(column, row, seed + beat);
             const clump = noise(Math.floor(column / 3), 9, seed);
             const threshold = falling ? mix(fine, clump, 0.45 * (1 - progress)) : fine;
@@ -96,8 +100,8 @@ export function createDitherMeter(svg: SVGSVGElement, initialFill: number) {
         }
         if (next === shade) continue;
         if (shade >= 0) {
-          const width = (column - start) * CELL;
-          shades[shade] += `M${start * CELL} ${row * CELL}h${width}v${CELL}h${-width}z`;
+          const width = (column - start) * cell;
+          shades[shade] += `M${start * cell} ${row * cell}h${width}v${cell}h${-width}z`;
         }
         shade = next;
         start = column;
@@ -140,8 +144,14 @@ export function createDitherMeter(svg: SVGSVGElement, initialFill: number) {
   };
 
   const unobserveSize = observeResize(svg, ([entry]) => {
-    const next = Math.ceil((entry?.contentRect.width ?? 0) / CELL);
-    if (next === columns) return;
+    if (!entry) return;
+    const { width, height } = entry.contentRect;
+    const nextCell = height >= 16 && width >= 128 ? 4 : 2;
+    const nextRows = Math.ceil(height / nextCell);
+    const next = Math.ceil(width / nextCell);
+    if (next === columns && nextRows === rows && nextCell === cell) return;
+    cell = nextCell;
+    rows = nextRows;
     const scale = columns === 0 ? 0 : next / columns;
     columns = next;
     if (!visible) return;

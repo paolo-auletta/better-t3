@@ -38,6 +38,7 @@ import {
 } from "../../providerInstances";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
+import { UsageMeter } from "../chat/UsageMeter";
 import { providerClients } from "../settings/providerDriverMeta";
 import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
 import { Button } from "../ui/button";
@@ -441,13 +442,8 @@ function SegmentTriggers({
   ]
     .filter(Boolean)
     .join(", ");
-  const showRefillHatch = remaining < 100 && Boolean(reset) && refillPercent > 0;
-  const hatchWidth = Math.min(100 - remaining, refillPercent);
-  // A bare 45° gradient repeats every 5√2px, so some stripes rasterize thinner; a whole-pixel tile doesn't.
-  const hatchPattern = {
-    backgroundImage: `repeating-linear-gradient(135deg, transparent 0 1px, ${color} 1px 2px, transparent 2px 50%)`,
-    backgroundSize: "7px 7px",
-  };
+  const refill = reset ? Math.min(100 - remaining, refillPercent) : 0;
+  const refillColor = showUsed ? "var(--background)" : color;
   return (
     <>
       <PopoverTrigger
@@ -464,31 +460,18 @@ function SegmentTriggers({
           />
         }
       >
-        <div aria-hidden className="absolute inset-0 overflow-hidden rounded-md">
-          <div
-            aria-hidden
-            className="absolute inset-y-0 left-0 overflow-hidden rounded-md"
-            style={{ width: `${displayed}%` }}
-          >
-            <div className="absolute inset-0 opacity-35" style={{ backgroundColor: color }} />
-            {showUsed && showRefillHatch && displayed > 0 ? (
-              <div
-                aria-hidden
-                className="absolute inset-y-0 right-0 opacity-20"
-                style={{
-                  width: `${(hatchWidth / displayed) * 100}%`,
-                  ...hatchPattern,
-                }}
-              />
-            ) : null}
+        <div aria-hidden className="usage-pool absolute inset-0 overflow-hidden rounded-md">
+          <div className="absolute inset-0 opacity-40" style={{ color }}>
+            <UsageMeter fill={displayed} />
           </div>
-          {!showUsed && showRefillHatch ? (
+          {refill > 0 ? (
             <div
-              aria-hidden
-              className="absolute inset-y-0 right-0 opacity-20"
+              className="absolute inset-y-0 opacity-10"
               style={{
-                width: `${hatchWidth}%`,
-                ...hatchPattern,
+                right: showUsed ? `${100 - displayed}%` : 0,
+                width: `${refill}%`,
+                backgroundImage: `repeating-conic-gradient(${refillColor} 0 25%, transparent 0 50%)`,
+                backgroundSize: "4px 4px",
               }}
             />
           ) : null}
@@ -897,14 +880,22 @@ export function UsageLimitsPooled({
                 return (
                   <div
                     key={window.id}
-                    className="flex justify-between gap-3 text-sm text-muted-foreground"
+                    className="grid gap-y-1.5 py-1 text-sm text-muted-foreground"
                   >
-                    <span>{window.label}</span>
-                    <span>
-                      {showUsed
-                        ? gt`${{ used: usageLimitDisplayPercent(remaining, true) }}% used`
-                        : gt`${{ remaining }}% left`}
-                      {reset ? ` · ${reset}` : ""}
+                    <div className="flex justify-between gap-3">
+                      <span>{window.label}</span>
+                      <span>
+                        {showUsed
+                          ? gt`${{ used: usageLimitDisplayPercent(remaining, true) }}% used`
+                          : gt`${{ remaining }}% left`}
+                        {reset ? ` · ${reset}` : ""}
+                      </span>
+                    </div>
+                    <span
+                      aria-hidden
+                      className="usage-pool relative h-5 overflow-hidden rounded-md bg-muted md:h-8"
+                    >
+                      <UsageMeter fill={usageLimitDisplayPercent(remaining, showUsed)} />
                     </span>
                   </div>
                 );
