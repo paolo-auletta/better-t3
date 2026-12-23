@@ -97,6 +97,8 @@ export function V2LifecycleRow(props: {
   readonly onRetryWorkspacePreparation?: (() => void) | undefined;
   /** The thread whose agent stopped the run, when a person did not. */
   readonly stoppedBy?: OrchestrationV2ThreadReference | undefined;
+  /** A handoff draws a rule only between two separate messages. */
+  readonly showDivider?: boolean | undefined;
   readonly onOpenThread: (
     threadId: ThreadId,
     environmentId?: EnvironmentId,
@@ -144,6 +146,7 @@ export function V2LifecycleRow(props: {
         environmentId={props.environmentId}
         endpoints={resolveHandoffEndpoints(item, props.runs)}
         failed={item.status === "failed"}
+        showDivider={props.showDivider === true}
       />
     );
   }
@@ -800,6 +803,7 @@ function EnvironmentHandoffRow({
   readonly environmentId: EnvironmentId;
   readonly endpoints: HandoffEndpoints;
   readonly failed: boolean;
+  readonly showDivider: boolean;
 }) {
   const providers = useAtomValue(providersIgnoringCheckedAtAtom(environmentId));
   return <HandoffRow {...props} environmentId={environmentId} providers={providers} />;
@@ -848,6 +852,7 @@ export function HandoffRow(props: {
   readonly providers: ReadonlyArray<ServerProvider>;
   readonly pending?: boolean;
   readonly failed?: boolean;
+  readonly showDivider?: boolean;
 }) {
   const gt = useGT();
   const { from: fromEndpoints, to } = props.endpoints;
@@ -859,6 +864,7 @@ export function HandoffRow(props: {
   return (
     <TimelineContextRow
       state={props.failed ? "failed" : props.pending ? "live" : "done"}
+      showDivider={props.showDivider ?? true}
       label={props.pending ? gt`Context handoff pending` : gt`Context handoff`}
       detail={
         <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2.5">

@@ -91,6 +91,7 @@ export function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
       item={item}
       resourceSummary={row.resourceSummary}
       stoppedBy={row.stoppedBy}
+      showDivider={row.showDivider === true}
       runs={ctx.runs}
       onOpenThread={ctx.onOpenThread}
       onRetryWorkspacePreparation={

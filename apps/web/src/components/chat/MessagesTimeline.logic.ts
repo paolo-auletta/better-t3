@@ -748,6 +748,8 @@ type MessagesTimelineRowContent =
       resourceSummary?: boolean;
       /** On a stopped run's result, the thread whose agent asked for the stop. */
       stoppedBy?: OrchestrationV2ThreadReference | undefined;
+      /** A context handoff between two separate messages draws a rule. */
+      showDivider?: true;
     }
   | {
       kind: "proposed-plan";
@@ -3010,21 +3012,13 @@ export function deriveMessagesTimelineRows(
     if (timelineRowIsWorkLog(row) && timelineRowIsWorkLog(result[index + 1])) {
       return { ...row, continuesWorkLog: true };
     }
-    if (row.kind === "context-compaction") {
-      const before = result[index - 1];
-      const after = result[index + 1];
-      if (
-        before?.kind === "message" &&
-        after?.kind === "message" &&
-        before.message.role !== "system" &&
-        after.message.role !== "system" &&
-        (before.message.role === "user" ||
-          after.message.role === "user" ||
-          before.message.runId !== after.message.runId)
-      ) {
-        return { ...row, showDivider: true };
-      }
-      return row;
+    if (
+      row.kind === "context-compaction" ||
+      (row.kind === "event" && row.projectedItem.item.type === "handoff")
+    ) {
+      return rowSeparatesMessages(result[index - 1], result[index + 1])
+        ? { ...row, showDivider: true as const }
+        : row;
     }
     if (!timelineRowIsOwnUserMessage(row)) return row;
     const previous = result[index - 1];
@@ -3035,6 +3029,22 @@ export function deriveMessagesTimelineRows(
     if (!groupedWithNext && !groupedWithPrevious) return row;
     return { ...row, groupedWithNext, groupedWithPrevious, continuesSteer };
   });
+}
+
+/** Context rows draw a rule only between a prompt and a reply, or between two replies. */
+function rowSeparatesMessages(
+  before: MessagesTimelineRow | undefined,
+  after: MessagesTimelineRow | undefined,
+): boolean {
+  return (
+    before?.kind === "message" &&
+    after?.kind === "message" &&
+    before.message.role !== "system" &&
+    after.message.role !== "system" &&
+    (before.message.role === "user" ||
+      after.message.role === "user" ||
+      before.message.runId !== after.message.runId)
+  );
 }
 
 function timelineRowIsOwnUserMessage(
@@ -3484,6 +3494,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.projectedItem === (b as typeof a).projectedItem &&
         a.resourceSummary === (b as typeof a).resourceSummary &&
         a.stoppedBy === (b as typeof a).stoppedBy &&
+        a.showDivider === (b as typeof a).showDivider &&
         shallow(a.agentDisclosure, (b as typeof a).agentDisclosure) &&
         Equal.equals(a.subagents, (b as typeof a).subagents)
       );

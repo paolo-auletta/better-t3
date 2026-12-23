@@ -1761,6 +1761,54 @@ describe("v2 run and attempt history", () => {
       "live-activity-row",
     ]);
   });
+  it("draws a handoff rule only between separate messages", () => {
+    const message = (id: string, role: "user" | "assistant", runId: string, second: number) => ({
+      id: `${id}-entry`,
+      kind: "message" as const,
+      createdAt: `2026-01-01T00:00:0${second}Z`,
+      message: {
+        id: id as never,
+        role,
+        text: id,
+        runId: RunId.make(runId),
+        createdAt: `2026-01-01T00:00:0${second}Z`,
+        updatedAt: `2026-01-01T00:00:0${second}Z`,
+        streaming: false,
+      },
+    });
+    const handoff = {
+      id: "handoff-entry",
+      kind: "event" as const,
+      createdAt: "2026-01-01T00:00:02Z",
+      projectedItem: { item: { type: "handoff", runId: RunId.make("run-2") } } as never,
+    };
+    const divider = (timelineEntries: ReadonlyArray<TimelineEntry>) => {
+      const row = deriveMessagesTimelineRows({
+        timelineEntries,
+        isWorking: false,
+        activeTurnStartedAt: null,
+        turnDiffSummaries: [],
+        supportsConversationRollback: false,
+      }).find((candidate) => candidate.id === "handoff-entry");
+      return row?.kind === "event" ? (row.showDivider ?? false) : null;
+    };
+
+    expect(
+      divider([
+        message("reply", "assistant", "run-1", 1),
+        handoff,
+        message("ask", "user", "run-2", 3),
+      ]),
+    ).toBe(true);
+    expect(
+      divider([
+        message("before", "assistant", "run-1", 1),
+        handoff,
+        message("after", "assistant", "run-1", 3),
+      ]),
+    ).toBe(false);
+  });
+
   it("collapses only output from a superseded V2 attempt within the active logical run", () => {
     const runId = "run-steered" as never;
     const supersededAttemptId = "attempt-1" as never;
