@@ -11,7 +11,6 @@ export function TimelineSystemDivider(props: {
   readonly centerDetail?: boolean;
   readonly tone?: "neutral" | "danger";
   readonly icon?: LucideIcon;
-  readonly iconNode?: ReactNode;
   readonly actionLabel?: string;
   readonly onAction?: () => void;
 }) {
@@ -25,8 +24,7 @@ export function TimelineSystemDivider(props: {
         danger ? "text-destructive" : "text-icon-muted",
       )}
     >
-      {props.iconNode ??
-        (Icon ? <Icon aria-hidden className="block size-4 shrink-0 stroke-2" /> : null)}
+      {Icon ? <Icon aria-hidden className="block size-4 shrink-0 stroke-2" /> : null}
     </span>
   );
   const inlineDetail = props.detail != null && typeof props.detail !== "string";

@@ -74,13 +74,15 @@ function ThreadNowLine({
     <ThreadNowDisclosureContext value={{ open, setOpen, panelId }}>
       <div className="mx-auto w-full max-w-(--chat-content-max-width)">
         <div
-          className={cn(lineClassName, "items-baseline", open && item.details && "pb-0.5")}
+          className={cn(
+            lineClassName,
+            // The size and columns of a work row, so waiting reads as the row the agent is on.
+            "items-baseline gap-1.5 ps-0.5 text-sm leading-6 [&_svg]:size-4",
+            open && item.details && "pb-0.5",
+          )}
           data-thread-now-line="true"
         >
-          <span
-            aria-hidden
-            className="flex size-3.5 shrink-0 self-center items-center justify-center"
-          >
+          <span aria-hidden className="flex h-4 w-4.5 shrink-0 items-center self-center">
             {item.icon}
           </span>
           {/* Actions stay outside the alert: their timer would be announced every second. */}
@@ -90,18 +92,18 @@ function ThreadNowLine({
             ref={textRef}
             className="min-w-0 truncate"
           >
-            {item.title}
+            <span className="text-foreground/85">{item.title}</span>
             {item.description ? (
               <>
                 {" "}
-                <span className="ms-0.5 text-muted-foreground/60 light:text-muted-foreground/80">
-                  {item.description}
-                </span>
+                <span className="ms-1 text-muted-foreground">{item.description}</span>
               </>
             ) : null}
           </span>
           {item.actions ? (
-            <span className="ms-1.5 flex shrink-0 items-baseline gap-2.5">{item.actions}</span>
+            <span className="ms-auto flex shrink-0 items-baseline gap-3 ps-4 text-xs">
+              {item.actions}
+            </span>
           ) : null}
         </div>
         {item.details}

@@ -159,7 +159,7 @@ it("offers Details for a task the line already shows only when the line is cut o
     </div>
   );
   await using screen = await render(view(600));
-  await expect.element(page.getByText("Waiting · sleep 600 && echo done")).toBeVisible();
+  await expect.element(page.getByText("Waiting sleep 600 && echo done")).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
   await expect
     .element(page.getByRole("button", { name: "Details", exact: true }))
@@ -179,6 +179,37 @@ it("offers Details for a task the line already shows only when the line is cut o
   await screen.getByRole("button", { name: "Details", exact: true }).click();
   await expect.element(details.getByText("Waiting")).toBeVisible();
   await expect.element(details.getByText("Command output stream")).toBeVisible();
+});
+
+it("names a waiting command without the folder it runs in, and keeps the whole of it in Details", async () => {
+  const command = "cd /private/tmp/some-worktree && make ci";
+  await using screen = await render(
+    <ThreadNow
+      attention={null}
+      goal={null}
+      work={
+        backgroundWorkNowItems({
+          environmentId: EnvironmentId.make("test"),
+          threadId: ThreadId.make("thread"),
+          locale: undefined,
+          tasks: [{ taskId: "ci", kind: "command", description: command, command, awaited: true }],
+          turnItems: [],
+          stopDisabled: false,
+          stopping: false,
+          onStop: async () => undefined,
+          onOpenThread: () => undefined,
+        }).background
+      }
+    />,
+  );
+  await expect.element(page.getByText("Waiting make ci")).toBeVisible();
+  expect(
+    screen.container.querySelector('[data-trace-signal="wait"][data-trace-live]'),
+  ).not.toBeNull();
+  await screen.getByRole("button", { name: "Details", exact: true }).click();
+  await expect
+    .element(page.getByRole("region", { name: "Background work" }).getByText(command))
+    .toBeVisible();
 });
 
 it("keeps the ticking timer out of the alert that says a task waits on you", async () => {

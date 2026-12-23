@@ -24,7 +24,7 @@ import { AudioPreviewUnmountContext } from "../files/AudioPreview";
 import { ThreadFindTimelineContext } from "./ThreadFindProvider";
 import { MarkdownFindContext } from "./markdownFindContext";
 import { ChatCanvasTimelineContext } from "./ChatCanvasContext";
-import { WorkLogBlock, WorkLogRow } from "./WorkLog";
+import { WorkLogBlock } from "./WorkLog";
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
 import type { WorktreeSetupSnapshot } from "@t3tools/contracts";
 import { deriveTimelineMinimapItems } from "./timelineMinimapItems";
@@ -52,7 +52,7 @@ const EMPTY_RESPONDING_REQUEST_IDS: TimelineRowSharedState["respondingRequestIds
 const NOOP_OPEN_ATTACHMENT = (_attachment: ChatFileAttachment) => {};
 
 import { resolveChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
-import { TraceSignal } from "./TraceSignal";
+import { TimelineContextRow } from "./TimelineContextRow";
 import {
   memo,
   use,
@@ -80,10 +80,8 @@ import { type ChatFileAttachment, type TurnDiffSummary } from "../../types";
 import {
   ArrowRightIcon,
   BotIcon,
-  CircleAlertIcon,
   MessageSquareIcon,
   MessagesSquareIcon,
-  Minimize2Icon,
   ChevronDownIcon,
   ChevronRightIcon,
 } from "lucide-react";
@@ -138,7 +136,6 @@ import {
   type TimelineRow,
 } from "./timelineRowContext";
 import { threadLinkOrigins } from "./MarkdownThreadLink";
-import { McpServerIconsProvider } from "./McpServerIconsContext";
 import { TimelineRowTimestamp } from "./TimelineRowParts";
 import {
   WorkGroupSection,
@@ -409,13 +406,11 @@ export function MessagesTimeline(props: MessagesTimelineProps) {
   const find = useContext(ThreadFindTimelineContext);
   const findOpen = find?.findOpen ?? props.findOpen;
   return (
-    <McpServerIconsProvider environmentId={props.activeThreadEnvironmentId}>
-      <ConversationTimeline
-        {...props}
-        {...find}
-        liveFollowEnabled={!findOpen && props.liveFollowEnabled}
-      />
-    </McpServerIconsProvider>
+    <ConversationTimeline
+      {...props}
+      {...find}
+      liveFollowEnabled={!findOpen && props.liveFollowEnabled}
+    />
   );
 }
 
@@ -2294,56 +2289,32 @@ function ContextCompactionTimelineRow({
         ? gt`${{ title: row.title }} ${{ before: row.tokenCounts.before }} → ${{ after: row.tokenCounts.after }} tokens`
         : row.title
       : row.label;
-  const Icon = row.failed ? CircleAlertIcon : Minimize2Icon;
-  const content = (
-    <>
-      {row.tokenCounts ? (
-        <>
-          {row.title ?? <T>Context compacted</T>}{" "}
-          <span className="ml-1 text-muted-foreground text-xs tabular-nums">
-            <T>
-              (<Var>{row.tokenCounts.before}</Var>
-              <ArrowRightIcon
-                aria-hidden="true"
-                className="mx-0.5 inline size-3 align-[-0.125em]"
-              />
-              <Var>{row.tokenCounts.after}</Var> tokens)
-            </T>
-          </span>
-        </>
-      ) : (
-        label
-      )}
-      {row.failure ? (
-        <span className="opacity-80">
-          {" · "}
-          <span className="select-text!">{row.failure}</span>
-        </span>
-      ) : null}
-    </>
-  );
   return (
-    <div
-      role="separator"
-      aria-label={row.failure ? `${label}: ${row.failure}` : label}
-      className="py-1"
-    >
-      <WorkLogRow
-        icon={
-          row.active && !row.failed ? (
-            <TraceSignal pattern="compact" />
-          ) : (
-            <Icon
-              aria-hidden
-              className={cn(
-                "block size-4 shrink-0 stroke-2",
-                row.failed ? "text-destructive" : "text-icon-muted",
-              )}
-            />
-          )
+    <div role="separator" aria-label={row.failure ? `${label}: ${row.failure}` : label}>
+      <TimelineContextRow
+        state={row.failed ? "failed" : row.active ? "live" : "done"}
+        label={
+          <>
+            {row.tokenCounts ? (row.title ?? <T>Context compacted</T>) : label}
+            {row.failure ? (
+              <span className="opacity-80">
+                {" · "}
+                <span className="select-text!">{row.failure}</span>
+              </span>
+            ) : null}
+          </>
         }
-        label={<span className={cn(row.failed && "text-destructive")}>{content}</span>}
-        wrapLabel
+        detail={
+          row.tokenCounts ? (
+            <span className="inline-flex items-center gap-2 tabular-nums">
+              <span className="text-muted-foreground/60">{row.tokenCounts.before}</span>
+              <ArrowRightIcon aria-hidden className="size-3 shrink-0 text-muted-foreground/60" />
+              <T>
+                <Var>{row.tokenCounts.after}</Var> tokens
+              </T>
+            </span>
+          ) : null
+        }
       />
     </div>
   );

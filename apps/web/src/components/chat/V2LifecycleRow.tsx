@@ -1,4 +1,4 @@
-import { TraceSignal } from "./TraceSignal";
+import { TimelineContextRow } from "./TimelineContextRow";
 import { T, Var, msg, useGT, useMessages, type Msg } from "gt-react";
 import { textDirection } from "~/textDirection";
 import { runStopReasonLabel } from "@t3tools/client-runtime/contract-labels";
@@ -59,7 +59,6 @@ import {
   CheckIcon,
   XIcon,
   CircleStopIcon,
-  ArrowRightLeftIcon,
   ArrowRightIcon,
   EraserIcon,
   GitForkIcon,
@@ -79,7 +78,7 @@ import {
 } from "../../providerInstances";
 import { formatShortTimestamp } from "../../timestampFormat";
 import { getTriggerDisplayModelName } from "./providerIconUtils";
-import { ProviderInstanceIcon, providerTextColor } from "./ProviderInstanceIcon";
+import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { cn } from "~/lib/utils";
 import { ThreadNameLink } from "./ThreadNameLink";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
@@ -859,38 +858,35 @@ export function HandoffRow(props: {
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(props.environmentId));
   const derived = deriveProviderInstanceEntries(props.providers);
   const entries = settings ? applyProviderInstanceSettings(derived, settings, null) : derived;
+  // Several sources would read as a list of names, so they show as logos; each tooltip names one.
+  const namesSource = fromEndpoints.length === 1;
   return (
-    <TimelineSystemDivider
+    <TimelineContextRow
+      state={props.failed ? "failed" : props.pending ? "live" : "done"}
       label={props.pending ? gt`Context handoff pending` : gt`Context handoff`}
-      icon={ArrowRightLeftIcon}
-      iconNode={props.pending && !props.failed ? <TraceSignal pattern="handoff" /> : null}
-      centerDetail
-      tone={props.failed ? "danger" : "neutral"}
       detail={
-        <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5">
-          {fromEndpoints.map((endpoint, index) => (
-            <span
+        <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2.5">
+          {fromEndpoints.map((endpoint) => (
+            <HandoffEndpoint
               key={`${endpoint.instanceId}:${endpoint.model ?? ""}`}
-              className="inline-flex min-w-0 items-center"
-            >
-              <HandoffEndpoint
-                entries={entries}
-                instanceId={endpoint.instanceId}
-                model={endpoint.model}
-              />
-              {index < fromEndpoints.length - 1 ? (
-                <span aria-hidden="true" className="ml-0.5">
-                  ,
-                </span>
-              ) : null}
-            </span>
+              entries={entries}
+              instanceId={endpoint.instanceId}
+              model={endpoint.model}
+              logoOnly={!namesSource}
+            />
           ))}
-          <span className="inline-flex min-w-0 items-center gap-1.5">
-            {fromEndpoints.length > 0 ? (
-              <ArrowRightIcon aria-hidden="true" className="size-3 shrink-0" />
-            ) : null}
-            <HandoffEndpoint entries={entries} instanceId={to.instanceId} model={to.model} />
-          </span>
+          {fromEndpoints.length > 0 ? (
+            <ArrowRightIcon
+              aria-hidden="true"
+              className="size-3 shrink-0 text-muted-foreground/60"
+            />
+          ) : null}
+          <HandoffEndpoint
+            entries={entries}
+            instanceId={to.instanceId}
+            model={to.model}
+            className="text-foreground/85"
+          />
         </span>
       }
     />
@@ -901,6 +897,8 @@ function HandoffEndpoint(props: {
   readonly entries: ReadonlyArray<ProviderInstanceEntry>;
   readonly instanceId: ProviderInstanceId;
   readonly model?: string | undefined;
+  readonly logoOnly?: boolean;
+  readonly className?: string;
 }) {
   const entry = props.entries.find((candidate) => candidate.instanceId === props.instanceId);
   const showBadge = entry !== undefined && shouldShowInstanceBadge(entry, props.entries);
@@ -915,9 +913,6 @@ function HandoffEndpoint(props: {
       : model !== undefined && model.length > 0
         ? model
         : (entry?.displayName ?? props.instanceId);
-  const labelColor = providerTextColor(
-    entry?.driverKind ?? ProviderDriverKind.make(props.instanceId),
-  );
   return (
     <SharedTooltipTrigger
       render={
@@ -936,8 +931,7 @@ function HandoffEndpoint(props: {
             indicatorBackground="var(--background)"
           />
           <span
-            className={cn("min-w-0 wrap-anywhere font-medium", labelColor.className)}
-            style={labelColor.style}
+            className={props.logoOnly ? "sr-only" : cn("min-w-0 wrap-anywhere", props.className)}
           >
             {label}
           </span>

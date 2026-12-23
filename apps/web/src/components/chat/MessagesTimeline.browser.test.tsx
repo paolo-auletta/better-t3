@@ -2678,6 +2678,22 @@ it("keeps concurrent approvals actionable outside collapsed work and restores se
   await expect.element(screen.getByText("Open the current tab", { exact: true })).toBeVisible();
 });
 
+it("labels a steer with a tab on its bubble and keeps its actions under it", async () => {
+  setup();
+  await using screen = await renderTimeline([
+    message("Start here", { inputIntent: "turn_start" }, "first"),
+    message("Working on it.", { role: "assistant" }, "reply"),
+    message("ok", { inputIntent: "steer" }, "steer"),
+  ]);
+  const tab = screen.container.querySelector<HTMLElement>('[data-user-message-intent="steer"]')!;
+  const bubble = tab.closest<HTMLElement>("[data-user-message-bubble]")!;
+  expect(tab.textContent).toBe("Steer");
+  expect(tab.getBoundingClientRect().left).toBeGreaterThan(bubble.getBoundingClientRect().left);
+  const copy = [...bubble.parentElement!.querySelectorAll("button")].at(-1)!;
+  expect(bubble.contains(copy)).toBe(false);
+  expect(copy.getBoundingClientRect().top).toBeGreaterThan(bubble.getBoundingClientRect().bottom);
+});
+
 it("renders lone in-progress tools on settled failed turns in WorkGroupSection", async () => {
   setup();
   const threadId = ThreadId.make("failed-lone-running-thread");

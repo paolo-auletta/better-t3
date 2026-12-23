@@ -23,13 +23,11 @@ import { commandDisplayText } from "@t3tools/client-runtime/work-log/command-lab
 import * as DateTime from "effect/DateTime";
 import { mSource, msg, T, Var } from "gt-react";
 import {
-  CircleDashedIcon,
   CircleStopIcon,
   GitBranchIcon,
   MessageCircleIcon,
   ShieldQuestionIcon,
   TargetIcon,
-  TerminalIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 import { Fragment } from "react";
@@ -42,6 +40,7 @@ import { Button, InlineButton } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 import type { ThreadNowItem } from "./ThreadNow";
+import { TraceSignal } from "./TraceSignal";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export function extensionStatusBannerItem(
@@ -270,6 +269,11 @@ interface BackgroundWorkNowInput {
   ) => void;
 }
 
+/** Drops the `cd <folder> &&` agents start commands with, which hides the command itself. */
+function withoutLeadingCd(command: string) {
+  return command.replace(/^cd\s+(?:"[^"]*"|'[^']*'|[^\s;&|]+)\s*(?:&&|;)\s*(?=\S)/u, "");
+}
+
 function backgroundWorkNowItem(
   input: BackgroundWorkNowInput & { readonly showStop: boolean },
   forUser: boolean,
@@ -279,26 +283,27 @@ function backgroundWorkNowItem(
   const presentation = presentPendingBackgroundWork(input.tasks, resolve);
   if (presentation === null) return null;
   const rows = presentation.items.map((task) => {
-    const itemKey =
-      input.tasks.find((pending) => pending.taskId === task.taskId)?.nativeItemId ?? task.taskId;
+    const pending = input.tasks.find((candidate) => candidate.taskId === task.taskId);
+    const itemKey = pending?.nativeItemId ?? task.taskId;
     // Same key derivePendingBackgroundWork gives turn-item tasks; subagent items carry progress.
     const item = input.turnItems.findLast(
       (candidate) => (candidate.nativeItemRef?.nativeId || candidate.id) === itemKey,
     );
     const subagent = item?.type === "subagent" ? item : undefined;
+    const text = task.kind === "subagent" ? task.label : withoutLeadingCd(task.label);
     return {
       task,
+      text,
+      named: !!pending?.description?.trim(),
       taskId: task.taskId,
       kind: task.kind,
       label:
         item?.type === "command_execution" && commandDisplayText(item.input) === task.label ? (
-          <span className="font-mono in-data-[slot=popover-popup]:whitespace-pre-wrap">
-            {task.label}
-          </span>
-        ) : task.label.includes("\n") ? (
-          <span className="in-data-[slot=popover-popup]:whitespace-pre-wrap">{task.label}</span>
+          <span className="font-mono in-data-[slot=popover-popup]:whitespace-pre-wrap">{text}</span>
+        ) : text.includes("\n") ? (
+          <span className="in-data-[slot=popover-popup]:whitespace-pre-wrap">{text}</span>
         ) : (
-          task.label
+          text
         ),
       activity: subagent?.progress?.replace(/\s+/gu, " ").trim() || null,
       startedAtMs: item?.startedAt ? DateTime.toEpochMillis(item.startedAt) : null,
@@ -309,31 +314,22 @@ function backgroundWorkNowItem(
   const newest = rows
     .filter((row) => row.activity)
     .toSorted((left, right) => right.updatedAtMs - left.updatedAtMs)[0];
-  const isCommand = (row: (typeof rows)[number]) => row.task.kind !== "subagent";
   const startedAtMs = only?.startedAtMs ?? null;
   return {
     id: `${forUser ? "user-action" : "background-work"}:${input.threadId}`,
     icon: forUser ? (
       <UserExclamationIcon className="text-info-foreground" />
-    ) : rows.every(isCommand) ? (
-      <TerminalIcon />
     ) : (
-      <CircleDashedIcon />
+      <TraceSignal pattern={presentation.waiting ? "wait" : "work"} live={presentation.waiting} />
     ),
     title: forUser ? (
       <T>Waiting on you</T>
-    ) : only && typeof only.label !== "string" && only.task.label !== only.task.kind ? (
-      <>
-        {presentation.waiting ? (
-          <T>
-            Waiting · <Var>{only.label}</Var>
-          </T>
-        ) : (
-          <T>
-            Running · <Var>{only.label}</Var>
-          </T>
-        )}
-      </>
+    ) : only?.named ? (
+      presentation.waiting ? (
+        <T context="status of background work">Waiting</T>
+      ) : (
+        <T context="status of background work">Running</T>
+      )
     ) : (
       presentation.title
     ),
@@ -345,7 +341,11 @@ function backgroundWorkNowItem(
         </Fragment>
       ))
     ) : only ? (
-      only.activity
+      <>
+        {only.named ? only.label : null}
+        {only.named && only.activity ? " · " : null}
+        {only.activity}
+      </>
     ) : newest ? (
       <>
         {newest.label}: {newest.activity}
@@ -371,10 +371,14 @@ function backgroundWorkNowItem(
           threadId={input.threadId}
           tasks={input.tasks}
           turnItems={input.turnItems}
-          lineLabel={forUser ? undefined : only?.task.label}
+          lineLabel={forUser ? undefined : only?.text}
         />
         {input.showStop ? (
-          <InlineButton disabled={input.stopDisabled} onClick={() => void input.onStop()}>
+          <InlineButton
+            tone="muted"
+            disabled={input.stopDisabled}
+            onClick={() => void input.onStop()}
+          >
             {input.stopping ? (
               <T>Stopping...</T>
             ) : (
@@ -391,7 +395,7 @@ function backgroundWorkNowItem(
         tasks={input.tasks}
         turnItems={input.turnItems}
         onOpenThread={onOpenThread}
-        lineLabel={forUser ? undefined : only?.task.label}
+        lineLabel={forUser ? undefined : only?.text}
       />
     ),
   };

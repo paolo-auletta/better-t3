@@ -217,6 +217,7 @@ export function BackgroundWorkDetailsTrigger(props: BackgroundWorkCommonProps) {
     !!only && !only.addsToLine && (!only.outputItemId || only.outputItemId !== outputSeenFor);
   return (
     <InlineButton
+      tone="muted"
       aria-expanded={open}
       aria-controls={panelId}
       // Expanding details that only repeat the line is noise, unless the line is cut off or already open.

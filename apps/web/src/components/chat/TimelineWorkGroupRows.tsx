@@ -5,7 +5,6 @@ import {
 } from "@t3tools/client-runtime/work-log/entry-icon";
 import { WorkLogButton, WorkLogList, WorkLogRow } from "./WorkLog";
 import type { WorktreeSetupSnapshot } from "@t3tools/contracts";
-import { type ToolActivityIcon } from "@t3tools/contracts";
 import {
   liveThoughtLine,
   resolveViewedImageAsset,
@@ -16,7 +15,8 @@ import { useAssetUrls } from "~/assets/assetUrls";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { observeResize } from "~/lib/observeResize";
 import { tickTextContent } from "~/lib/tickTextContent";
-import { TraceSignal, tracePattern } from "./TraceSignal";
+import { TraceSignal } from "./TraceSignal";
+import { tracePattern } from "./TraceSignal.logic";
 import { T, useGT, useMessages, plural, part } from "gt-react";
 import { memo, use, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
@@ -24,7 +24,7 @@ import { workEntryDisplayIndicatesToolFailure } from "../../session-logic";
 import ChatMarkdown from "../ChatMarkdown";
 import { escapeAsterisksOutsideMath } from "~/markdown/wordsHast";
 import { assetMediaActionsSource } from "./ChatMarkdownMedia";
-import { ChevronDownIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { getVirtualizedScrollFadeClassName } from "../ui/scroll-area";
 import {
@@ -48,11 +48,7 @@ import {
   type TimelineRow,
 } from "./timelineRowContext";
 import { TimelineRowTimestamp } from "./TimelineRowParts";
-import {
-  failedToolIconClassName,
-  toolIconAcceptsTint,
-  ToolActivityIconView,
-} from "./TimelineToolActivityIcon";
+import { failedToolIconClassName } from "./TimelineToolActivityIcon";
 import {
   useThreadReadTarget,
   threadReadLabel,
@@ -66,7 +62,6 @@ import {
   thoughtPreviewMarkdown,
 } from "./TimelineWorkEntryRow.logic";
 import { formatWorkingTimerNow } from "./TimelineWorkGroupRows.logic";
-import { useMcpServerIcon } from "./McpServerIconsContext";
 
 export const WorkGroupSection = memo(function WorkGroupSection({
   anchorKey,
@@ -404,7 +399,7 @@ export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
 
   const label = isPreparingWorktree ? (
     <span className="inline-flex items-center gap-1.5">
-      <TraceSignal pattern="build" />
+      <TraceSignal pattern="work" live />
       <T>Setting up worktree…</T>
     </span>
   ) : compacting ? (
@@ -483,7 +478,7 @@ function BackgroundWorktreeSetupChip({ snapshot }: { snapshot: WorktreeSetupSnap
 function CompactingLabel({ createdAt }: { createdAt: string | null }) {
   return (
     <span className="inline-flex items-center gap-1.5">
-      <TraceSignal pattern="compact" />
+      <TraceSignal pattern="wait" live />
       {createdAt ? (
         <span>
           <T>
@@ -537,7 +532,6 @@ function LiveActivityRow({
   label,
   dir,
   iconName,
-  toolIcon,
   failed = false,
   active = false,
 }: {
@@ -545,44 +539,28 @@ function LiveActivityRow({
   /** The direction of a label the agent wrote. */
   dir?: TextDirection | undefined;
   iconName: WorkEntryIconName;
-  toolIcon?: ToolActivityIcon | undefined;
   failed?: boolean;
   active?: boolean;
 }) {
   const gt = useGT();
   const animated = active && !failed;
-  const showTrailingFailureMark = failed && !toolIconAcceptsTint(toolIcon);
 
   return (
     <div className="w-fit min-w-0 max-w-full">
       <WorkLogRow
         icon={
-          animated ? (
-            <TraceSignal pattern={tracePattern(iconName)} />
-          ) : failed ? (
-            <span
-              className={cn("flex size-4 items-center justify-center", failedToolIconClassName)}
-              role="img"
-              aria-label={gt`Tool call failed`}
-            >
-              <ToolActivityIconView
-                icon={toolIcon}
-                fallbackName={iconName}
-                className="block size-4 shrink-0 stroke-2"
-                muted
-              />
+          failed ? (
+            <span role="img" aria-label={gt`Tool call failed`}>
+              <TraceSignal pattern={tracePattern(iconName)} className={failedToolIconClassName} />
             </span>
-          ) : null
+          ) : (
+            <TraceSignal pattern={tracePattern(iconName)} live={animated} />
+          )
         }
         label={
           <span className={cn("block truncate", animated && "text-foreground/85")} dir={dir}>
             {label}
           </span>
-        }
-        trailing={
-          showTrailingFailureMark ? (
-            <XIcon aria-hidden className={cn("size-3 shrink-0", failedToolIconClassName)} />
-          ) : null
         }
       />
     </div>
@@ -595,7 +573,6 @@ export function LiveWorkEntryTimelineRow({
   row: Extract<TimelineRow, { kind: "work-live" }>;
 }) {
   const ctx = use(TimelineRowCtx);
-  const serverIcon = useMcpServerIcon(row.entry.toolSource?.key);
   const gt = useGT();
   const m = useMessages();
   const threadTarget = useThreadReadTarget(
@@ -639,6 +616,7 @@ export function LiveWorkEntryTimelineRow({
     >
       {thoughtLine ? (
         <WorkLogRow
+          icon={<TraceSignal pattern="think" />}
           label={
             <span className="line-clamp-4 w-fit text-start" dir={textDirection(thoughtLine)}>
               <ChatMarkdown
@@ -681,7 +659,6 @@ export function LiveWorkEntryTimelineRow({
         }
         dir={thoughtPreview === null ? undefined : thoughtPreviewDirection(thoughtPreview)}
         iconName={workEntryIconName(row.entry)}
-        toolIcon={row.entry.toolIcon ?? row.entry.toolSource?.icon ?? serverIcon}
         failed={failed}
         active={row.active}
       />
@@ -703,9 +680,10 @@ export function WorkGroupToggleTimelineRow({
       aria-expanded={row.expanded}
       onClick={() => ctx.onToggleWorkGroup(row.groupId, row.id)}
       icon={
-        row.hasFailure ? (
-          <XIcon aria-hidden className={cn("size-3 shrink-0", failedToolIconClassName)} />
-        ) : null
+        <TraceSignal
+          pattern={row.pattern}
+          className={row.hasFailure ? failedToolIconClassName : undefined}
+        />
       }
       label={
         <span className="flex min-w-0 items-center gap-1">
