@@ -1,4 +1,4 @@
-import { revealImage } from "./imageReveal";
+import { coverWhileLoading } from "./mediaWait";
 import { messageIsSteer } from "./MessagesTimeline.logic";
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
 import { copySnapshot as copySnapshotToClipboard } from "./copySnapshot";
@@ -134,15 +134,19 @@ function LoneMessageImage({
 }) {
   const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
   const measure = (image: HTMLImageElement | null) => {
-    if (natural !== null) return revealImage(image);
     if (!image?.complete) return;
-    if (image.naturalWidth <= 0 || image.naturalHeight <= 0) return;
-    setNatural({ width: image.naturalWidth, height: image.naturalHeight });
+    const { naturalWidth: width, naturalHeight: height } = image;
+    if (width <= 0 || height <= 0) return;
+    setNatural((current) => current ?? { width, height });
+  };
+  const trackLoad = (image: HTMLImageElement | null) => {
+    measure(image);
+    return coverWhileLoading(image);
   };
   const frame = natural ? loneImageFrameSize(natural) : null;
   return (
     <AttachmentImage
-      ref={measure}
+      ref={trackLoad}
       name={name}
       mimeType={mimeType}
       src={src}
@@ -1037,8 +1041,7 @@ function UserTimelineRow({
                   />
                 ) : (
                   <AttachmentImage
-                    ref={revealImage}
-                    onLoad={(event) => revealImage(event.currentTarget)}
+                    ref={coverWhileLoading}
                     name={image.name}
                     mimeType={image.mimeType}
                     src={image.previewUrl}

@@ -370,6 +370,8 @@ export function HtmlRenderDocument(props: {
   ) => void;
   /** The page has reported in and finished loading, so it is not an error or cut page. */
   readonly onComplete?: () => void;
+  /** The frame fired its load event, whether or not the page reports in. */
+  readonly onLoad?: () => void;
   readonly onUnhandledEscape?: () => void;
   /** Keeps the page's scrollIntoView calls from scrolling the host, for frames inline in the chat. */
   readonly containScroll?: boolean | undefined;
@@ -548,6 +550,7 @@ export function HtmlRenderDocument(props: {
         loading={props.onUnhandledEscape === undefined ? "lazy" : "eager"}
         onLoad={(event) => {
           setLoaded(true);
+          props.onLoad?.();
           report("hasLoaded");
           const frame = event.currentTarget;
           // A navigation can leave the frame element focused while keys still go to the old document.

@@ -3019,13 +3019,15 @@ code {
   }
 }
 
-.image-reveal {
+.media-wait {
   position: absolute;
+  inset: 0;
+  border-radius: inherit;
   overflow: hidden;
   pointer-events: none;
   isolation: isolate;
 }
-.image-reveal > canvas {
+.media-wait > canvas {
   position: absolute;
   inset: 0;
   width: 100%;

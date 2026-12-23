@@ -1,4 +1,4 @@
-import { revealImage } from "./imageReveal";
+import { coverWhileLoading, coverWhileWaiting, generatedImageWaitKey } from "./mediaWait";
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
 import { workEntryIconName } from "@t3tools/client-runtime/work-log/entry-icon";
 import { WorkLogDetails, WorkLogRow } from "./WorkLog";
@@ -383,6 +383,7 @@ export function ViewedImagesTimelineRow({
   row: Extract<TimelineRow, { kind: "viewed-images" }>;
 }) {
   const { threadRef, workspaceRoot, onImageExpand } = use(TimelineRowCtx);
+  const gt = useGT();
   if (!threadRef) return null;
   return (
     <div className="flex flex-wrap items-start gap-2 px-0.5" data-image-gallery>
@@ -406,6 +407,16 @@ export function ViewedImagesTimelineRow({
           />
         ) : null;
       })}
+      {row.generating.map((entryId) => (
+        <span
+          key={entryId}
+          ref={coverWhileWaiting}
+          data-media-wait={generatedImageWaitKey(threadRef.threadId)}
+          role="status"
+          aria-label={gt`Loading image`}
+          className="relative block aspect-square w-64 max-w-full overflow-hidden rounded-lg bg-muted/60"
+        />
+      ))}
     </div>
   );
 }
@@ -1045,8 +1056,7 @@ function QuestionAnswerHistory({
                   >
                     {attachment.type === "image" && url ? (
                       <img
-                        ref={revealImage}
-                        onLoad={(event) => revealImage(event.currentTarget)}
+                        ref={coverWhileLoading}
                         src={url}
                         alt={attachment.name}
                         className="h-20 max-w-32 rounded object-contain"

@@ -1289,6 +1289,64 @@ describe("deriveMessagesTimelineRows", () => {
     expect(viewedImages(true, new Set([runId]))).toEqual([{ after: "work-toggle", paths }]);
   });
 
+  it("holds a place for an image only while the agent is generating it", () => {
+    const threadId = ThreadId.make("generated-image-thread");
+    const runId = RunId.make("generated-image-run");
+    const at = DateTime.makeUnsafe("2026-11-04T12:00:00.000Z");
+    const generating = (toolName: string, status: "running" | "completed", isWorking = true) => {
+      const item = {
+        id: TurnItemId.make("generate"),
+        threadId,
+        runId,
+        nodeId: null,
+        providerThreadId: null,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal: 1,
+        status,
+        title: "Generate image",
+        startedAt: at,
+        completedAt: status === "completed" ? at : null,
+        updatedAt: at,
+        type: "dynamic_tool" as const,
+        toolName,
+        input: {},
+      };
+      return deriveMessagesTimelineRows({
+        timelineEntries: deriveTimelineEntriesFromVisibleTurnItems({
+          visibleTurnItems: [
+            {
+              position: 0,
+              visibility: "local" as const,
+              sourceThreadId: threadId,
+              sourceItemId: item.id,
+              item,
+            },
+          ],
+          optimisticMessages: [],
+        }),
+        latestRun: {
+          runId,
+          status: isWorking ? "running" : "interrupted",
+          startedAt: DateTime.formatIso(at),
+          completedAt: isWorking ? null : DateTime.formatIso(at),
+        },
+        runningRunId: isWorking ? runId : null,
+        isWorking,
+        activeTurnStartedAt: isWorking ? DateTime.formatIso(at) : null,
+        turnDiffSummaries: [],
+        supportsConversationRollback: false,
+      }).flatMap((row) => (row.kind === "viewed-images" ? row.generating : []));
+    };
+
+    expect(generating("image_gen.imagegen", "running")).toHaveLength(1);
+    expect(generating("mcp__studio__generate_image", "running")).toHaveLength(1);
+    expect(generating("image_gen.imagegen", "completed")).toEqual([]);
+    expect(generating("image_gen.imagegen", "running", false)).toEqual([]);
+    expect(generating("Read", "running")).toEqual([]);
+  });
+
   it("reuses one activity row for initial thinking and the latest tool", () => {
     const deriveRows = (
       toolLifecycleStatus: "inProgress" | "completed" | "failed" | "declined" | null,

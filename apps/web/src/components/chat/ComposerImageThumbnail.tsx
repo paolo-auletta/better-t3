@@ -1,4 +1,3 @@
-import { revealImage } from "./imageReveal";
 import { memo, useLayoutEffect, useState, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
@@ -70,7 +69,6 @@ export const ComposerImageThumbnail = memo(function ComposerImageThumbnail({
       <img
         ref={(image) => {
           if (image?.complete && image.naturalWidth > 0) setLoadedSrc(src);
-          if (loadedSrc === src) revealImage(image, file);
         }}
         src={src}
         alt={alt}

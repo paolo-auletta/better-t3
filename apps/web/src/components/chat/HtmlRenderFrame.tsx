@@ -19,6 +19,7 @@ import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { readRenderHeights, rememberRenderHeight, renderHeightKey } from "./htmlRenderHeights";
 import { HtmlRenderDialog } from "./HtmlRenderDialog";
+import { coverWhileWaiting } from "./mediaWait";
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -88,6 +89,7 @@ export function HtmlRenderFrame(props: {
   const src = loaded?.src ?? null;
   const failed = loaded === null && assetUrl._tag === "Failure";
   const refresh = useAssetUrlRefresh(props.environmentId, resource);
+  const [painted, setPainted] = useState(false);
   const [expandedSrc, setExpandedSrc] = useState<string | null>(null);
   const { onFullscreenChange } = props;
   // Tied to the viewer's lifetime: unmounting while expanded must still release
@@ -110,7 +112,9 @@ export function HtmlRenderFrame(props: {
             threadRef={props.threadRef}
             className="block size-full"
             containScroll
+            onLoad={() => setPainted(true)}
             onContentHeight={(displayHeight, measured) => {
+              setPainted(true);
               // Older published pages only send a height.
               rememberRenderHeight(
                 renderHeightKey(props.environmentId, attachmentId, measured.width ?? width),
@@ -171,6 +175,10 @@ export function HtmlRenderFrame(props: {
           </T>
         </p>
       ) : null}
+      <span
+        ref={painted || failed ? undefined : coverWhileWaiting}
+        className="pointer-events-none absolute inset-0 rounded-md"
+      />
     </div>
   );
 }

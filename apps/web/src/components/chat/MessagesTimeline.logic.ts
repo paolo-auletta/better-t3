@@ -663,6 +663,8 @@ type MessagesTimelineRowContent =
       id: string;
       createdAt: string;
       images: ReadonlyArray<ViewedImage>;
+      /** The entries generating an image right now. */
+      generating: ReadonlyArray<string>;
     }
   | {
       kind: "turn-fold";
@@ -800,11 +802,23 @@ function viewedImagesRows(
   groupId: string,
   createdAt: string,
   groupedEntries: ReadonlyArray<WorkLogEntry>,
+  isActive: (entry: WorkLogEntry) => boolean,
 ): Array<Extract<MessagesTimelineRow, { kind: "viewed-images" }>> {
   const images = workEntriesViewedImages(groupedEntries);
-  return images.length === 0
+  const generating = groupedEntries
+    .filter((entry) => isImageGeneration(entry) && isActive(entry))
+    .map((entry) => entry.id);
+  return images.length === 0 && generating.length === 0
     ? []
-    : [{ kind: "viewed-images", id: `${groupId}:viewed-images`, createdAt, images }];
+    : [{ kind: "viewed-images", id: `${groupId}:viewed-images`, createdAt, images, generating }];
+}
+
+/** Codex names its tool `image_gen.imagegen`; MCP servers use names like `mcp__x__generate_image`. */
+function isImageGeneration({ structuredPayload: item }: WorkLogEntry): boolean {
+  return (
+    item?.type === "dynamic_tool" &&
+    /(?:^|[./]|__)(?:image_?gen(?:eration)?|generate_?images?)$/i.test(item.toolName ?? "")
+  );
 }
 
 export function resolveAssistantMessageCopyState({
@@ -2396,6 +2410,7 @@ export function deriveMessagesTimelineRows(
         activeWorkRow.groupId,
         activeWorkRow.createdAt,
         activeWorkRow.groupedEntries,
+        workEntryIsInActiveRun,
       ),
     );
   };
@@ -2716,6 +2731,7 @@ export function deriveMessagesTimelineRows(
             workGroupId(timelineEntry.id),
             timelineEntry.createdAt,
             visibleGroupedEntries,
+            workEntryIsInActiveRun,
           ),
         );
       }
@@ -2971,7 +2987,14 @@ export function deriveMessagesTimelineRows(
       if (expanded) {
         nextRows.push(expandedWorkGroupRow(groupId, failedGroupAnchor.createdAt, groupedEntries));
       }
-      nextRows.push(...viewedImagesRows(groupId, failedGroupAnchor.createdAt, groupedEntries));
+      nextRows.push(
+        ...viewedImagesRows(
+          groupId,
+          failedGroupAnchor.createdAt,
+          groupedEntries,
+          workEntryIsInActiveRun,
+        ),
+      );
     } else {
       const waitingOn =
         unsettledRunId === null
@@ -3427,6 +3450,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
       return (
         a.createdAt === bv.createdAt &&
         a.images.length === bv.images.length &&
+        a.generating.join() === bv.generating.join() &&
         a.images.every(
           (image, index) =>
             image.path === bv.images[index]?.path &&

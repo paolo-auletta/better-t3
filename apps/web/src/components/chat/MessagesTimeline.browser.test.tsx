@@ -1991,6 +1991,7 @@ describe("MessagesTimeline attachments", () => {
               path,
               pending: false,
             })),
+            generating: [],
           }}
         />
       </TimelineRowCtx>,
