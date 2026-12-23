@@ -196,6 +196,7 @@ export function ThreadStatusDock({
         key={activity.runId}
         activity={activity}
         environmentId={environmentId}
+        threadRef={threadRef}
         done={!activity.working}
       />
     );

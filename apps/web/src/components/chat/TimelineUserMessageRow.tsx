@@ -804,6 +804,11 @@ function UserTimelineRow({
     userMessage.attribution !== "guest" &&
     !mediaOnly &&
     regularImages.length + userVideos.length > 0;
+  const delivery = resolveUserMessageDelivery({
+    intent: row.message.inputIntent,
+    status: row.projectedItem?.item.status,
+    continuesSteer: row.continuesSteer === true,
+  });
   const standaloneMedia = mediaOnly || mediaAboveText;
   // A lone image keeps its own shape; a 4:3 crop hides most of a wide screenshot.
   const loneImage = standaloneMedia && userVideos.length === 0 && regularImages.length === 1;
@@ -816,7 +821,7 @@ function UserTimelineRow({
   // Corners that touch the bubble or a neighbouring message tighten, like the bubble's.
   const mediaCornerClassName = cn(
     row.groupedWithPrevious && "rounded-tr-md",
-    (mediaAboveText || row.groupedWithNext) && "rounded-br-md",
+    ((mediaAboveText && !delivery?.isSteer) || row.groupedWithNext) && "rounded-br-md",
   );
   // Files sent without words show as cards, not as a bubble around a name chip.
   const fileCardsOnly =
@@ -1117,13 +1122,12 @@ function UserTimelineRow({
   // Touch shows actions all the time, and narrow lanes have no room beside the
   // bubble, so both keep the actions on their own line.
   const floatActions = row.groupedWithNext === true && !coarsePointer;
-  const delivery = resolveUserMessageDelivery({
-    intent: row.message.inputIntent,
-    status: row.projectedItem?.item.status,
-    continuesSteer: row.continuesSteer === true,
-  });
   const blockAboveBubble = mediaAboveText || filesAboveText;
-  const steerTab = delivery?.isSteer ? <UserMessageDeliveryMarker row={row} tab /> : null;
+  // The tab needs a bubble at least as wide as itself, which pictures and file cards are not.
+  const steerTab =
+    delivery?.isSteer && !mediaOnly && !fileCardsOnly && !audioOnly ? (
+      <UserMessageDeliveryMarker row={row} tab />
+    ) : null;
   const messageActions = (
     <div
       className={cn(
@@ -1186,7 +1190,10 @@ function UserTimelineRow({
     ) : null;
   return (
     <div
-      className={cn("group @container flex flex-col items-end gap-1", steerTab && "pt-7.5")}
+      className={cn(
+        "group @container flex flex-col items-end gap-1",
+        steerTab && !blockAboveBubble && "pt-7.5",
+      )}
       data-user-message-attribution={folded ? "agent" : undefined}
     >
       {userMessage.attribution === "t3code" ? (
@@ -1206,7 +1213,6 @@ function UserTimelineRow({
       {steerTab ? null : <UserMessageDeliveryMarker row={row} />}
       {mediaAboveText ? (
         <div className="relative flex max-w-[80%] justify-end">
-          {steerTab}
           {/* The heading leads the media so screen readers reach it before the images. */}
           <MessageAuthorHeading>{author}</MessageAuthorHeading>
           {mediaBlock}
@@ -1217,7 +1223,6 @@ function UserTimelineRow({
           className="relative flex max-w-[80%] flex-col items-end gap-1"
           onCopyCapture={onBodyCopyCapture}
         >
-          {mediaAboveText ? null : steerTab}
           {mediaAboveText ? null : <MessageAuthorHeading>{author}</MessageAuthorHeading>}
           <UserFileCards
             files={otherUserFiles}
@@ -1229,7 +1234,7 @@ function UserTimelineRow({
       <div
         className={cn(
           "relative min-w-0 max-w-[80%] rounded-2xl text-message-foreground",
-          (mediaAboveText || filesAboveText || row.groupedWithPrevious) && "rounded-tr-md",
+          (blockAboveBubble || row.groupedWithPrevious) && !steerTab && "rounded-tr-md",
           row.groupedWithNext && "rounded-br-md",
           BUBBLE_CHIP_CLASS_NAME,
           userMessage.attribution === "guest"
@@ -1240,14 +1245,13 @@ function UserTimelineRow({
                 (delivery?.state === "unread" ? "message-pending" : "bg-message"),
           !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "p-3",
           // Room for the tab on a one-word message.
-          steerTab &&
-            !blockAboveBubble &&
-            (delivery?.state === "delivered" ? "min-w-28" : "min-w-62"),
+          steerTab && blockAboveBubble && "mt-6.5",
+          steerTab && (delivery?.state === "delivered" ? "min-w-28" : "min-w-62"),
           folded && expanded && "w-full",
         )}
         data-user-message-bubble=""
       >
-        {blockAboveBubble ? null : steerTab}
+        {steerTab}
         {/* Outside the fold so a collapsed message still has a heading to navigate to. */}
         {mediaAboveText || filesAboveText ? null : (
           <MessageAuthorHeading>

@@ -855,6 +855,7 @@ describe("deriveMessagesTimelineRows", () => {
     expect(rows.find((row) => row.kind === "work-live")).toMatchObject({
       entry: { id: "running-command" },
       active: true,
+      summary: expect.stringContaining("Ran 2 commands"),
       groupedEntries: [
         { id: "running-command" },
         { id: "completed-edit" },

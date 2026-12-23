@@ -1,22 +1,29 @@
-import type { ThreadStructureVisibleTurnItem } from "@t3tools/client-runtime/state/shell";
+import { useAtomValue } from "@effect/atom-react";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import { promptTitle } from "@t3tools/client-runtime/state/subagentRuntime";
 import type { TurnChanges } from "@t3tools/client-runtime/state/thread-repositories";
 import type { ThreadSubagentsOverview } from "@t3tools/client-runtime/state/thread-subagents";
-import { turnItemIsWorkspacePreparation } from "@t3tools/client-runtime/state/turn-item-presentation";
 import { commandDisplayText } from "@t3tools/client-runtime/work-log/command-label";
-import type { EnvironmentId, RunId } from "@t3tools/contracts";
+import { workEntryIconName } from "@t3tools/client-runtime/work-log/entry-icon";
+import type { EnvironmentId, RunId, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
 import { BotIcon, CheckIcon, CircleAlertIcon, FileDiffIcon, TerminalIcon } from "lucide-react";
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { tickTextContent } from "~/lib/tickTextContent";
+import { useQuietThreadVisibleTurnItemsValue } from "../../state/entities";
+import { serverEnvironment } from "../../state/server";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
 import { AgentElapsed } from "./AgentElapsed";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import { liveWorkEntryLabel } from "./MessagesTimeline.logic";
 import { ActivitySpinner } from "./StatusDockCard";
+import { type ThreadDockStep, threadDockStep } from "./ThreadDockActivity.logic";
+import { selectRunningTurnRows } from "./threadSelections";
 import { toSubagentElapsedInput } from "./threadSubagentsPanel.logic";
+import { TraceSignal } from "./TraceSignal";
+import { tracePattern } from "./TraceSignal.logic";
 import { formatWorkingTimerNow } from "./TimelineWorkGroupRows.logic";
 
 /** What the thread is busy with, and what its latest run has made so far. */
@@ -27,7 +34,7 @@ export interface ThreadDockActivity {
   readonly startedAt: string | null;
   readonly completed: boolean;
   readonly runId: RunId | null;
-  readonly current: ThreadStructureVisibleTurnItem["item"] | null;
+  readonly workspaceRoot: string | undefined;
   readonly agents: ThreadSubagentsOverview["rows"];
   readonly changes: TurnChanges | null;
   readonly onAgents: () => void;
@@ -36,15 +43,28 @@ export interface ThreadDockActivity {
 
 const MAX_AGENT_ROWS = 4;
 
-/** Shows a step only once it has lasted, so a burst of short ones does not flicker by. */
-function SustainedStep({ step, fallback }: { step: string; fallback: ReactNode }) {
-  const [ready, setReady] = useState(false);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publish only steps that outlast the dwell time
+const STEP_DWELL_MS = 700;
+
+/**
+ * Holds each step long enough to read, then moves to whatever runs by then, so a burst of quick
+ * calls does not flicker by. The gap between two calls keeps the former one.
+ */
+function useSettledStep(step: ThreadDockStep | null): ThreadDockStep | null {
+  const [shown, setShown] = useState({ step, at: 0 });
+  const id = step?.id ?? null;
+  const shownId = shown.step?.id ?? null;
+  const show = useEffectEvent(() => setShown({ step, at: performance.now() }));
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the timer paces steps that change faster than they can be read
   useEffect(() => {
-    const timer = window.setTimeout(() => setReady(true), 1500);
+    if (id === shownId) return;
+    const held = performance.now() - shown.at;
+    const timer = window.setTimeout(
+      show,
+      id === null ? STEP_DWELL_MS : Math.max(0, STEP_DWELL_MS - held),
+    );
     return () => window.clearTimeout(timer);
-  }, []);
-  return ready ? <span data-activity="step">{step}</span> : fallback;
+  }, [id, shownId, shown.at]);
+  return id === shownId ? step : shown.step;
 }
 
 function Diff({ totals }: { totals: TurnChanges["totals"] }) {
@@ -63,32 +83,31 @@ function Diff({ totals }: { totals: TurnChanges["totals"] }) {
 export function ThreadDockActivityFace({
   activity,
   environmentId,
+  threadRef,
   done,
 }: {
   activity: ThreadDockActivity;
   environmentId: EnvironmentId;
+  threadRef: ScopedThreadRef | null;
   done: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
   const ref = useRef<HTMLDivElement>(null);
   const [toggled, setToggled] = useState(false);
-  const { agents, changes, current, startedAt } = activity;
+  const { agents, changes, startedAt } = activity;
+  const windowsHost = useAtomValue(
+    serverEnvironment.configValueAtom(environmentId),
+    (config) => config?.environment.platform.os === "windows",
+  );
+  const rows = useQuietThreadVisibleTurnItemsValue(threadRef, selectRunningTurnRows);
+  const settled = useSettledStep(threadDockStep(rows, activity.runId, m));
+  const step = done || activity.label !== null ? null : settled;
+  const tool = step?.kind === "tool" ? step.entry : null;
   const command =
-    !done &&
-    activity.label === null &&
-    current?.type === "command_execution" &&
-    !turnItemIsWorkspacePreparation(current)
-      ? commandDisplayText(current.input)
+    tool?.itemType === "command_execution" && tool.command
+      ? commandDisplayText(tool.command)
       : null;
-  const step =
-    done || activity.label !== null
-      ? null
-      : current?.type === "reasoning"
-        ? gt`Thinking`
-        : current?.type === "assistant_message"
-          ? gt`Writing`
-          : null;
   const detail = command !== null || changes !== null || agents.length > 0;
   const open = toggled && detail;
   const closeOnOutsidePress = useEffectEvent((event: PointerEvent) => {
@@ -109,7 +128,15 @@ export function ThreadDockActivityFace({
 
   const files = changes?.totals.count ?? 0;
   const fileLabel = files === 1 ? gt`1 file changed` : gt`${{ count: files }} files changed`;
-  const working = activity.label ?? gt({ context: "the agent is working" })`Working`;
+  const working =
+    activity.label ??
+    (tool
+      ? liveWorkEntryLabel(tool, activity.workspaceRoot, true, m, windowsHost)
+      : step?.kind === "thinking"
+        ? gt`Thinking`
+        : step?.kind === "writing"
+          ? gt`Writing`
+          : gt({ context: "the agent is working" })`Working`);
   const label = !done
     ? working
     : changes
@@ -213,7 +240,9 @@ export function ThreadDockActivityFace({
           aria-expanded={detail ? open : undefined}
           onClick={() => setToggled(!open)}
         >
-          {!done ? (
+          {tool ? (
+            <TraceSignal pattern={tracePattern(workEntryIconName(tool))} live />
+          ) : !done ? (
             <ActivitySpinner />
           ) : changes ? (
             <FileDiffIcon aria-hidden />
@@ -221,11 +250,7 @@ export function ThreadDockActivityFace({
             <BotIcon aria-hidden />
           )}
           <span key={label} className="max-w-72 truncate">
-            {step !== null && !open ? (
-              <SustainedStep key={step} step={step} fallback={label} />
-            ) : (
-              label
-            )}
+            {label}
           </span>
           {done ? (
             changes ? (

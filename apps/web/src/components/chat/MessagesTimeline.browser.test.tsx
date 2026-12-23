@@ -513,7 +513,7 @@ describe("MessagesTimeline work rows", () => {
     await vi.waitFor(() => expect(distanceFromEnd()).toBeLessThan(2));
   });
 
-  it("shows one live line, and a thought as plain text without a Thinking label", async () => {
+  it("counts the live calls on one line, and shows a thought as plain text without a label", async () => {
     const runId = RunId.make("live-run");
     const step = (id: string, entry: object) =>
       work(id, { runId, tone: "tool", toolLifecycleStatus: "inProgress", ...entry } as never);
@@ -547,8 +547,8 @@ describe("MessagesTimeline work rows", () => {
         ]}
       />,
     );
-    expect(screen.text()).toContain("Running sleep");
-    expect(screen.text()).not.toContain("Read");
+    expect(screen.text()).toContain("Ran 1 command and read 1 file");
+    expect(screen.text()).not.toContain("sleep");
 
     await screen.rerender(<MessagesTimeline {...props} timelineEntries={[thought]} />);
     expect(screen.text()).toContain("The rows come from the sidebar.");
@@ -2797,6 +2797,37 @@ it("labels a steer with a tab on its bubble and keeps its actions under it", asy
   const copy = [...bubble.parentElement!.querySelectorAll("button")].at(-1)!;
   expect(bubble.contains(copy)).toBe(false);
   expect(copy.getBoundingClientRect().top).toBeGreaterThan(bubble.getBoundingClientRect().bottom);
+
+  // A picture can be narrower than the tab, so the tab stays on the text below it.
+  const attachments = [
+    {
+      type: "image",
+      id: "tall",
+      name: "tall.svg",
+      mimeType: "image/svg+xml",
+      sizeBytes: 1,
+      previewUrl: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="300"/>')}`,
+    },
+  ] as never;
+  await screen.rerender(
+    <MessagesTimeline
+      {...baseProps()}
+      timelineEntries={[
+        message("ok", { inputIntent: "steer", attachments }, "with-text"),
+        message("Reading it.", { role: "assistant" }, "between"),
+        message("", { inputIntent: "steer", attachments }, "picture-only"),
+      ]}
+    />,
+  );
+  const [onText, alone] = screen.container.querySelectorAll<HTMLElement>(
+    '[data-user-message-intent="steer"]',
+  );
+  const textBubble = onText!.closest<HTMLElement>("[data-user-message-bubble]")!;
+  expect(textBubble.querySelector("img")).toBeNull();
+  expect(onText!.getBoundingClientRect().left).toBeGreaterThan(
+    textBubble.getBoundingClientRect().left,
+  );
+  expect(alone!.closest("[data-user-message-bubble]")).toBeNull();
 });
 
 it("renders lone in-progress tools on settled failed turns in WorkGroupSection", async () => {

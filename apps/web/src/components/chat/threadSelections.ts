@@ -137,3 +137,7 @@ export const selectCompactionRows = (rows: Rows) =>
 
 export const selectHasDeferredTurnWork = (rows: Rows) =>
   rows.some((row) => row.item.deferredWork?.deferredTurn === true);
+
+/** What the thread is doing at this moment, for the pill that names it. */
+export const selectRunningTurnRows = (rows: Rows) =>
+  rows.filter(({ item }) => item.status === "running");

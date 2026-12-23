@@ -27,7 +27,7 @@ const WORKING = {
   startedAt: null,
   completed: false,
   runId: null,
-  current: null,
+  workspaceRoot: undefined,
   agents: [],
   changes: null,
   onAgents: vi.fn(),

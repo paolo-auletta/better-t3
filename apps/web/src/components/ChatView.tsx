@@ -3936,9 +3936,9 @@ export default function ChatView(props: ChatViewProps) {
         startedAt: activeWorkStartedAt,
         completed: activeLatestRun?.status === "completed",
         runId: dockRunId,
+        workspaceRoot: activeWorkspaceRoot,
         ...threadDockRun({
           runId: dockRunId,
-          items: serverConversationRows,
           checkpoints: turnDiffSummaries,
           agents:
             activeThreadId === null || subagentsOwnerRef === null

@@ -2399,7 +2399,6 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
     <div className="group/timeline-row border-b border-border/60 pb-2 pe-0.5 pt-1">
       <div className="relative flex items-center gap-1">
         <WorkDisclosure
-          hoverChevron
           expanded={row.expanded}
           loading={loading}
           onToggle={toggle}

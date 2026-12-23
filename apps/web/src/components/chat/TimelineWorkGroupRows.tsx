@@ -1,4 +1,3 @@
-import { workEntryIconName } from "@t3tools/client-runtime/work-log/entry-icon";
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
 import { workEntryDisplayIndicatesToolFailure } from "../../session-logic";
 import { WorkLogButton, WorkLogList, WorkLogRow } from "./WorkLog";
@@ -13,7 +12,6 @@ import { useStableCallback } from "~/hooks/useStableCallback";
 import { observeResize } from "~/lib/observeResize";
 import { tickTextContent } from "~/lib/tickTextContent";
 import { TraceSignal } from "./TraceSignal";
-import { tracePattern } from "./TraceSignal.logic";
 import { T, useGT, useMessages, plural, part } from "gt-react";
 import { memo, use, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
@@ -23,7 +21,6 @@ import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { getVirtualizedScrollFadeClassName } from "../ui/scroll-area";
 import {
-  liveWorkEntryLabel,
   resolveWorkGroupScrollIndex,
   shouldFollowWorkGroupAppend,
   workEntryIsVisibleInGroup,
@@ -44,13 +41,7 @@ import {
 } from "./timelineRowContext";
 import { TimelineRowTimestamp } from "./TimelineRowParts";
 import { failedToolIconClassName } from "./TimelineToolActivityIcon";
-import {
-  ReasoningTraceContent,
-  SimpleWorkEntryRow,
-  ThreadReadLabel,
-  threadReadLabel,
-  useThreadReadTarget,
-} from "./TimelineWorkEntryRow";
+import { ReasoningTraceContent, SimpleWorkEntryRow } from "./TimelineWorkEntryRow";
 import { liveThoughtTail, thoughtPreviewMarkdown } from "./TimelineWorkEntryRow.logic";
 import { formatWorkingTimerNow } from "./TimelineWorkGroupRows.logic";
 
@@ -345,21 +336,18 @@ const workEntryKey = (entry: TimelineWorkEntry) => entry.id;
 export function WorkDisclosure({
   expanded,
   loading,
-  hoverChevron,
   onToggle,
   agents,
   label,
 }: {
   expanded: boolean;
   loading?: boolean;
-  hoverChevron?: boolean;
   onToggle: () => void;
   agents: Extract<TimelineRow, { kind: "turn-fold" }>["agents"];
   label: ReactNode;
 }) {
   const gt = useGT();
   const count = agents?.running ?? 0;
-  const Chevron = expanded ? ChevronDownIcon : ChevronRightIcon;
   return (
     <button
       type="button"
@@ -379,13 +367,7 @@ export function WorkDisclosure({
           </>
         ) : null}
       </span>
-      <Chevron
-        className={cn(
-          "size-3.5 shrink-0",
-          hoverChevron &&
-            "opacity-0 group-hover/disclosure:opacity-100 group-focus-visible/disclosure:opacity-100",
-        )}
-      />
+      <DisclosureChevron expanded={expanded} />
     </button>
   );
 }
@@ -524,7 +506,25 @@ export function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
   );
 }
 
-/** One line for what the agent does now, under its latest thought. Opening it lists the group. */
+/** Shown on hover, on focus and while open, so closed rows read as plain text. */
+function DisclosureChevron({ expanded }: { expanded: boolean }) {
+  const Chevron = expanded ? ChevronDownIcon : ChevronRightIcon;
+  return (
+    <Chevron
+      aria-hidden
+      className={cn(
+        "size-3.5 shrink-0",
+        !expanded &&
+          "opacity-0 transition-opacity group-hover/disclosure:opacity-100 group-focus-visible/disclosure:opacity-100 group-hover/timeline-row:opacity-100 group-focus-visible/timeline-row:opacity-100 pointer-coarse:opacity-100",
+      )}
+    />
+  );
+}
+
+/**
+ * The agent's latest thought over a count of the calls it made. The pill above the composer names
+ * the running one; opening this row lists them all.
+ */
 export function LiveWorkEntryTimelineRow({
   row,
 }: {
@@ -532,33 +532,21 @@ export function LiveWorkEntryTimelineRow({
 }) {
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
-  const m = useMessages();
-  const threadTarget = useThreadReadTarget(
-    row.entry,
-    ctx.activeThreadEnvironmentId,
-    ctx.threadRef !== null,
-  );
   const item = row.entry.projectedItem?.item;
   const pendingApproval =
     item?.type === "approval_request" ? ctx.pendingApprovals.get(item.requestId) : undefined;
   if (pendingApproval) return <TimelinePendingApprovalRow approval={pendingApproval} />;
 
-  const isReasoning = row.entry.itemType === "reasoning";
-  const label = isReasoning
-    ? row.active
-      ? gt`Thinking`
-      : gt`Thought`
-    : liveWorkEntryLabel(row.entry, ctx.workspaceRoot, row.active, m, ctx.windowsHost);
-  const threadLabel = threadReadLabel(label, row.entry, threadTarget, m);
+  const label = row.summary ?? (row.active ? gt`Thinking` : gt`Thought`);
   const thought = row.expanded ? "" : liveThoughtTail(row.thought?.detail ?? "");
   const failed = workEntryDisplayIndicatesToolFailure(row.entry);
   return (
     <button
       type="button"
-      className="flex w-full max-w-full cursor-pointer flex-col items-start rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+      className="group/disclosure flex w-full max-w-full cursor-pointer flex-col items-start rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
       aria-label={
         failed
-          ? gt`${{ label: `${thought ? `${thought} ` : ""}${threadLabel?.text ?? label}` }}, tool call failed`
+          ? gt`${{ label: `${thought ? `${thought} ` : ""}${label}` }}, tool call failed`
           : undefined
       }
       aria-expanded={row.expanded}
@@ -583,20 +571,20 @@ export function LiveWorkEntryTimelineRow({
           </span>
         </span>
       ) : null}
-      {thought && isReasoning ? null : (
+      {thought && row.summary === null ? null : (
         <WorkLogRow
           icon={
-            isReasoning ? undefined : (
+            row.summary === null ? undefined : (
               <TraceSignal
-                pattern={tracePattern(workEntryIconName(row.entry))}
-                live={row.active && !failed}
+                pattern="group"
                 className={failed ? failedToolIconClassName : undefined}
               />
             )
           }
           label={
-            <span className={cn("block truncate", isReasoning ? "px-0.5" : "text-foreground/85")}>
-              {threadLabel ? <ThreadReadLabel label={threadLabel} linked={false} /> : label}
+            <span className="flex min-w-0 items-center gap-1">
+              <span className={cn("truncate", row.summary === null && "px-0.5")}>{label}</span>
+              <DisclosureChevron expanded={row.expanded} />
             </span>
           }
         />
@@ -615,7 +603,6 @@ export function WorkGroupToggleTimelineRow({
 }) {
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
-  const Chevron = row.expanded ? ChevronDownIcon : ChevronRightIcon;
   return (
     <WorkLogButton
       aria-label={row.hasFailure ? gt`${{ label: row.summary }}, tool call failed` : row.summary}
@@ -630,7 +617,7 @@ export function WorkGroupToggleTimelineRow({
       label={
         <span className="flex min-w-0 items-center gap-1">
           <span className="truncate">{row.summary}</span>
-          <Chevron aria-hidden className="size-3.5 shrink-0" />
+          <DisclosureChevron expanded={row.expanded} />
         </span>
       }
       trailing={

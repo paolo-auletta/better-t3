@@ -628,6 +628,8 @@ type MessagesTimelineRowContent =
       groupId: string;
       expanded: boolean;
       active: boolean;
+      /** Every call of the group, the running one included; null while it only holds thoughts. */
+      summary: string | null;
       thought?: WorkLogEntry;
     }
   | {
@@ -2276,6 +2278,10 @@ export function deriveMessagesTimelineRows(
   const latestThoughtEntry = visibleActiveToolEntries.findLast(
     (entry) => entry.entry.itemType === "reasoning" && (entry.entry.detail?.trim() ?? "") !== "",
   );
+  const liveGroupSummary = (entries: ReadonlyArray<WorkLogEntry>) =>
+    entries.every((entry) => entry.itemType === "reasoning")
+      ? null
+      : summarizeToolGroup(entries, resolve, input.locale).summary;
   const activeWorkPlacementEntryId = latestVisibleToolEntry?.id;
   const activeWorkRow =
     activeWorkAnchor && latestVisibleToolEntry && !latestToolFailed
@@ -2292,6 +2298,7 @@ export function deriveMessagesTimelineRows(
             groupId,
             expanded: input.expandedWorkGroupIds?.has(groupId) ?? false,
             active: latestToolKeepsActivityLive,
+            summary: liveGroupSummary(visibleActiveToolEntries.map((entry) => entry.entry)),
             ...(latestThoughtEntry ? { thought: latestThoughtEntry.entry } : {}),
           };
         })()
@@ -2663,6 +2670,7 @@ export function deriveMessagesTimelineRows(
             groupId,
             expanded,
             active: true,
+            summary: liveGroupSummary(visibleGroupedEntries),
           });
           hasActivityRow = true;
           if (expanded) {
@@ -3560,6 +3568,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.groupId === bw.groupId &&
         a.expanded === bw.expanded &&
         a.active === bw.active &&
+        a.summary === bw.summary &&
         Equal.equals(a.entry, bw.entry) &&
         sameWorkEntries(a.groupedEntries, bw.groupedEntries)
       );
