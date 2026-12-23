@@ -139,6 +139,8 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   const placement = props.badgePlacement ?? (compact ? "inline" : "overlap");
   const corner = placement === "corner";
   const inline = placement === "inline";
+  // On a 14px logo the full-size tab would hide it.
+  const small = compact && placement === "overlap";
   const initialsTab =
     !isCustomEndpoint && props.showBadge && badgeContent === "initials" ? (
       <span
@@ -150,12 +152,12 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
             : "text-foreground",
         )}
         style={{
-          height: rem(tab.height),
+          height: rem(small ? 9 : tab.height),
           ...(corner
             ? { width: rem(tab.cornerWidth) }
-            : { padding: `0 ${rem(compact ? 2.5 : tab.paddingHorizontal)}` }),
-          borderRadius: rem(tab.borderRadius),
-          fontSize: rem(tab.fontSize),
+            : { padding: `0 ${rem(small ? 1.5 : compact ? 2.5 : tab.paddingHorizontal)}` }),
+          borderRadius: rem(small ? 3 : tab.borderRadius),
+          fontSize: rem(small ? 7 : tab.fontSize),
           boxShadow: `0 0 0 ${rem(tab.ring)} ${indicatorBackground}`,
           ...(accentColor
             ? {}
@@ -167,7 +169,7 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
             ? { marginLeft: rem(-tab.overlap), marginBottom: rem(-tab.drop) }
             : corner
               ? { left: `calc(100% - ${rem(tab.overlap)})`, bottom: rem(-tab.drop) }
-              : { right: rem(compact ? -5 : -2), bottom: rem(-4) }),
+              : { right: rem(small ? -3 : -2), bottom: rem(small ? -3 : -4) }),
         }}
         aria-hidden
       >

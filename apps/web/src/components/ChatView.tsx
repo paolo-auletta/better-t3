@@ -8,16 +8,14 @@ import { msg, useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { resolveThreadOrigin } from "@t3tools/client-runtime/thread-origin";
 import { createPortal } from "react-dom";
 import { useThreadTitle } from "../state/threadTitles";
-import { ThreadStatusDock, type ThreadDockActivity } from "./chat/ThreadStatusDock";
+import type { ThreadDockActivity } from "./chat/ThreadDockActivity";
+import { threadDockRun } from "./chat/ThreadDockActivity.logic";
+import { ThreadStatusDock } from "./chat/ThreadStatusDock";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
-import {
-  ScrollToEndButton,
-  ThreadContextDropOverlay,
-  WorkspaceFileDropOverlay,
-} from "./chat/TimelineOverlays";
+import { ThreadContextDropOverlay, WorkspaceFileDropOverlay } from "./chat/TimelineOverlays";
 import { threadContextDropZoneProps } from "./chat/threadContextDrag";
 import { usePasteToFocusComposer } from "./chat/usePasteToFocusComposer";
 import { useFocusComposerOnThreadOpen } from "./chat/useFocusComposerOnThreadOpen";
@@ -69,6 +67,7 @@ import {
   ThreadWorkspaceMutationIdProvider,
 } from "./chat/ThreadWorkspaceReaders";
 import {
+  deriveThreadSubagentsOverview,
   filterNonRolledBackSubagentShells,
   hasAnyThreadSubagents,
   partitionProjectionSubagents,
@@ -366,6 +365,7 @@ import {
   useSubagentChildShellsComplete,
   useQuietThreadShell,
   useQuietThreadShellSelector,
+  useHiddenThreadKeys,
   useReopenedRemoteTasks,
   useThreadCheckpointSummaries,
 } from "../state/entities";
@@ -395,7 +395,6 @@ import { ThreadTimeline } from "./chat/ThreadTimeline";
 import { NativeChildWorkDialog } from "./chat/NativeChildWorkDialog";
 import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
-import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
 import { useSideChat } from "./chat/useSideChat";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
@@ -1005,7 +1004,6 @@ export default function ChatView(props: ChatViewProps) {
   const [composerReservedHeight, setComposerReservedHeight] = useState(0);
   const composerReservedHeightRef = useRef(0);
   const composerExpandedHeightRef = useRef(0);
-  const [scrollToEndClearance, setScrollToEndClearance] = useState(0);
   const fanoutSelectionsAtom = draftFanoutSelectionsAtom(routeThreadKey);
   const { sendInFlight: sendInFlightRef } = draftSendState(routeThreadKey);
   const multipleModelSelections = useAtomValue(fanoutSelectionsAtom);
@@ -2188,17 +2186,6 @@ export default function ChatView(props: ChatViewProps) {
   const dockedApprovals = pendingApprovals.filter(
     (approval) => !heldApprovalRequestIds.has(approval.requestId),
   );
-  const dockActivity: ThreadDockActivity | null = isPreparingWorktree
-    ? { kind: "setup", label: null, startedAt: activeWorkStartedAt }
-    : isWorking
-      ? {
-          kind: isCompacting ? "compacting" : "working",
-          label: providerStartingRun?.providerStartingLabelMsg
-            ? messages(providerStartingRun.providerStartingLabelMsg)
-            : null,
-          startedAt: activeWorkStartedAt,
-        }
-      : null;
   const [composerContextHost, setComposerContextHost] = useState<HTMLElement | null>(null);
   const showComposerContextStrip = !embedded && activeProject !== null && !showProviderSubagentBar;
   const terminalShortcutLabelOptions = {
@@ -2811,26 +2798,6 @@ export default function ChatView(props: ChatViewProps) {
       composerReservedHeightRef.current = reservedHeight;
       setComposerReservedHeight(reservedHeight);
     }
-    const mainSurface = composerOverlayElement?.querySelector<HTMLElement>(
-      '[data-chat-composer-main-surface="true"]',
-    );
-    const button =
-      composerOverlayElement?.parentElement?.querySelector<HTMLElement>("[data-scroll-to-end]");
-    const clearance =
-      composerOverlayElement && mainSurface && button
-        ? resolveScrollToEndClearance({
-            overlayHeight: nextHeight,
-            mainSurfaceTop: mainSurface.getBoundingClientRect().top,
-            button: button.getBoundingClientRect(),
-            attachments: Array.from(
-              composerOverlayElement.querySelectorAll<HTMLElement>(
-                '[data-composer-banner-surface="attached"]',
-              ),
-              (element) => element.getBoundingClientRect(),
-            ),
-          })
-        : nextHeight;
-    setScrollToEndClearance(clearance);
   };
   const publishComposerOverlayHeightStable = useStableCallback(publishComposerOverlayHeight);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the composer overlay element before paint for a new thread or composer mount
@@ -3952,6 +3919,44 @@ export default function ChatView(props: ChatViewProps) {
         message.inputIntent === "queued_turn" &&
         !serverProjection?.messages.some((committed) => committed.id === message.id),
     );
+  const hiddenThreadKeys = useHiddenThreadKeys();
+  const threadIsWorking = isPreparingWorktree || isWorking;
+  const dockRunId = activeRuntime?.activeRunId ?? activeActivityRun?.runId ?? null;
+  const dockActivity: ThreadDockActivity | null = isDraftHeroState
+    ? null
+    : {
+        working: threadIsWorking,
+        label: isPreparingWorktree
+          ? gt`Setting up worktree`
+          : isCompacting
+            ? gt`Compacting`
+            : providerStartingRun?.providerStartingLabelMsg
+              ? messages(providerStartingRun.providerStartingLabelMsg)
+              : null,
+        startedAt: activeWorkStartedAt,
+        completed: activeLatestRun?.status === "completed",
+        runId: dockRunId,
+        ...threadDockRun({
+          runId: dockRunId,
+          items: serverConversationRows,
+          checkpoints: turnDiffSummaries,
+          agents:
+            activeThreadId === null || subagentsOwnerRef === null
+              ? []
+              : deriveThreadSubagentsOverview({
+                  currentThreadId: activeThreadId,
+                  projection: serverProjection,
+                  shells: childSubagentShells,
+                  reopenedRemoteTaskIds: reopenedRemoteTasks,
+                  childShellsComplete: subagentChildShellsComplete,
+                  resolve: messages,
+                  isThreadHidden: (id) =>
+                    hiddenThreadKeys.has(scopedThreadKey({ environmentId, threadId: id })),
+                }).rows,
+        }),
+        onAgents: () => addSubagentsSurfaceStable(),
+        onChanges: diffAvailable ? () => openChangesFromThreadPanelStable() : undefined,
+      };
   const scrollToEndSummary =
     [
       childInputNow?.waitingLabel ?? null,
@@ -4430,14 +4435,6 @@ export default function ChatView(props: ChatViewProps) {
                     : { historyControls: threadHistoryControls })}
                 />
               </ThreadWorkspaceMutationIdProvider>
-
-              {showScrollToBottom && !isThreadFindActive && (
-                <ScrollToEndButton
-                  bottom={scrollToEndClearance + 4}
-                  summary={scrollToEndSummary}
-                  onScrollToEnd={() => scrollToEnd(true)}
-                />
-              )}
             </div>
 
             <div
@@ -4505,7 +4502,12 @@ export default function ChatView(props: ChatViewProps) {
                       canOperateThread={canOperateThread}
                       onRespondToApproval={onRespondToApprovalStable}
                       onOpenThread={onOpenRelatedThreadStable}
-                      activity={isDraftHeroState ? null : dockActivity}
+                      activity={dockActivity}
+                      scroll={
+                        showScrollToBottom && !isThreadFindActive
+                          ? { summary: scrollToEndSummary, onClick: () => scrollToEnd(true) }
+                          : null
+                      }
                     />
                     <div className="pointer-events-auto relative">
                       <ComposerSurface.Shell>
@@ -4662,7 +4664,7 @@ export default function ChatView(props: ChatViewProps) {
                                 questionHost={questionHost}
                                 noticeHost={noticeHost}
                                 speechHost={speechHost}
-                                threadIsWorking={dockActivity !== null}
+                                threadIsWorking={threadIsWorking}
                                 promptRef={promptRef}
                                 composerImagesRef={composerImagesRef}
                                 composerFilesRef={composerFilesRef}

@@ -1,0 +1,277 @@
+/* The status pill above the composer. Its surface, sizes, spinner and motion are ported from
+   refurnish (https://github.com/maria-rcks/refurnish, MIT): one frame stays mounted, follows the
+   size of what it holds, and turns from one state into the next. */
+
+/* Leave the last message clear of the pill, or of the whole card while it waits for an answer. */
+[data-chat-composer-overlay]:not(.inset-0):is(
+    :has([data-activity="frame"][data-paired]),
+    :has([data-activity="frame"] [data-dock-speech])
+  ) {
+  padding-top: calc(var(--status-dock-height, 32px) + 8px);
+}
+[data-activity="anchor"] {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(100% + 8px);
+  z-index: 20;
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+  container-type: inline-size;
+}
+[data-activity="frame"],
+[data-dock-notice],
+[data-chat-composer-overlay] [data-slot="composer-banner"] {
+  background: color-mix(in srgb, var(--foreground) 4.6%, var(--background));
+  color: var(--foreground);
+  font-size: 12px;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--foreground) 10%, transparent),
+    0 2px 8px #0001;
+}
+[data-activity="frame"] {
+  pointer-events: auto;
+  position: relative;
+  max-width: 100%;
+  overflow: clip;
+  border-radius: 16px;
+  --pill-move: 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ring: color-mix(in srgb, var(--foreground) 45%, transparent);
+  transform-origin: bottom center;
+  transition:
+    opacity 150ms ease,
+    transform var(--pill-move),
+    width var(--pill-move),
+    height 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-radius 220ms ease;
+}
+[data-activity="frame"]:not([data-visible], :has([data-dock-speech])) {
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(3px) scale(0.94);
+  visibility: hidden;
+  transition-property: opacity, transform, visibility;
+  transition-duration: 140ms;
+}
+@starting-style {
+  [data-activity="frame"] {
+    opacity: 0;
+    transform: translateY(3px) scale(0.94);
+  }
+}
+[data-activity="frame"]:has([data-activity="details"], [data-dock-card][data-open]) {
+  border-radius: 18px;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--foreground) 10%, transparent),
+    0 4px 18px #0002;
+}
+[data-activity="inner"] {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 100cqi;
+}
+/* Dictation takes the pill from what the thread is doing, never from what waits for an answer. */
+[data-activity="inner"]:has([data-dock-speech]) > [data-dock-face]:has([data-thread-status]) {
+  display: none;
+}
+[data-thread-status][data-expanded] {
+  width: min(308px, 100cqi);
+}
+[data-thread-status][data-expanded="wide"] {
+  width: min(352px, 100cqi);
+}
+[data-dock-card][data-open] {
+  width: min(464px, 100cqi);
+}
+[data-dock-card][data-open][data-wide] {
+  width: min(576px, 100cqi);
+}
+[data-activity="summary"],
+[data-activity="main"],
+[data-activity="arrow"],
+[data-activity="row"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  gap: 8px;
+  white-space: nowrap;
+}
+[data-activity="summary"] {
+  height: 32px;
+  gap: 0;
+  font-weight: 500;
+}
+/* While the scroll arrow shows, equal space on both sides keeps the label moving with the frame. */
+[data-activity="frame"][data-scroll]:is([data-paired], :has([data-dock-speech]))
+  [data-activity="summary"] {
+  --arrow-half: 15.5px;
+  &::before,
+  &::after {
+    content: "";
+    flex: none;
+    width: var(--arrow-half);
+  }
+  & > * {
+    translate: calc(-1 * var(--arrow-half));
+  }
+  &:dir(rtl) > * {
+    translate: var(--arrow-half);
+  }
+}
+[data-activity="summary"] > * {
+  transition: translate 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+[data-activity="main"] {
+  flex: 1 1 auto;
+  height: 100%;
+  padding-inline: 13px;
+  border-radius: 999px;
+}
+[data-activity="main"]:has([data-activity="spark"]) {
+  padding-inline-start: 15px;
+}
+:is([data-thread-status][data-expanded], [data-dock-card][data-open]) [data-activity="main"] {
+  border-radius: 0;
+}
+button[data-activity="main"]:enabled,
+[data-activity="arrow"],
+[data-activity="row"]:not(:disabled) {
+  cursor: pointer;
+}
+[data-activity="frame"]
+  :is([data-activity="main"], [data-activity="arrow"], [data-activity="row"]) {
+  outline: none;
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+}
+[data-activity="arrow"] {
+  position: absolute;
+  inset-inline-end: 3px;
+  bottom: 3px;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  transition:
+    opacity 160ms ease,
+    transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    visibility 160ms;
+}
+[data-activity="frame"]:not([data-scroll]) > [data-activity="arrow"],
+[data-activity="frame"]:not([data-paired], :has([data-dock-speech])) > [data-activity="arrow"] {
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transform: scale(0.65);
+}
+[data-activity="row"]:enabled:hover,
+button[data-activity="main"]:enabled:hover,
+[data-activity="arrow"]:hover {
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+[data-activity="main"] svg,
+[data-activity="arrow"] svg,
+[data-activity="row"] > svg,
+[data-activity="command"] > svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+[data-activity="main"] > span {
+  line-height: 16px;
+}
+[data-activity="elapsed"] {
+  flex-shrink: 0;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+[data-activity="details"] {
+  margin-inline: 10px;
+  padding-block: 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--foreground) 9%, transparent);
+}
+[data-dock-card][data-open] > [data-activity="summary"] {
+  border-top: 1px solid color-mix(in srgb, var(--foreground) 9%, transparent);
+}
+[data-activity="row"] {
+  width: 100%;
+  height: 29px;
+  padding-inline: 4px;
+  justify-content: start;
+  gap: 9px;
+  border-radius: 8px;
+}
+[data-activity="row"] > svg,
+[data-activity="command"] > svg {
+  color: var(--muted-foreground);
+}
+[data-activity="command"] {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin-block: 3px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--foreground) 4.5%, transparent);
+  color: var(--muted-foreground);
+  line-height: 16px;
+}
+[data-activity="command"] code {
+  font-size: 11px;
+}
+[data-activity="spark"] {
+  display: inline-block;
+  flex: none;
+  position: relative;
+  width: 15px;
+  height: 15px;
+  color: color-mix(in srgb, var(--foreground) 80%, var(--background));
+  animation: activity-spark-spin 1.45s steps(10) infinite;
+}
+[data-activity="spark"] > i {
+  position: absolute;
+  left: 6.6px;
+  top: 0;
+  width: 1.65px;
+  height: 3.7px;
+  background: currentColor;
+  border-radius: 3px;
+  transform-origin: 50% 7.5px;
+}
+@keyframes activity-spark-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes activity-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-activity="main"],
+  [data-activity="main"] > .truncate,
+  [data-activity="step"],
+  [data-activity="details"],
+  [data-dock-card] {
+    animation: activity-reveal 180ms ease-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-activity="frame"],
+  [data-activity="summary"] > *,
+  [data-activity="arrow"] {
+    transition: none;
+  }
+  [data-activity="spark"] {
+    animation: none;
+  }
+}

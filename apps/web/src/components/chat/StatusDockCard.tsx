@@ -1,20 +1,23 @@
 import { ChevronDownIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
+import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
+import "./StatusDock.css";
 
-/** The one surface of everything that shows above the composer. */
+/** The surface of a notice, which stands on its own between the status pill and the composer. */
 export const DOCK_SURFACE_CLASS =
-  "pointer-events-auto mx-auto max-w-full overflow-hidden border border-border bg-card text-foreground shadow-lg shadow-black/20 dark:bg-(--surface-raised)";
+  "pointer-events-auto mx-auto max-w-full overflow-hidden text-foreground";
 
-/** What the thread is doing, in a pill above the composer. */
+/** A notice in a pill of its own, such as read aloud. */
 export function StatusDockPill({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
+      data-dock-notice=""
       className={cn(
         DOCK_SURFACE_CLASS,
-        "flex h-8 w-fit select-none items-center gap-2 rounded-full px-3.5 text-sm",
+        "flex h-8 w-fit select-none items-center gap-2 rounded-full px-3.5",
         className,
       )}
       {...props}
@@ -22,9 +25,37 @@ export function StatusDockPill({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
+export function ActivitySpinner() {
+  return (
+    <span aria-hidden data-activity="spark">
+      {Array.from({ length: 10 }, (_, i) => (
+        <i key={i} style={{ transform: `rotate(${i * 36}deg)`, opacity: 0.22 + i * 0.086 }} />
+      ))}
+    </span>
+  );
+}
+
+/** Sizes the frame to its natural content, never to its own animated box. */
+export function measureDock(content: HTMLDivElement | null) {
+  const frame = content?.parentElement;
+  if (!content || !frame) return;
+  const overlay = frame.closest<HTMLElement>("[data-chat-composer-overlay]");
+  const measure = () => {
+    // Emptied, the frame fades out at the size it had.
+    if (content.offsetHeight === 0) return;
+    frame.style.width = `${content.offsetWidth}px`;
+    frame.style.height = `${content.offsetHeight}px`;
+    // An opened activity lies over the messages; a card that waits for an answer must not hide them.
+    const covers = content.querySelector("[data-thread-status]") !== null;
+    overlay?.style.setProperty("--status-dock-height", `${covers ? 32 : content.offsetHeight}px`);
+  };
+  measure();
+  return observeResize(content, measure);
+}
+
 /**
- * Something the thread waits on the user for, above the composer: the request with its answers,
- * over a bar that names it. Closed, only the bar stays, as a pill.
+ * Something the thread waits on the user for: the request with its answers, over a bar that names
+ * it. Closed, only the bar stays. The dock's frame draws the surface around it.
  */
 export function StatusDockCard({
   icon,
@@ -48,35 +79,33 @@ export function StatusDockCard({
 }) {
   return (
     <Collapsible
-      render={
-        <div
-          className={cn(
-            DOCK_SURFACE_CLASS,
-            "group/dock w-fit rounded-2xl data-open:w-full",
-            wide ? "data-open:max-w-xl" : "data-open:max-w-116",
-          )}
-        />
-      }
+      data-dock-card=""
+      data-wide={wide ? "" : undefined}
+      className="group/dock"
       {...props}
     >
-      <CollapsiblePanel>{children}</CollapsiblePanel>
-      <div className="relative flex h-8 items-center justify-center group-data-open/dock:border-t group-data-open/dock:border-border/60 group-data-open/dock:bg-foreground/4">
+      {/* The frame moves to the new size, so the panel itself must not. */}
+      <CollapsiblePanel animate={false}>
+        <div className="text-sm">{children}</div>
+      </CollapsiblePanel>
+      <div data-activity="summary">
         <CollapsibleTrigger
           type="button"
-          className="flex h-full min-w-0 flex-1 select-none items-center justify-center gap-2 px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&>svg]:size-4 [&>svg]:shrink-0"
+          data-activity="main"
+          className="select-none"
           title={toggleTitle}
         >
           {icon}
-          <span className="min-w-0 truncate">{label}</span>
+          <span className="truncate">{label}</span>
           {position ? (
             <span className="shrink-0 text-muted-foreground tabular-nums">{position}</span>
           ) : null}
           <ChevronDownIcon
             aria-hidden
-            className="size-3.5! text-muted-foreground transition-transform duration-150 group-not-data-open/dock:rotate-180 motion-reduce:transition-none"
+            className="text-muted-foreground group-not-data-open/dock:rotate-180"
           />
         </CollapsibleTrigger>
-        {actions ? <div className="absolute end-1.5 flex items-center">{actions}</div> : null}
+        {actions ? <span className="flex shrink-0 items-center pe-1">{actions}</span> : null}
       </div>
     </Collapsible>
   );

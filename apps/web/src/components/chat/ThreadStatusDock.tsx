@@ -7,8 +7,10 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import { PUSH_HOOKS_APPROVAL_LABEL } from "@t3tools/client-runtime/state/thread-requests";
-import { msg, T, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages } from "gt-react";
 import {
+  ArrowDownIcon,
+  ChevronDownIcon,
   KeyRoundIcon,
   LinkIcon,
   MessageSquareIcon,
@@ -16,10 +18,8 @@ import {
   ShieldIcon,
   type LucideIcon,
 } from "lucide-react";
-import { useState, type Ref } from "react";
-import type { MessageResolver } from "~/i18n/messages";
+import { memo, useEffect, useState, type ReactNode, type Ref } from "react";
 import { cn } from "~/lib/utils";
-import { tickTextContent } from "~/lib/tickTextContent";
 import type { PendingApproval } from "../../session-logic";
 import { useQuietThreadVisibleTurnItemsValue } from "../../state/entities";
 import { childThreadApprovalsAtom } from "../../state/threads";
@@ -31,19 +31,10 @@ import { HandoffRequestCard } from "./HandoffRequestCard";
 import { LinkRequestCard } from "./LinkRequestCard";
 import type { PendingRequestItem } from "./pendingRequestItems";
 import { SecretRequestCard } from "./SecretRequestCard";
-import { StatusDockCard, StatusDockPill } from "./StatusDockCard";
+import { measureDock, StatusDockCard } from "./StatusDockCard";
 import { selectPendingRequestItems } from "./threadSelections";
 import { APPROVAL_PRESENTATION } from "./TimelinePendingApprovalRow";
-import { formatWorkingTimerNow } from "./TimelineWorkGroupRows.logic";
-import { TraceSignal } from "./TraceSignal";
-
-/** What the thread is busy with, when it waits on nobody. */
-export interface ThreadDockActivity {
-  readonly kind: "working" | "compacting" | "setup";
-  /** Named instead of "Working", such as the provider that is starting. */
-  readonly label: string | null;
-  readonly startedAt: string | null;
-}
+import { ThreadDockActivityFace, type ThreadDockActivity } from "./ThreadDockActivity";
 
 const REQUEST_PRESENTATION = {
   secret_request: { label: msg("Secret needed"), icon: KeyRoundIcon },
@@ -71,15 +62,17 @@ function RequestItemCard({
   }
 }
 
-function activityLabel(activity: ThreadDockActivity, m: MessageResolver) {
-  if (activity.kind === "setup") return m(msg("Setting up worktree"));
-  if (activity.kind === "compacting") return m(msg("Compacting"));
-  return activity.label ?? m(msg({ context: "the agent is working" })`Working`);
-}
+/** What the pill shows. It stays as it was while the pill fades out. */
+const DockFace = memo(
+  function DockFace({ children }: { readonly children: ReactNode; readonly leaving: boolean }) {
+    return children;
+  },
+  (_shown, next) => next.leaving,
+);
 
 /**
  * The one place above the composer that says what the thread is doing: a pill while it works, and
- * a card when it waits for the user. One thing shows at a time, the most blocking first; a
+ * a card when it waits for the user, in one frame that turns from one into the next. One thing shows at a time, the most blocking first; a
  * pending question comes from the composer, which owns its answers, through `questionHostRef`.
  */
 export function ThreadStatusDock({
@@ -96,6 +89,7 @@ export function ThreadStatusDock({
   onRespondToApproval,
   onOpenThread,
   activity,
+  scroll,
 }: {
   environmentId: EnvironmentId;
   threadRef: ScopedThreadRef | null;
@@ -115,8 +109,11 @@ export function ThreadStatusDock({
   ) => Promise<unknown>;
   onOpenThread: (threadId: ThreadId, environmentId?: EnvironmentId) => void;
   activity: ThreadDockActivity | null;
+  /** Set while the end of the timeline is out of view; the summary names what waits there. */
+  scroll: { readonly summary: string | null; readonly onClick: () => void } | null;
 }) {
   const m = useMessages();
+  const gt = useGT();
   const childApprovals = useAtomValue(childThreadApprovalsAtom(threadRef));
   const requestItems = useQuietThreadVisibleTurnItemsValue(threadRef, selectPendingRequestItems);
   const [closedKey, setClosedKey] = useState<string | null>(null);
@@ -124,7 +121,22 @@ export function ThreadStatusDock({
   const [request] = requestItems;
   const position = (count: number) => (count > 1 ? `1/${count}` : null);
 
-  let content = null;
+  // Only celebrate a run seen live: opening an old thread must not bring back its result.
+  const [liveRunId, setLiveRunId] = useState<string | null>(null);
+  if (activity?.working && activity.runId !== null && activity.runId !== liveRunId) {
+    setLiveRunId(activity.runId);
+  }
+  const finished =
+    activity !== null && !activity.working && activity.completed && activity.runId === liveRunId;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the timer retires a finished run's summary
+  useEffect(() => {
+    if (!finished) return;
+    const timer = window.setTimeout(() => setLiveRunId(null), 12_000);
+    return () => window.clearTimeout(timer);
+  }, [finished]);
+  const hasSummary = finished && (activity.changes !== null || activity.agents.length > 0);
+
+  let content: ReactNode = null;
   if (hasQuestion) {
     content = null;
   } else if (approval) {
@@ -178,40 +190,80 @@ export function ThreadStatusDock({
     );
   } else if (childApprovals.length > 0) {
     content = <ChildThreadApprovals approvals={childApprovals} onOpenThread={onOpenThread} />;
-  } else if (activity) {
-    const { startedAt } = activity;
+  } else if (activity && (activity.working || hasSummary)) {
     content = (
-      <StatusDockPill data-thread-status={activity.kind}>
-        <TraceSignal pattern={activity.kind === "working" ? "busy" : "wait"} live />
-        <span className="min-w-0 truncate">{activityLabel(activity, m)}</span>
-        {startedAt ? (
-          <span
-            key={startedAt}
-            ref={tickTextContent(() => formatWorkingTimerNow(startedAt, environmentId, m), true)}
-            className="text-muted-foreground tabular-nums"
-          />
-        ) : null}
-      </StatusDockPill>
+      <ThreadDockActivityFace
+        key={activity.runId}
+        activity={activity}
+        environmentId={environmentId}
+        done={!activity.working}
+      />
     );
   }
+
+  const paired = hasQuestion || content !== null;
+  const visible = paired || scroll !== null;
+  const scrollLabel = [gt`Scroll to end`, scroll?.summary].filter(Boolean).join(" · ");
+  if (!paired && scroll) {
+    content = (
+      <div data-thread-status="scroll" data-activity="summary">
+        <button
+          type="button"
+          data-activity="main"
+          data-scroll-to-end="true"
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={scroll.onClick}
+        >
+          <ChevronDownIcon aria-hidden />
+          <span className="truncate">{scrollLabel}</span>
+        </button>
+      </div>
+    );
+  }
+  const [faded, setFaded] = useState(true);
+  if (visible && faded) setFaded(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drops the held face once the fade is over; no event fires when motion is off
+  useEffect(() => {
+    if (visible || faded) return;
+    const timer = window.setTimeout(() => setFaded(true), 160);
+    return () => window.clearTimeout(timer);
+  }, [visible, faded]);
 
   return (
     <div
       data-thread-status-dock="true"
       className={cn(
-        "group/status-dock pointer-events-none flex flex-col gap-1.5 not-has-[>:not(:empty)]:hidden",
-        floating ? "absolute inset-x-0 bottom-full mb-2" : "pb-2",
+        "pointer-events-none",
+        floating ? "absolute inset-x-0 bottom-full" : "relative",
       )}
     >
-      <div ref={noticeHostRef} className="flex flex-col gap-1.5 empty:hidden" />
-      <div ref={questionHostRef} className="empty:hidden" />
-      {/* Dictation takes the activity pill's place and carries its signal. */}
-      {content ? (
-        <div className="has-[>[data-thread-status]]:group-has-data-dock-speech/status-dock:hidden">
-          {content}
+      <div data-activity="anchor">
+        <div
+          data-activity="frame"
+          data-visible={visible ? "" : undefined}
+          data-paired={paired ? "" : undefined}
+          data-scroll={scroll ? "" : undefined}
+        >
+          <div ref={measureDock} data-activity="inner">
+            <div ref={questionHostRef} />
+            <div data-dock-face="">
+              <DockFace leaving={!visible && !faded}>{content}</DockFace>
+            </div>
+            <div ref={speechHostRef} />
+          </div>
+          <button
+            type="button"
+            data-activity="arrow"
+            aria-label={scrollLabel}
+            disabled={!scroll}
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={scroll?.onClick}
+          >
+            <ArrowDownIcon aria-hidden />
+          </button>
         </div>
-      ) : null}
-      <div ref={speechHostRef} className="empty:hidden" />
+      </div>
+      <div ref={noticeHostRef} className="flex flex-col gap-1.5 not-empty:pb-2" />
     </div>
   );
 }

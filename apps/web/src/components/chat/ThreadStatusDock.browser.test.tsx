@@ -1,4 +1,4 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, RunId } from "@t3tools/contracts";
 import { type ComponentProps, useState } from "react";
 import { createPortal } from "react-dom";
 import { expect, it, vi } from "vite-plus/test";
@@ -21,6 +21,19 @@ const actions = {
   onSkipPostProcessing: vi.fn(),
 };
 
+const WORKING = {
+  working: true,
+  label: null,
+  startedAt: null,
+  completed: false,
+  runId: null,
+  current: null,
+  agents: [],
+  changes: null,
+  onAgents: vi.fn(),
+  onChanges: undefined,
+};
+
 function Dock({ state, working = true }: { state: SpeechState; working?: boolean }) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   return (
@@ -37,7 +50,8 @@ function Dock({ state, working = true }: { state: SpeechState; working?: boolean
         canOperateThread
         onRespondToApproval={async () => {}}
         onOpenThread={() => {}}
-        activity={working ? { kind: "working", label: null, startedAt: null } : null}
+        activity={working ? WORKING : null}
+        scroll={null}
       />
       {host
         ? createPortal(
@@ -79,4 +93,61 @@ it("a failed transcript says why in the pill and can be dismissed", async () => 
     .toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: /dismiss|cancel/i }));
   expect(actions.onCancel).toHaveBeenCalled();
+});
+
+it("one frame holds the working state, its details and the way back to the end", async () => {
+  const onScroll = vi.fn();
+  const activity = {
+    ...WORKING,
+    runId: RunId.make("run-1"),
+    changes: {
+      rootFiles: [],
+      repositories: [],
+      totals: { count: 3, additions: 12, deletions: 4 },
+    },
+  };
+  const dock = (props: Partial<ComponentProps<typeof ThreadStatusDock>>) => (
+    <div className="flex h-100 w-150 items-end">
+      <div className="w-full">
+        <ThreadStatusDock
+          environmentId={EnvironmentId.make("local")}
+          threadRef={null}
+          questionHostRef={() => {}}
+          noticeHostRef={() => {}}
+          speechHostRef={() => {}}
+          hasQuestion={false}
+          approvals={[]}
+          respondingRequestIds={[]}
+          canOperateThread
+          onRespondToApproval={async () => {}}
+          onOpenThread={() => {}}
+          activity={activity}
+          scroll={null}
+          {...props}
+        />
+      </div>
+    </div>
+  );
+  await using screen = await render(dock({}));
+  const frame = screen.container.querySelector<HTMLElement>('[data-activity="frame"]')!;
+  const pill = screen.getByRole("button", { name: "Working" });
+  await expect.element(pill).toHaveAttribute("aria-expanded", "false");
+  await expect.poll(() => frame.offsetHeight).toBe(32);
+
+  await pill.click();
+  await expect.element(screen.getByText("3 files changed")).toBeVisible();
+  await expect.poll(() => frame.offsetHeight).toBeGreaterThan(60);
+  await userEvent.click(document.body, { position: { x: 5, y: 5 } });
+  await expect.poll(() => frame.offsetHeight).toBe(32);
+
+  await screen.rerender(dock({ scroll: { summary: null, onClick: onScroll } }));
+  await userEvent.click(screen.getByRole("button", { name: "Scroll to end" }));
+  expect(onScroll).toHaveBeenCalledOnce();
+
+  await screen.rerender(dock({ activity: { ...activity, working: false, completed: true } }));
+  await expect.element(screen.getByRole("button", { name: /3 files changed/ })).toBeVisible();
+
+  await screen.rerender(dock({ activity: null }));
+  await expect.element(frame).not.toBeVisible();
+  expect(screen.container.querySelector('[data-activity="frame"]')).toBe(frame);
 });

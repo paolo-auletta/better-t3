@@ -4,8 +4,7 @@ import { mSource, msg, useGT, useMessages } from "gt-react";
 import { MicIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, type PointerEvent } from "react";
 
-import { StatusDockPill } from "./StatusDockCard";
-import { TraceSignal } from "./TraceSignal";
+import { ActivitySpinner } from "./StatusDockCard";
 import { VoiceInputErrorContent, VoiceInputErrorPill } from "./VoiceInputErrorPill";
 import { VoiceLevelLine } from "./VoiceLevelLine";
 import { VOICE_LEVEL_PILL_METER, VoiceInputPill } from "./VoiceInputPill";
@@ -296,10 +295,10 @@ export function ComposerSpeechStatus(props: {
 
   if (phase === "error" && !heardNothing) {
     return (
-      <StatusDockPill
+      <div
         data-dock-speech="error"
         data-chat-composer-dictation-pill="true"
-        className="gap-1.5 pe-1"
+        className="flex h-8 items-center gap-1.5 ps-3.5 pe-1"
       >
         <VoiceInputErrorContent
           error={props.state.error}
@@ -310,7 +309,7 @@ export function ComposerSpeechStatus(props: {
           onRetry={props.onStart}
           onDismiss={props.onCancel}
         />
-      </StatusDockPill>
+      </div>
     );
   }
 
@@ -321,65 +320,72 @@ export function ComposerSpeechStatus(props: {
     m,
   );
   return (
-    <StatusDockPill
+    <div
       data-dock-speech={phase}
       // The empty chat's headline steps up for this pill.
       data-chat-composer-dictation-pill="true"
-      className={cn((downloading || phase === "post-processing") && "pe-1")}
+      data-activity="summary"
     >
-      {props.working ? (
-        <TraceSignal pattern="busy" live />
-      ) : metered || heardNothing ? null : (
-        <Spinner aria-hidden size="sm" tone="muted" className="shrink-0" />
-      )}
-      {metered ? (
-        <>
-          <ComposerDictationLevel
-            size="pill"
-            ownerKey={props.ownerKey}
-            live={phase === "recording"}
-          />
-          <span role="status" className="sr-only">
-            {status}
-          </span>
-        </>
-      ) : (
-        <span
-          role="status"
-          className={cn("min-w-0 truncate tabular-nums", heardNothing && "text-muted-foreground")}
-        >
-          {heardNothing ? gt`No speech heard` : status}
-        </span>
-      )}
-      {phase === "post-processing" ? (
-        <Button
-          type="button"
-          size="xs-pill"
-          variant="ghost"
-          onPointerDown={keepFocus}
-          onClick={props.onSkipPostProcessing}
-          className="shrink-0"
-        >
-          {gt({ context: "verb, skips cleaning up the transcript" })`Skip`}
-        </Button>
-      ) : downloading ? (
-        <SharedTooltipTrigger
-          render={
-            <Button
-              type="button"
-              size="icon-xs-pill"
-              variant="ghost"
-              aria-label={gt`Cancel download`}
-              onPointerDown={keepFocus}
-              onClick={props.onCancelDownload}
-              className="shrink-0"
+      <span
+        className={cn(
+          "flex min-w-0 items-center gap-2 px-3.5",
+          (downloading || phase === "post-processing") && "pe-1",
+        )}
+      >
+        {props.working ? (
+          <ActivitySpinner />
+        ) : metered || heardNothing ? null : (
+          <Spinner aria-hidden size="sm" tone="muted" className="shrink-0" />
+        )}
+        {metered ? (
+          <>
+            <ComposerDictationLevel
+              size="pill"
+              ownerKey={props.ownerKey}
+              live={phase === "recording"}
             />
-          }
-          label={gt`Cancel download`}
-        >
-          <XIcon />
-        </SharedTooltipTrigger>
-      ) : null}
-    </StatusDockPill>
+            <span role="status" className="sr-only">
+              {status}
+            </span>
+          </>
+        ) : (
+          <span
+            role="status"
+            className={cn("min-w-0 truncate tabular-nums", heardNothing && "text-muted-foreground")}
+          >
+            {heardNothing ? gt`No speech heard` : status}
+          </span>
+        )}
+        {phase === "post-processing" ? (
+          <Button
+            type="button"
+            size="xs-pill"
+            variant="ghost"
+            onPointerDown={keepFocus}
+            onClick={props.onSkipPostProcessing}
+            className="shrink-0"
+          >
+            {gt({ context: "verb, skips cleaning up the transcript" })`Skip`}
+          </Button>
+        ) : downloading ? (
+          <SharedTooltipTrigger
+            render={
+              <Button
+                type="button"
+                size="icon-xs-pill"
+                variant="ghost"
+                aria-label={gt`Cancel download`}
+                onPointerDown={keepFocus}
+                onClick={props.onCancelDownload}
+                className="shrink-0"
+              />
+            }
+            label={gt`Cancel download`}
+          >
+            <XIcon />
+          </SharedTooltipTrigger>
+        ) : null}
+      </span>
+    </div>
   );
 }
