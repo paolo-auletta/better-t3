@@ -86,18 +86,6 @@ export function offersWorkspaceModes(input: {
   return !input.isScratchProject && (input.isGitRepo || input.tracksGitRepositories);
 }
 
-export function shouldShowComposerContextStrip(input: {
-  isDraftHeroState: boolean;
-  hasActiveProject: boolean;
-  isGitRepo: boolean;
-  showEnvironmentIndicator: boolean;
-}): boolean {
-  return (
-    input.hasActiveProject &&
-    (input.isDraftHeroState || input.isGitRepo || input.showEnvironmentIndicator)
-  );
-}
-
 // Hysteresis prevents labels and icons from flapping at the width boundary.
 const CONTEXT_STRIP_COMPACT_EXPAND_HYSTERESIS_PX = 16;
 

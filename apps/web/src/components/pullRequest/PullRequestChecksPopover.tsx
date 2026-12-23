@@ -19,7 +19,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Button } from "../ui/button";
 import { ScrollArea } from "../ui/scroll-area";
 import { toastManager } from "../ui/toast";
-import { groupPullRequestChecks } from "./pullRequestDetail.logic";
+import { describePullRequestChecks, groupPullRequestChecks } from "./pullRequestDetail.logic";
 import {
   PullRequestCheckStatusIcon,
   pullRequestChecksCountLabel,
@@ -165,7 +165,8 @@ export function PullRequestChecksPopover({
   reference?: PullRequestRef;
   threadRef?: ScopedThreadRef | null;
   align?: "start" | "end";
-  variant?: "icon" | "count";
+  /** `summary` words the result, such as "1 of 2 failing"; `count` keeps to a number. */
+  variant?: "icon" | "count" | "summary";
   /** Words beside the icon, for a list row that states its status instead of only showing it. */
   label?: React.ReactNode;
   className?: string;
@@ -180,7 +181,9 @@ export function PullRequestChecksPopover({
   const countLabel =
     variant === "count" && checks !== undefined
       ? pullRequestChecksCountLabel(checks, resolve)
-      : null;
+      : variant === "summary" && checks !== undefined
+        ? describePullRequestChecks(checks, resolve)
+        : null;
   return (
     <Popover
       onOpenChange={(open, details) => {
@@ -220,7 +223,7 @@ export function PullRequestChecksPopover({
         }
         onClick={(event) => event.stopPropagation()}
       >
-        {variant === "count" &&
+        {variant !== "icon" &&
         checksState === "pending" &&
         !stale &&
         checks !== undefined &&

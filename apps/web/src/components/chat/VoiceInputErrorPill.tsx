@@ -3,6 +3,7 @@ import type { VoiceInputErrorCode } from "@t3tools/client-runtime/voice-input";
 import { useNavigate } from "@tanstack/react-router";
 import { CircleAlertIcon, XIcon } from "lucide-react";
 
+import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { VoiceInputPill } from "./VoiceInputPill";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -25,7 +26,7 @@ const VOICE_ERROR_LABELS: Readonly<Record<VoiceInputErrorCode, string>> = {
   "microphone-disconnected": msg("Mic disconnected"),
 };
 
-export function VoiceInputErrorPill(props: {
+type VoiceInputErrorProps = {
   error: string | null;
   errorAction: "retry" | "settings" | null;
   errorCode?: VoiceInputErrorCode | undefined;
@@ -34,13 +35,27 @@ export function VoiceInputErrorPill(props: {
   size?: "default" | "compact" | undefined;
   onRetry(): void;
   onDismiss(): void;
-}) {
+};
+
+export function VoiceInputErrorPill(props: VoiceInputErrorProps) {
+  return (
+    <VoiceInputPill tone="error" size={props.size}>
+      <VoiceInputErrorContent dismissFirst {...props} />
+    </VoiceInputPill>
+  );
+}
+
+/** What went wrong with dictation, the way to recover and the way to close it. */
+export function VoiceInputErrorContent({
+  dismissFirst = false,
+  ...props
+}: VoiceInputErrorProps & { dismissFirst?: boolean }) {
   const gt = useGT();
   const m = useMessages();
   const navigate = useNavigate();
   const message = props.error ?? gt`Voice input failed`;
   const openSettings = props.errorAction === "settings";
-  const compact = props.size === "compact";
+  const compact = props.size === "compact" || !dismissFirst;
   const errorLabel = props.errorCode ? VOICE_ERROR_LABELS[props.errorCode] : undefined;
   const action = openSettings
     ? { label: gt`Open voice settings`, text: gt`Settings` }
@@ -50,28 +65,31 @@ export function VoiceInputErrorPill(props: {
           text: gt({ context: "verb, retries transcription" })`Retry`,
         }
       : { label: gt`Record again`, text: gt`Record again` };
+  const dismiss = (
+    <SharedTooltipTrigger
+      render={
+        <Button
+          type="button"
+          size={compact ? "icon-xs-pill" : "icon-sm-pill"}
+          variant="ghost"
+          aria-label={gt`Dismiss voice input error`}
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={props.onDismiss}
+          className="shrink-0"
+        >
+          <XIcon />
+        </Button>
+      }
+      label={
+        props.cancelShortcutLabel
+          ? gt`Dismiss (${{ shortcut: props.cancelShortcutLabel }})`
+          : gt`Dismiss`
+      }
+    />
+  );
   return (
-    <VoiceInputPill tone="error" size={props.size}>
-      <SharedTooltipTrigger
-        render={
-          <Button
-            type="button"
-            size={compact ? "icon-xs-pill" : "icon-sm-pill"}
-            variant="ghost"
-            aria-label={gt`Dismiss voice input error`}
-            onPointerDown={(event) => event.preventDefault()}
-            onClick={props.onDismiss}
-            className="shrink-0"
-          >
-            <XIcon />
-          </Button>
-        }
-        label={
-          props.cancelShortcutLabel
-            ? gt`Dismiss (${{ shortcut: props.cancelShortcutLabel }})`
-            : gt`Dismiss`
-        }
-      />
+    <>
+      {dismissFirst ? dismiss : null}
       <SharedTooltipTrigger
         render={
           <span
@@ -83,7 +101,10 @@ export function VoiceInputErrorPill(props: {
         }
         label={message}
       >
-        <CircleAlertIcon aria-hidden className="size-3.5 shrink-0" />
+        <CircleAlertIcon
+          aria-hidden
+          className={cn("size-3.5 shrink-0", !dismissFirst && "me-0.5 size-4 text-destructive")}
+        />
         <span className="truncate">{errorLabel ? m(errorLabel) : gt`Voice input failed`}</span>
       </SharedTooltipTrigger>
       {props.errorAction ? (
@@ -106,9 +127,10 @@ export function VoiceInputErrorPill(props: {
         >
           {action.text}
         </Button>
-      ) : (
+      ) : dismissFirst ? (
         <span aria-hidden className="w-1.5 shrink-0" />
-      )}
-    </VoiceInputPill>
+      ) : null}
+      {dismissFirst ? null : dismiss}
+    </>
   );
 }

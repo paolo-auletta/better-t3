@@ -45,6 +45,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useProject } from "../../state/entities";
+import { useEnvironments } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { filesystemEnvironment } from "../../state/filesystem";
 import { useEnvironmentQuery } from "../../state/query";
@@ -117,6 +118,7 @@ const scratchWorkspaceRootAtomFamily = Atom.family((environmentId: EnvironmentId
 
 export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
   const visible = useClientSettings(resolveThreadDetailsVisibility);
+  const hasOtherMachines = useEnvironments().environments.length > 1;
   const order = useClientSettings(resolveThreadDetailsOrder);
   const gt = useGT();
   const [gitActionsHost, setGitActionsHost] = useState<HTMLElement | null>(null);
@@ -233,7 +235,9 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           // Workspace modes follow the composer's rule, not this folder's own status.
           showGitControls: props.offersWorkspaceModes,
         } satisfies ComponentProps<typeof BranchToolbar>;
-        // Where the thread runs heads the card, with the editor that opens it.
+        // The editor that opens the folder heads the card. With one machine, which one it is goes
+        // without saying; with more, the machine shows above it.
+        const headsWithMachine = hasOtherMachines || props.autoEnvironmentLabel !== undefined;
         const header = show.openIn ? (
           <div data-thread-details-unit>
             <div data-thread-details-block>
@@ -243,14 +247,14 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 showHeading={false}
                 separated={false}
               >
-                <div className="flex items-center">
-                  <div className="min-w-0 flex-1">
+                <div className="flex flex-col">
+                  {headsWithMachine ? (
                     <BranchToolbar
                       {...runContextProps}
                       panelSection="machine"
                       badgeWorkspaceMode={!show.workspace}
                     />
-                  </div>
+                  ) : null}
                   <OpenInPicker
                     openFavoriteEditorShortcutLabel={shortcutLabelForCommand(
                       props.keybindings,
@@ -303,11 +307,14 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
             show.branch || show.pullRequests ? (
               <>
                 {show.branch ? (
-                  <div className="flex items-start has-[[data-git-actions]]:[&_[data-thread-details-chevron]]:hidden">
-                    <div className="min-w-0 flex-1">
-                      <BranchToolbar layout="panel" panelSection="branch" {...branchToolbarProps} />
-                    </div>
-                    <div ref={setGitActionsHost} className="flex h-7 items-center empty:hidden" />
+                  // The Git buttons sit over the branch row's end; the pull requests and issues under
+                  // it keep the card's full width.
+                  <div className="relative has-[[data-git-actions]]:[&_[data-thread-details-branch]]:pe-16 has-[[data-git-actions]]:[&_[data-thread-details-chevron]]:hidden">
+                    <BranchToolbar layout="panel" panelSection="branch" {...branchToolbarProps} />
+                    <div
+                      ref={setGitActionsHost}
+                      className="absolute end-0 top-0 flex h-7 items-center empty:hidden"
+                    />
                   </div>
                 ) : null}
                 {show.pullRequests ? (

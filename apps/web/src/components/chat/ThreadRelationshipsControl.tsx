@@ -3,6 +3,7 @@ import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
+import { ThreadDetailsSideChatRow } from "./ThreadDetailsSideChatRow";
 import { SectionHeaderStatus } from "../ui/collapsible-section-header";
 import { SubagentTooltipContent } from "./SubagentTooltipContent";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
@@ -999,6 +1000,20 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
       isSideChat || (isSubagent && !isParent)
         ? trigger((intent) => openSideThreadRow(threadId, intent))
         : { onClick: () => openThread(threadId) };
+    if (isSideChat) {
+      return (
+        <ThreadDetailsSideChatRow
+          key={threadId}
+          title={threadTitle}
+          status={rowStatus}
+          modelSelection={childThread?.modelSelection}
+          provider={provider}
+          providerEntries={providerEntries}
+          activityAt={childThread ? DateTime.formatIso(childThread.updatedAt) : null}
+          openProps={openProps}
+        />
+      );
+    }
     const RelationshipPopup = agent ? ThreadHoverCardPopup : TooltipPopup;
     const relationshipTooltip = agent ? (
       <LineageSubagentTooltip

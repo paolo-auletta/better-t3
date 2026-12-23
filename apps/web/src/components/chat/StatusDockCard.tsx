@@ -4,7 +4,8 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 
-const DOCK_SURFACE_CLASS =
+/** The one surface of everything that shows above the composer. */
+export const DOCK_SURFACE_CLASS =
   "pointer-events-auto mx-auto max-w-full overflow-hidden border border-border bg-card text-foreground shadow-lg shadow-black/20 dark:bg-(--surface-raised)";
 
 /** What the thread is doing, in a pill above the composer. */

@@ -53,7 +53,7 @@ export const THREAD_DETAILS_PANEL_SPLIT_SECONDARY_CLASS = `${THREAD_DETAILS_PANE
 export const THREAD_DETAILS_PANEL_ITEM_CLASS = `relative isolate rounded-lg pb-1.5 ${THREAD_DETAILS_PANEL_HALF_HOVER_SURFACE_CLASS}`;
 
 // The title's hit area covers the whole item, and the buttons on the details line sit above it.
-export const THREAD_DETAILS_PANEL_ITEM_TITLE_CLASS = `${THREAD_DETAILS_PANEL_CONTROL_CLASS} static h-auto w-full items-start justify-start bg-transparent pt-1.75 pb-0 shadow-none before:absolute before:inset-0 before:-z-1 before:rounded-lg focus-visible:ring-0 focus-visible:before:ring-2 focus-visible:before:ring-ring focus-visible:before:ring-inset disabled:opacity-100 sm:h-auto [&>svg]:mt-px`;
+export const THREAD_DETAILS_PANEL_ITEM_TITLE_CLASS = `${THREAD_DETAILS_PANEL_CONTROL_CLASS} static flex h-auto w-full items-start justify-start bg-transparent pt-1.75 pb-0 shadow-none before:absolute before:inset-0 before:-z-1 before:rounded-lg focus-visible:ring-0 focus-visible:before:ring-2 focus-visible:before:ring-ring focus-visible:before:ring-inset disabled:opacity-100 sm:h-auto [&>svg]:mt-px`;
 
 export const THREAD_DETAILS_PANEL_ITEM_META_CLASS =
   "pointer-events-none mt-0.5 flex h-5 min-w-0 items-center gap-2 ps-9 pe-2.5 text-xs text-muted-foreground pointer-coarse:h-8 [&_a]:pointer-events-auto [&_button]:pointer-events-auto";

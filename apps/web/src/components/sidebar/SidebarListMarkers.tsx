@@ -110,6 +110,21 @@ export function SidebarDragBoundary(props: {
   );
 }
 
+function SectionCount(props: { count: number }) {
+  return <span className="font-normal tabular-nums opacity-70">{props.count}</span>;
+}
+
+/** Heads the threads below the Working section. It takes no part in dragging. */
+export function SidebarInboxLabel(props: { label: string; count: number }) {
+  return (
+    <li data-thread-selection-safe data-testid="sidebar-inbox-label" className="mx-0.5 list-none">
+      <CollapsibleSectionHeader variant="plain" accessory={<SectionCount count={props.count} />}>
+        {props.label}
+      </CollapsibleSectionHeader>
+    </li>
+  );
+}
+
 export function SidebarSectionHeader(props: {
   marker: "working-header" | "snoozed-header" | "settled-header";
   label: string;
@@ -138,7 +153,9 @@ export function SidebarSectionHeader(props: {
         expanded={props.count > 0 ? props.toggle.expanded : undefined}
         tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
         data-testid={props.count > 0 ? `sidebar-${shelf}-shelf-toggle` : undefined}
-        accessory={<span className="font-normal tabular-nums">{props.count}</span>}
+        aria-label={props.count > 0 ? `${props.label} ${props.count}` : undefined}
+        variant="plain"
+        accessory={<SectionCount count={props.count} />}
       >
         {props.label}
       </CollapsibleSectionHeader>

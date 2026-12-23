@@ -25,13 +25,8 @@ import {
   resolveThreadActivityTimestamp,
 } from "@t3tools/client-runtime/state/thread-sort";
 import { type EnvironmentThreadSearchMatch } from "@t3tools/client-runtime/state/thread-search";
-import {
-  formatWorkingDurationLabel,
-  resolveThreadProviderStack,
-  workingDurationShownMs,
-} from "@t3tools/client-runtime/state/models";
+import { resolveThreadProviderStack } from "@t3tools/client-runtime/state/models";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { secondTick, toServerClock } from "@t3tools/client-runtime/clock";
 import {
   AuthOrchestrationOperateScope,
   type ContextMenuSource,
@@ -53,6 +48,7 @@ import {
   CircleDashedIcon,
   CircleDotDashedIcon,
   ClockIcon,
+  CloudUploadIcon,
   FolderGit2Icon,
   GitBranchIcon,
   PinIcon,
@@ -68,7 +64,6 @@ import {
   Fragment,
   useRef,
   useState,
-  useSyncExternalStore,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -120,7 +115,6 @@ import {
   type SidebarDropVerb,
   type SidebarSection,
   resolveThreadLastVisitedAt,
-  resolveWorkingStartedAt,
   useRetainedValue,
   withoutRemovedCheckout,
   useSidebarRowSubscriptionLease,
@@ -171,8 +165,6 @@ import {
 } from "./sidebarRowLayout";
 import { ActivityShimmerOverlay } from "../chat/TimelineRowParts";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
-import { useOwnerWindow } from "~/lib/ownerWindow";
-import { visibleClock } from "~/lib/visibleClock";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
 
@@ -193,14 +185,17 @@ export type SidebarProviderEntry = Pick<
 function PendingSyncLabel() {
   return (
     <SharedTooltipTrigger
-      render={<span />}
+      render={<span className="inline-flex items-center" />}
       label={
         <>
           <T>Waiting to sync with its environment</T>
         </>
       }
     >
-      <T>Pending</T>
+      <CloudUploadIcon aria-hidden className="size-3.5 shrink-0" />
+      <span className="sr-only">
+        <T>Pending</T>
+      </span>
     </SharedTooltipTrigger>
   );
 }
@@ -233,24 +228,6 @@ export function JumpHintBadge(props: { label: string }) {
 // does not shift under the pointer when the hint is narrower (⌘N on macOS).
 export const JUMP_HINT_SLOT_CLASS_NAME =
   "grid justify-items-end [&>*]:col-start-1 [&>*]:row-start-1 [&>:not([data-jump-hint])]:invisible";
-
-function WorkingDuration(props: { environmentId: EnvironmentId; startedAt: string | null }) {
-  const startedMs = props.startedAt !== null ? Date.parse(props.startedAt) : Number.NaN;
-  if (Number.isNaN(startedMs)) return null;
-  return <WorkingDurationLabel environmentId={props.environmentId} startedMs={startedMs} />;
-}
-
-// Self-ticking on the shared clock, keeping the snapshot stable until the displayed duration changes.
-function WorkingDurationLabel(props: { environmentId: EnvironmentId; startedMs: number }) {
-  const readShownMs = () =>
-    workingDurationShownMs(
-      toServerClock(props.environmentId, secondTick.getSnapshot()) - props.startedMs,
-    );
-  const clock = visibleClock(secondTick, useOwnerWindow());
-  const shownMs = useSyncExternalStore(clock.subscribe, readShownMs, readShownMs);
-  const messages = useMessages();
-  return <span className="tabular-nums">{formatWorkingDurationLabel(shownMs, messages)}</span>;
-}
 
 function terminalProcessLabel(count: number, resolve: MessageResolver): string {
   return resolve(
@@ -878,30 +855,18 @@ export function resolveSidebarThreadStatus(
   return { status, topStatus, isWoke, isUnread };
 }
 
+/** A status is its icon alone; the name is for assistive technology and the hover card. */
 export function ThreadTopStatusLabel(props: {
   topStatus: NonNullable<ReturnType<typeof resolveSidebarThreadStatus>["topStatus"]>;
-  status: ThreadListStatus;
-  thread: Pick<SidebarThreadSummary, "environmentId" | "latestRun" | "runtime">;
 }) {
-  const { topStatus, status, thread } = props;
-  const durationStart =
-    status === "preparing" || status === "working"
-      ? resolveWorkingStartedAt(thread)
-      : status === "waiting"
-        ? (thread.latestRun?.completedAt ?? null)
-        : null;
+  const { topStatus } = props;
   return (
-    <span className={cn("inline-flex items-center gap-1 font-medium", topStatus.className)}>
+    <span className={cn("inline-flex items-center font-medium", topStatus.className)}>
       <TopStatusIcon icon={topStatus.icon} />
       {/* Not a live region: a collapsed sidebar is inert, so
           BackgroundThreadAnnouncer and the open thread's
           timeline speak status changes instead. */}
-      {topStatus.label}
-      {durationStart !== null ? (
-        <span aria-hidden>
-          <WorkingDuration environmentId={thread.environmentId} startedAt={durationStart} />
-        </span>
-      ) : null}
+      <span className="sr-only">{topStatus.label}</span>
     </span>
   );
 }
@@ -1163,13 +1128,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     props.wokeAt,
     gt,
   );
-  const shouldRecede = shouldRecedeThreadListRow({
+  // Running threads lead the list, so they stay as bright as the ones that want an answer.
+  const isWorking = status === "preparing" || status === "working";
+  const recedes = shouldRecedeThreadListRow({
     status,
     isUnread,
     isWoke,
     isActive: props.isActive,
     isSelected,
   });
+  const shouldRecede = recedes && !isWorking;
   const isWokeStatus = topStatus?.icon === "woke";
 
   const branchMismatch = resolveLocalCheckoutBranchMismatch({
@@ -1352,9 +1320,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           : shouldRecede
             ? "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
             : "bg-transparent text-sidebar-foreground hover:bg-sidebar-row-hover",
-    shouldRecede &&
-      (status === "preparing" || status === "working") &&
-      "opacity-70 transition-opacity hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none",
     isFileDragOver && "ring-1 ring-inset ring-primary/70",
     isFileDragOver && !props.isActive && !isSelected && "bg-sidebar-row-hover",
     props.sortable?.isDragging &&
@@ -1675,16 +1640,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {runningSubagents}
       </SharedTooltipTrigger>
     ) : null;
-  // The status takes the time's place, wherever the layout puts the time. A grouped card shows the
-  // icon alone, as the group's outline rows do.
+  // The status takes the time's place, wherever the layout puts the time.
   const statusNode = pendingSync ? (
     <PendingSyncLabel />
-  ) : topStatus && props.inGroup ? (
-    <span className={cn("inline-flex items-center font-medium", topStatus.className)}>
-      <TopStatusIcon icon={topStatus.icon} />
-    </span>
   ) : topStatus ? (
-    <ThreadTopStatusLabel topStatus={topStatus} status={status} thread={thread} />
+    <ThreadTopStatusLabel topStatus={topStatus} />
   ) : null;
   const itemNode = (token: SidebarRowToken): ReactNode => {
     switch (token.id) {
@@ -2086,17 +2046,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       <SnoozeWakeLabel snoozedUntil={props.snoozedUntil} />
                     </span>
                   ) : (inFolder || isWokeStatus) && topStatus ? (
-                    // Folder rows have no status line, so the status takes the time slot.
-                    // Outline rows keep the room for the title and show the icon alone.
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1 text-xs font-medium",
-                        topStatus.className,
-                      )}
-                    >
-                      <TopStatusIcon icon={topStatus.icon} />
-                      {outline ? null : topStatus.label}
-                    </span>
+                    <ThreadTopStatusLabel topStatus={topStatus} />
                   ) : outline ? null : (
                     <span className="text-xs">
                       <RelativeTimeLabel

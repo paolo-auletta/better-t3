@@ -18,34 +18,43 @@ export function CollapsibleSectionHeader({
 }: Omit<ComponentProps<"button">, "className" | "style" | "aria-expanded"> & {
   expanded?: boolean | undefined;
   tone?: keyof typeof tones;
-  variant?: "default" | "panel";
+  /** `plain` is a bare label with its count beside it, no rule and no chevron. */
+  variant?: "default" | "panel" | "plain";
   accessory?: ReactNode;
 }) {
   const className = cn(
-    "flex h-8 w-full items-center gap-2 rounded-md text-left text-xs font-medium",
+    "flex h-8 w-full items-center rounded-md text-left text-xs font-medium",
     expanded !== undefined
       ? "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
       : "select-none",
     variant === "panel" ? "ps-2 pe-2.5" : "px-2",
+    variant === "plain" ? "gap-1.5" : "gap-2",
     tones[tone].label,
+    variant === "plain" && expanded !== undefined && "hover:text-sidebar-foreground",
   );
-  const content = (
-    <>
-      <span className="min-w-0 truncate">{children}</span>
-      <span
-        aria-hidden
-        // A header with a trailing count drops its rule so it doesn't read as a leader.
-        className={cn("h-px min-w-2 flex-1", tones[tone].line, accessory && "invisible")}
-      />
-      {accessory}
-      {expanded !== undefined ? (
-        <ChevronDownIcon
+  const content =
+    variant === "plain" ? (
+      <>
+        <span className="min-w-0 truncate">{children}</span>
+        {accessory}
+      </>
+    ) : (
+      <>
+        <span className="min-w-0 truncate">{children}</span>
+        <span
           aria-hidden
-          className={cn("size-3 shrink-0 transition-transform", !expanded && "-rotate-90")}
+          // A header with a trailing count drops its rule so it doesn't read as a leader.
+          className={cn("h-px min-w-2 flex-1", tones[tone].line, accessory && "invisible")}
         />
-      ) : null}
-    </>
-  );
+        {accessory}
+        {expanded !== undefined ? (
+          <ChevronDownIcon
+            aria-hidden
+            className={cn("size-3 shrink-0 transition-transform", !expanded && "-rotate-90")}
+          />
+        ) : null}
+      </>
+    );
   if (expanded === undefined) {
     return <div className={className}>{content}</div>;
   }

@@ -5,6 +5,8 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { ComposerBanner, type ComposerBannerVariant } from "./ComposerBanner";
+import { cn } from "~/lib/utils";
+import { DOCK_SURFACE_CLASS } from "./StatusDockCard";
 import { observeResize } from "~/lib/observeResize";
 
 /**
@@ -32,31 +34,20 @@ const FADE_IN =
   "transition-opacity duration-150 ease-out starting:opacity-0 motion-reduce:transition-none";
 
 /**
- * Notices about sending from this composer, each its own attached card. Consecutive cards join
- * edge to edge, and the last joins the composer or the drawer below it. Detached cards stand
- * apart instead, for layouts where the composer must not move when a notice appears.
+ * Notices about sending from this composer, each a pill like the one that says what the thread is
+ * doing, centered one under the other.
  */
 export function ComposerBannerStack({
   items,
-  detached = false,
 }: {
   readonly items: ReadonlyArray<ComposerBannerStackItem>;
-  readonly detached?: boolean;
 }) {
-  const ordered = GROUPS.flatMap((group) =>
+  return GROUPS.flatMap((group) =>
     items.filter((item) => (item.group ?? "attention") === group),
-  );
-  if (detached) {
-    return ordered.map((item) => (
-      <div key={item.id} data-composer-banner-stack="true" className={FADE_IN}>
-        <NoticeCard item={item} detached />
-      </div>
-    ));
-  }
-  return ordered.map((item) => (
-    <ComposerBanner.Attachment key={item.id} data-composer-banner-stack="true" className={FADE_IN}>
-      <NoticeCard item={item} />
-    </ComposerBanner.Attachment>
+  ).map((item) => (
+    <div key={item.id} data-composer-banner-stack="true" className={cn("flex", FADE_IN)}>
+      <NoticePill item={item} />
+    </div>
   ));
 }
 
@@ -166,63 +157,80 @@ function NoticeText({
   );
 }
 
-function NoticeCard({
-  item,
-  detached = false,
-}: {
-  readonly item: ComposerBannerStackItem;
-  readonly detached?: boolean;
-}) {
+const NOTICE_ICON_COLOR = {
+  default: "text-muted-foreground",
+  info: "text-muted-foreground",
+  success: "text-success-foreground",
+  warning: "text-warning-foreground",
+  error: "text-destructive",
+} satisfies Record<ComposerBannerVariant, string>;
+
+/** A notice in the pill the thread's own status uses, which grows for one that lists more below. */
+function NoticePill({ item }: { readonly item: ComposerBannerStackItem }) {
   const gt = useGT();
+  const hasActions = Boolean(item.actions) || item.onDismiss !== undefined;
   return (
-    <ComposerBanner.Root
+    <div
       role={item.variant === "error" || item.variant === "warning" ? "alert" : undefined}
-      variant={item.variant}
-      detached={detached}
-      density="comfortable"
+      data-slot="composer-banner"
+      data-variant={item.variant}
       data-chat-composer-collapsed-controls="true"
+      className={cn(
+        DOCK_SURFACE_CLASS,
+        "w-fit rounded-2xl text-sm [--composer-banner-corner-top:var(--control-radius)] [--composer-banner-icon-column:--spacing(6)]",
+      )}
     >
-      <ComposerBanner.Row layout="wrap-actions">
-        <ComposerBanner.Icon className="h-(--composer-banner-icon-column) self-start">
+      <div className={cn("flex min-h-8 items-center gap-2 ps-3.5", hasActions ? "pe-1" : "pe-3.5")}>
+        <span
+          aria-hidden
+          className={cn(
+            "flex shrink-0 items-center [&>svg]:size-4",
+            NOTICE_ICON_COLOR[item.variant],
+          )}
+        >
           {item.icon}
-        </ComposerBanner.Icon>
-        <ComposerBanner.Content className="items-baseline whitespace-nowrap">
+        </span>
+        <NoticeText
+          detailsLabel={
+            typeof item.title === "string"
+              ? gt`Show full title: ${{ title: item.title }}`
+              : gt`Show title details`
+          }
+          className="min-w-0 truncate"
+        >
+          {item.title}
+        </NoticeText>
+        {item.description ? (
           <NoticeText
             detailsLabel={
               typeof item.title === "string"
-                ? gt`Show full title: ${{ title: item.title }}`
-                : gt`Show title details`
+                ? gt`Show details: ${{ title: item.title }}`
+                : gt`Show notice details`
             }
-            className="min-w-0 truncate font-medium leading-7 sm:leading-6"
+            // Gives way before the title does.
+            className="min-w-0 shrink-[99] truncate text-muted-foreground max-sm:sr-only"
           >
-            {item.title}
+            {item.description}
           </NoticeText>
-          {item.description ? (
-            <NoticeText
-              detailsLabel={
-                typeof item.title === "string"
-                  ? gt`Show details: ${{ title: item.title }}`
-                  : gt`Show notice details`
-              }
-              className="w-0 min-w-0 grow truncate text-muted-foreground @max-[400px]:sr-only"
-            >
-              {item.description}
-            </NoticeText>
-          ) : null}
-        </ComposerBanner.Content>
-        {item.actions || item.onDismiss ? (
-          <ComposerBanner.Actions className="min-w-14 sm:min-w-12">
+        ) : null}
+        {hasActions ? (
+          <span className="flex shrink-0 items-center gap-1">
             {item.actions}
             {item.onDismiss ? (
               <ComposerBanner.Dismiss
+                className="rounded-full"
                 aria-label={item.dismissLabel ?? gt`Dismiss warning`}
                 onClick={item.onDismiss}
               />
             ) : null}
-          </ComposerBanner.Actions>
+          </span>
         ) : null}
-      </ComposerBanner.Row>
-      {item.children ? <ComposerBanner.Children>{item.children}</ComposerBanner.Children> : null}
-    </ComposerBanner.Root>
+      </div>
+      {item.children ? (
+        <ComposerBanner.Children className="px-2 pb-2 text-xs/4">
+          {item.children}
+        </ComposerBanner.Children>
+      ) : null}
+    </div>
   );
 }

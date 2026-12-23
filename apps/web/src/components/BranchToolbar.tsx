@@ -14,7 +14,14 @@ import { ComposerContextLabel } from "./ComposerContextLabel";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { type M, msg, T, useGT, useMessages } from "gt-react";
-import { FolderGit2Icon, FolderGitIcon, FolderIcon, PlusIcon, ScaleIcon } from "lucide-react";
+import {
+  FolderGit2Icon,
+  FolderGitIcon,
+  FolderIcon,
+  PlusIcon,
+  ScaleIcon,
+  SquareDashedIcon,
+} from "lucide-react";
 import {
   Fragment,
   type Ref,
@@ -147,6 +154,8 @@ interface BranchToolbarProps {
   projectId: ProjectId;
   worktreePath: string | null;
   isServerThread: boolean;
+  /** The chat runs without a project, so the strip says that instead of naming a folder. */
+  isScratchProject?: boolean;
   /** Offers the workspace choice: the project folder is a repository or tracks one. */
   showGitControls: boolean;
   /** False when the project folder has no branch of its own to pick. Defaults to `showGitControls`. */
@@ -744,6 +753,7 @@ export const BranchToolbar = memo(function BranchToolbar({
   projectId,
   worktreePath,
   isServerThread,
+  isScratchProject = false,
   showGitControls,
   showBranchControls = showGitControls,
   draftId,
@@ -965,6 +975,29 @@ export const BranchToolbar = memo(function BranchToolbar({
         </div>
       ) : null}
 
+      {showGitControls ? null : (
+        <SharedTooltipTrigger
+          render={
+            <span
+              className="inline-flex h-7 min-w-0 items-center gap-1.5 px-1.75 text-sm sm:h-6 sm:text-xs"
+              onContextMenu={(event) =>
+                showWorkspaceContextMenu(event, activeProject.workspaceRoot, m)
+              }
+              data-composer-context-control
+            />
+          }
+          label={<bdi dir="ltr">{activeProject.workspaceRoot}</bdi>}
+        >
+          {isScratchProject ? (
+            <SquareDashedIcon className="size-3 shrink-0" />
+          ) : (
+            <FolderIcon className="size-3 shrink-0" />
+          )}
+          <ComposerContextLabel>
+            {isScratchProject ? <T>No project</T> : <bdi>{activeProject.title}</bdi>}
+          </ComposerContextLabel>
+        </SharedTooltipTrigger>
+      )}
       {offersRepositoryChoice ? (
         <WorktreeRepositoriesControl
           project={activeProject}

@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useState, type Ref } from "react";
 import type { MessageResolver } from "~/i18n/messages";
+import { cn } from "~/lib/utils";
 import { tickTextContent } from "~/lib/tickTextContent";
 import type { PendingApproval } from "../../session-logic";
 import { useQuietThreadVisibleTurnItemsValue } from "../../state/entities";
@@ -85,6 +86,9 @@ export function ThreadStatusDock({
   environmentId,
   threadRef,
   questionHostRef,
+  noticeHostRef,
+  speechHostRef,
+  floating = false,
   hasQuestion,
   approvals,
   respondingRequestIds,
@@ -96,6 +100,11 @@ export function ThreadStatusDock({
   environmentId: EnvironmentId;
   threadRef: ScopedThreadRef | null;
   questionHostRef: Ref<HTMLDivElement>;
+  /** Where the composer puts its own news: notices first, dictation closest to the editor. */
+  noticeHostRef: Ref<HTMLDivElement>;
+  speechHostRef: Ref<HTMLDivElement>;
+  /** Out of the layout, for the centered composer of an empty chat, which must not move. */
+  floating?: boolean;
   hasQuestion: boolean;
   approvals: ReadonlyArray<PendingApproval>;
   respondingRequestIds: ReadonlyArray<RuntimeRequestId>;
@@ -187,9 +196,22 @@ export function ThreadStatusDock({
   }
 
   return (
-    <div data-thread-status-dock="true" className="pointer-events-none">
-      <div ref={questionHostRef} className="pb-2 empty:hidden" />
-      {content ? <div className="pb-2">{content}</div> : null}
+    <div
+      data-thread-status-dock="true"
+      className={cn(
+        "group/status-dock pointer-events-none flex flex-col gap-1.5 not-has-[>:not(:empty)]:hidden",
+        floating ? "absolute inset-x-0 bottom-full mb-2" : "pb-2",
+      )}
+    >
+      <div ref={noticeHostRef} className="flex flex-col gap-1.5 empty:hidden" />
+      <div ref={questionHostRef} className="empty:hidden" />
+      {/* Dictation takes the activity pill's place and carries its signal. */}
+      {content ? (
+        <div className="has-[>[data-thread-status]]:group-has-data-dock-speech/status-dock:hidden">
+          {content}
+        </div>
+      ) : null}
+      <div ref={speechHostRef} className="empty:hidden" />
     </div>
   );
 }

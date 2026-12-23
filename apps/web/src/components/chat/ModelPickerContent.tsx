@@ -29,6 +29,7 @@ import {
 } from "react";
 import { ChevronRightIcon } from "lucide-react";
 import { ModelListRow } from "./ModelListRow";
+import { useModelLimits } from "./modelPickerLimits";
 import { ModelPickerSidebar } from "./ModelPickerSidebar";
 import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnapshotRefresh";
 import { getProviderStatusMessage, hasProviderSetup } from "./ProviderStatusBanner";
@@ -905,7 +906,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
           [entry.instanceId, resolveProviderInstanceInitials(entry, instanceEntries)] as const,
       ),
   );
+  const modelLimits = useModelLimits(props.environmentId);
   const modelListExtraData = {
+    modelLimits,
     badgedInstanceIds,
     badgeTextByInstanceId,
     favoritesSet,
@@ -1227,6 +1230,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                 if (!model) {
                   return null;
                 }
+                const limit = modelLimits.read(model.instanceId, model.slug);
                 const disabledReason =
                   getModelDisabledReason?.(model.instanceId, model.slug) ?? null;
                 return (
@@ -1255,6 +1259,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     unavailable={model.isUnavailable === true}
                     jumpLabel={modelJumpLabelByKey.get(modelKey) ?? null}
                     disabledReason={disabledReason}
+                    limitPercent={limit?.percent ?? null}
+                    limitTone={limit?.tone ?? null}
+                    limitShowsUsed={modelLimits.showUsed}
                     onToggleFavorite={toggleFavorite}
                   />
                 );

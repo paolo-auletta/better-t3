@@ -31,6 +31,7 @@ import {
   MenuPopup,
   MenuRadioGroup,
   MenuRadioItem,
+  MenuRadioItemIndicator,
   MenuSeparator as MenuDivider,
   MenuTrigger,
 } from "../ui/menu";
@@ -394,7 +395,7 @@ export const ULTRATHINK_IN_BODY_NOTE = msg(
 
 type TraitsPickerProps = TraitsSelectionInput & { closeOnClick?: boolean };
 
-const TraitsMenuContent = memo(function TraitsMenuContentImpl({
+export const TraitsMenuContent = memo(function TraitsMenuContentImpl({
   closeOnClick = true,
   ...props
 }: TraitsPickerProps) {
@@ -458,20 +459,22 @@ const TraitsMenuContent = memo(function TraitsMenuContentImpl({
                 <MenuRadioItem
                   key={option.id}
                   value={option.id}
-                  hideIndicator
                   closeOnClick={closeOnClick}
                   disabled={ultrathinkInBodyText && descriptor.id === primarySelectDescriptor?.id}
                 >
-                  <span className="flex w-full min-w-0 flex-col">
-                    <span className="flex min-w-0 items-center gap-1">
-                      <span className="min-w-0 truncate">{option.label}</span>
-                      {option.isDefault ? <DefaultBadge /> : null}
-                    </span>
-                    {option.description ? (
-                      <span className="max-w-56 text-pretty text-muted-foreground/80 text-xs">
-                        {option.description}
+                  <span className="flex w-full min-w-0 items-center gap-3">
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="flex min-w-0 items-center gap-1">
+                        <span className="min-w-0 truncate">{option.label}</span>
+                        {option.isDefault ? <DefaultBadge /> : null}
                       </span>
-                    ) : null}
+                      {option.description ? (
+                        <span className="max-w-56 text-pretty text-muted-foreground/80 text-xs">
+                          {option.description}
+                        </span>
+                      ) : null}
+                    </span>
+                    <MenuRadioItemIndicator />
                   </span>
                 </MenuRadioItem>
               ))}
@@ -491,7 +494,7 @@ const TraitsMenuContent = memo(function TraitsMenuContentImpl({
               onValueChange={(value) => traits.changeBoolean(descriptor.id, value === "on")}
             >
               {(["on", "off"] as const).map((value) => (
-                <MenuRadioItem key={value} value={value} hideIndicator closeOnClick={closeOnClick}>
+                <MenuRadioItem key={value} value={value} closeOnClick={closeOnClick}>
                   <span className="flex w-full min-w-0 items-center justify-between gap-3">
                     <span>
                       {value === "on" ? (
@@ -500,6 +503,7 @@ const TraitsMenuContent = memo(function TraitsMenuContentImpl({
                         <T context="toggle state">Off</T>
                       )}
                     </span>
+                    <MenuRadioItemIndicator />
                   </span>
                 </MenuRadioItem>
               ))}

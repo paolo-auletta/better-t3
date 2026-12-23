@@ -1,10 +1,6 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import {
-  threadGroupPinnable,
-  threadGroupPullRequestCount,
-  threadGroups,
-} from "@t3tools/client-runtime/state/thread-groups";
+import { threadGroupPinnable, threadGroups } from "@t3tools/client-runtime/state/thread-groups";
 import {
   canSnooze,
   hasQueuedTurnStart,
@@ -33,7 +29,7 @@ import {
   ClockIcon,
   ChevronDownIcon,
   CircleCheckIcon,
-  EllipsisVerticalIcon,
+  EllipsisIcon,
   PencilIcon,
   PinIcon,
   PinOffIcon,
@@ -60,7 +56,7 @@ import {
   resolveThreadStatusPresentation,
 } from "./SidebarThreadRow";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
+import { Button } from "../ui/button";
 import {
   Menu,
   MenuItem,
@@ -320,8 +316,6 @@ export function SidebarThreadGroup(props: {
   const status = headingStatus
     ? resolveThreadStatusPresentation(gt, { ...headingStatus, woke: false })
     : null;
-  const pullRequestCount = threadGroupPullRequestCount(members);
-  const pullRequestLabel = `${pullRequestCount}${props.outline.partial ? "+" : ""}`;
   const { listeners, node, setNodeRef, transform, transition, isDragging } = useSortable({
     id,
     disabled: props.draggable ? SIDEBAR_SORTABLE_DRAG_ENABLED : SIDEBAR_SORTABLE_DRAG_DISABLED,
@@ -398,10 +392,6 @@ export function SidebarThreadGroup(props: {
             active
               ? "text-sidebar-foreground"
               : "text-sidebar-foreground/75 hover:text-sidebar-foreground",
-            // The ⋯ button sits over the heading but outside this button, so pointing at it would
-            // drop the heading's hover look; it and the open menu belong to the whole heading.
-            "group-has-[[data-sidebar-action-for]:hover]/thread-group:bg-sidebar-row-hover group-has-[[data-sidebar-action-for]:hover]/thread-group:text-sidebar-foreground",
-            menuOpen && "bg-sidebar-row-hover text-sidebar-foreground",
           )}
         >
           <ChevronDownIcon
@@ -431,13 +421,6 @@ export function SidebarThreadGroup(props: {
             <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-info-foreground">
               <ClockIcon className="size-3" />
               <SnoozeWakeLabel snoozedUntil={sharedWake} />
-            </span>
-          ) : null}
-          {pullRequestCount > 0 ? (
-            <span className="flex shrink-0 items-center gap-0.5 text-xs font-normal text-secondary-label tabular-nums">
-              <PullRequestGlyph.pullRequest aria-hidden className="size-3" />
-              <span aria-hidden>{pullRequestLabel}</span>
-              <span className="sr-only">{gt`Pull requests: ${{ count: pullRequestLabel }}`}</span>
             </span>
           ) : null}
           {/* The status slot of a thread row: the ⋯ button takes its place on hover or focus. Always
@@ -478,29 +461,27 @@ export function SidebarThreadGroup(props: {
           }}
         >
           {/* Over the count, outside the toggle button, so a click opens the menu and never folds the
-            group. As tall as the heading's surface, so it centers on it. */}
+            group. It lights up by itself: the menu is about the button, not the whole heading. */}
           <span
             className={cn(
               // Clicks around the button reach the heading; only the button takes its own.
-              "pointer-events-none absolute inset-y-0 end-1 flex items-stretch opacity-0",
+              "pointer-events-none absolute inset-y-0 end-1 flex items-center opacity-0",
               "group-any-hover/thread-group:opacity-100 has-[:focus-visible]:opacity-100 pointer-coarse:opacity-100",
               menuOpen && "opacity-100",
             )}
           >
             <MenuTrigger
               render={
-                // Lights up like a thread row's Snooze and Settle: the icon fills with color and the
-                // heading behind it carries the highlight. Its padding centers the dots between the
-                // pull request count and the heading's end.
-                <button
-                  type="button"
+                <Button
+                  size="icon-xs"
+                  variant="ghost-muted"
                   data-sidebar-action-for={id}
                   aria-label={gt`Group actions for ${{ name: group.name }}`}
-                  className="pointer-events-auto inline-flex h-full cursor-pointer items-center rounded-md bg-transparent px-1.25 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:text-foreground"
+                  className="pointer-events-auto"
                 />
               }
             >
-              <EllipsisVerticalIcon aria-hidden className="size-4" />
+              <EllipsisIcon aria-hidden className="size-4" />
             </MenuTrigger>
           </span>
           <MenuPopup

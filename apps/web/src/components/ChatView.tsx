@@ -416,8 +416,6 @@ import {
   offersWorkspaceModes,
   resolveEffectiveEnvMode,
   resolveLocalCheckoutBranchMismatch,
-  shouldShowComposerContextStrip,
-  shouldShowEnvironmentIndicator,
 } from "./BranchToolbar.logic";
 import {
   getProviderStatusDismissalKey,
@@ -1524,14 +1522,6 @@ export default function ChatView(props: ChatViewProps) {
   );
   const hasMultipleEnvironments = logicalProjectEnvironments.length > 1;
   const canAutoBalanceEnvironments = hasMultipleEnvironments && !activeProjectIsScratch;
-  const activeEnvironmentOption =
-    logicalProjectEnvironments.find(
-      (environment) => environment.environmentId === activeThread?.environmentId,
-    ) ?? null;
-  const showComposerEnvironmentIndicator = shouldShowEnvironmentIndicator({
-    activeEnvironment: activeEnvironmentOption,
-    canPickEnvironment: hasMultipleEnvironments,
-  });
 
   const pullRequestLinking = usePullRequestLinking(environmentId);
   // Best effort: the thread already exists, so a failed link is only logged.
@@ -2193,6 +2183,8 @@ export default function ChatView(props: ChatViewProps) {
           reportedModelSelection,
         );
   const [questionHost, setQuestionHost] = useState<HTMLDivElement | null>(null);
+  const [noticeHost, setNoticeHost] = useState<HTMLDivElement | null>(null);
+  const [speechHost, setSpeechHost] = useState<HTMLDivElement | null>(null);
   const dockedApprovals = pendingApprovals.filter(
     (approval) => !heldApprovalRequestIds.has(approval.requestId),
   );
@@ -2208,14 +2200,7 @@ export default function ChatView(props: ChatViewProps) {
         }
       : null;
   const [composerContextHost, setComposerContextHost] = useState<HTMLElement | null>(null);
-  const showComposerContextStrip =
-    !embedded &&
-    shouldShowComposerContextStrip({
-      isDraftHeroState,
-      hasActiveProject: activeProject !== null && !showProviderSubagentBar,
-      isGitRepo,
-      showEnvironmentIndicator: showComposerEnvironmentIndicator,
-    });
+  const showComposerContextStrip = !embedded && activeProject !== null && !showProviderSubagentBar;
   const terminalShortcutLabelOptions = {
     context: {
       terminalFocus: true,
@@ -4511,6 +4496,9 @@ export default function ChatView(props: ChatViewProps) {
                       environmentId={environmentId}
                       threadRef={routeThreadDetailRef}
                       questionHostRef={setQuestionHost}
+                      noticeHostRef={setNoticeHost}
+                      speechHostRef={setSpeechHost}
+                      floating={isDraftHeroState}
                       hasQuestion={activePendingUserInput !== null}
                       approvals={dockedApprovals}
                       respondingRequestIds={respondingRequestIds}
@@ -4615,7 +4603,6 @@ export default function ChatView(props: ChatViewProps) {
                                                 : projectCloneSendBlockReason))
                                 }
                                 isPreparingWorktree={isPreparingWorktree && !sendQueuesBehindSetup}
-                                scrollToEndShown={showScrollToBottom && !isThreadFindActive}
                                 bannerItems={
                                   isDraftHeroState || composerBannerItems.length === 0
                                     ? EMPTY_COMPOSER_BANNER_ITEMS
@@ -4673,6 +4660,9 @@ export default function ChatView(props: ChatViewProps) {
                                 onComposerOverlayHeightChange={publishComposerOverlayHeightStable}
                                 onContextHostChange={setComposerContextHost}
                                 questionHost={questionHost}
+                                noticeHost={noticeHost}
+                                speechHost={speechHost}
+                                threadIsWorking={dockActivity !== null}
                                 promptRef={promptRef}
                                 composerImagesRef={composerImagesRef}
                                 composerFilesRef={composerFilesRef}
@@ -4736,6 +4726,7 @@ export default function ChatView(props: ChatViewProps) {
                                 projectId={activeThread.projectId}
                                 worktreePath={activeThread.worktreePath}
                                 isServerThread={isServerThread}
+                                isScratchProject={activeProjectIsScratch}
                                 showGitControls={workspaceModesOffered}
                                 showBranchControls={isGitRepo}
                                 {...(routeKind === "draft" && draftId ? { draftId } : {})}
@@ -4777,8 +4768,8 @@ export default function ChatView(props: ChatViewProps) {
                       {isDraftHeroState && composerBannerItems.length > 0 ? (
                         // Out of flow, like the headline, so a notice never moves the centered composer.
                         // Short windows keep the notice in flow so it can use the space above.
-                        <div className="absolute inset-x-0 top-full flex flex-col gap-1 pt-4 [@media(max-height:34rem)]:static">
-                          <ComposerBannerStack items={composerBannerItems} detached />
+                        <div className="absolute inset-x-0 top-full flex flex-col gap-1.5 pt-4 [@media(max-height:34rem)]:static">
+                          <ComposerBannerStack items={composerBannerItems} />
                         </div>
                       ) : null}
                     </div>

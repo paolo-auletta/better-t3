@@ -9,7 +9,9 @@ import { Badge } from "../ui/badge";
 import { Kbd } from "../ui/kbd";
 import { cn } from "~/lib/utils";
 import { modelPickerModelKey } from "./modelPickerKeys";
+import { modelLimitColor } from "./modelPickerLimits";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import type { UsageTone } from "./ThreadDetailsUsage";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export const ModelListRow = memo(function ModelListRow(props: {
@@ -34,6 +36,10 @@ export const ModelListRow = memo(function ModelListRow(props: {
   unavailable?: boolean;
   jumpLabel?: string | null;
   disabledReason?: string | null;
+  /** The tightest usage limit of the account this row runs on. */
+  limitPercent?: number | null;
+  limitTone?: UsageTone;
+  limitShowsUsed?: boolean;
   onToggleFavorite: (instanceId: ProviderInstanceId, slug: string) => void;
 }) {
   const gt = useGT();
@@ -105,6 +111,22 @@ export const ModelListRow = memo(function ModelListRow(props: {
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
+        {typeof props.limitPercent === "number" ? (
+          <span
+            className={cn(
+              "whitespace-nowrap text-muted-foreground text-xs tabular-nums",
+              modelLimitColor(props.limitTone ?? null),
+            )}
+          >
+            <span aria-hidden>{props.limitPercent}%</span>
+            <span className="sr-only">
+              ,{" "}
+              {props.limitShowsUsed
+                ? gt`${{ used: props.limitPercent }}% used`
+                : gt`${{ left: props.limitPercent }}% left`}
+            </span>
+          </span>
+        ) : null}
         <SharedTooltipTrigger
           render={
             <Button

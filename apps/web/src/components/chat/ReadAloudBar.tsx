@@ -15,10 +15,10 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { ComposerBanner } from "./ComposerBanner";
+import { StatusDockPill } from "./StatusDockCard";
 import { VoiceWaveform } from "./VoiceInputPill";
 
-/** Tucked above the composer while a reply is read: what it is doing, how loud, how fast. */
+/** The pill above the composer while a reply is read: what it is doing, how loud, how fast. */
 export function ReadAloudBar() {
   const view = useOwnerWindow();
   const gt = useGT();
@@ -47,74 +47,64 @@ export function ReadAloudBar() {
   const paused = state.status === "paused";
   const toggle = paused ? gt`Resume reading` : gt`Pause reading`;
   return (
-    <ComposerBanner.Attachment className="transition-opacity duration-150 ease-out starting:opacity-0 motion-reduce:transition-none">
-      <ComposerBanner.Root role="toolbar" aria-label={gt`Read aloud`}>
-        <ComposerBanner.Row>
-          <ComposerBanner.Content className="gap-1.5">
-            <BarButton
-              label={toggle}
-              onClick={() =>
-                paused ? void readAloudController.resume() : readAloudController.pause()
-              }
-            >
-              {paused ? (
-                <PlayIcon className="fill-current" />
-              ) : (
-                <PauseIcon className="fill-current" />
-              )}
-            </BarButton>
-            {/* Trimmed to its capitals, so centering lines the letters up with the icon, not the line box. */}
-            <span className="min-w-0 truncate py-1 font-medium [text-box:trim-both_cap_alphabetic]">
-              {state.status === "loading"
-                ? gt`Preparing to read`
-                : paused
-                  ? gt`Paused`
-                  : gt`Reading aloud`}
-            </span>
-          </ComposerBanner.Content>
-          <ComposerBanner.Actions className="flex-nowrap">
-            {away ? (
-              <Badge
-                variant="info"
-                size="control"
-                render={<button type="button" onClick={returnToReadAloud} />}
-              >
-                {away === "above" ? <ArrowUpIcon /> : <ArrowDownIcon />}
-                {gt`Jump to current`}
-              </Badge>
-            ) : null}
-            <div className="flex w-12 items-center">
-              <VoiceWaveform level={paused ? 0 : level} />
-            </div>
-            {/* As wide as the widest speed, so picking one never moves the waveform. */}
-            <div className="flex w-18 justify-end">
-              <Select
-                value={String(settings.speed)}
-                onValueChange={(value) => {
-                  const speed = Number(value);
-                  void updateClientSettings({ readAloud: { ...settings, speed } });
-                  void readAloudController.setSpeed(speed);
-                }}
-              >
-                <SelectTrigger size="compact" variant="ghost" aria-label={gt`Read-aloud speed`}>
-                  <SelectValue>{speedFormat.format(settings.speed)}×</SelectValue>
-                </SelectTrigger>
-                <SelectPopup>
-                  {READ_ALOUD_SPEEDS.map((speed) => (
-                    <SelectItem key={speed} value={String(speed)}>
-                      {speedFormat.format(speed)}×
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-            </div>
-            <BarButton label={gt`Stop reading`} onClick={() => readAloudController.stop()}>
-              <SquareIcon className="fill-current" />
-            </BarButton>
-          </ComposerBanner.Actions>
-        </ComposerBanner.Row>
-      </ComposerBanner.Root>
-    </ComposerBanner.Attachment>
+    <StatusDockPill
+      role="toolbar"
+      aria-label={gt`Read aloud`}
+      className="gap-1.5 px-1 transition-opacity duration-150 ease-out starting:opacity-0 motion-reduce:transition-none"
+    >
+      <BarButton
+        label={toggle}
+        onClick={() => (paused ? void readAloudController.resume() : readAloudController.pause())}
+      >
+        {paused ? <PlayIcon className="fill-current" /> : <PauseIcon className="fill-current" />}
+      </BarButton>
+      {/* Trimmed to its capitals, so centering lines the letters up with the icon, not the line box. */}
+      <span className="min-w-0 truncate py-1 font-medium [text-box:trim-both_cap_alphabetic]">
+        {state.status === "loading"
+          ? gt`Preparing to read`
+          : paused
+            ? gt`Paused`
+            : gt`Reading aloud`}
+      </span>
+      {away ? (
+        <Badge
+          variant="info"
+          size="control"
+          render={<button type="button" onClick={returnToReadAloud} />}
+        >
+          {away === "above" ? <ArrowUpIcon /> : <ArrowDownIcon />}
+          {gt`Jump to current`}
+        </Badge>
+      ) : null}
+      <div className="flex w-12 items-center">
+        <VoiceWaveform level={paused ? 0 : level} />
+      </div>
+      {/* As wide as the widest speed, so picking one never moves the waveform. */}
+      <div className="flex w-18 justify-end">
+        <Select
+          value={String(settings.speed)}
+          onValueChange={(value) => {
+            const speed = Number(value);
+            void updateClientSettings({ readAloud: { ...settings, speed } });
+            void readAloudController.setSpeed(speed);
+          }}
+        >
+          <SelectTrigger size="compact" variant="ghost" aria-label={gt`Read-aloud speed`}>
+            <SelectValue>{speedFormat.format(settings.speed)}×</SelectValue>
+          </SelectTrigger>
+          <SelectPopup>
+            {READ_ALOUD_SPEEDS.map((speed) => (
+              <SelectItem key={speed} value={String(speed)}>
+                {speedFormat.format(speed)}×
+              </SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
+      </div>
+      <BarButton label={gt`Stop reading`} onClick={() => readAloudController.stop()}>
+        <SquareIcon className="fill-current" />
+      </BarButton>
+    </StatusDockPill>
   );
 }
 

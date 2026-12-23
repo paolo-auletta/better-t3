@@ -1,3 +1,4 @@
+import { ModelPickerLimitFooter } from "./modelPickerLimits";
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
   type ProviderInstanceId,
@@ -457,10 +458,14 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
                 acpRegistryIconUrl={activeEntry.acpRegistryIconUrl}
                 showBadge={showInstanceBadge}
                 badgeText={instanceBadgeText}
-                className="h-4"
+                className={size === "xs" ? "h-3" : "h-4"}
                 size="compact"
                 // The control's -mx-0.5 on SVGs would let the tab cover more of the logo.
-                iconClassName={cn("size-4 mx-0!", props.activeProviderIconClassName)}
+                iconClassName={cn(
+                  size === "xs" ? "size-3" : "size-4",
+                  "mx-0!",
+                  props.activeProviderIconClassName,
+                )}
                 indicatorBackground={props.instanceIndicatorBackground ?? "var(--contrast-input)"}
               />
             </span>
@@ -530,7 +535,16 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
             </div>
           </DockedPickerContext>
         ) : (
-          picker
+          <div className="flex min-w-0 flex-col">
+            {picker}
+            {props.selectedModels === undefined ? (
+              <ModelPickerLimitFooter
+                environmentId={props.environmentId}
+                instanceId={activeInstanceId}
+                model={props.model}
+              />
+            ) : null}
+          </div>
         )}
         {props.selectedModels === undefined && !docked ? (
           <ChatGptSharingControl provider={activeEntry?.snapshot ?? null} />

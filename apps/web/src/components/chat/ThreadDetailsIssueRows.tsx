@@ -179,10 +179,7 @@ function LinkedIssueRow({
         className="w-80 max-w-[calc(100vw-2rem)]"
       >
         {glyph}
-        <span
-          className="min-w-0 flex-1 line-clamp-2 whitespace-normal text-start leading-4.5"
-          dir={textDirection(title)}
-        >
+        <span className="min-w-0 flex-1 truncate text-start leading-4.5" dir={textDirection(title)}>
           {title}
         </span>
       </SharedTooltipTrigger>

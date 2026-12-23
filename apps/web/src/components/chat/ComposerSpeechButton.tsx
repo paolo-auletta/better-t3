@@ -4,9 +4,11 @@ import { mSource, msg, useGT, useMessages } from "gt-react";
 import { MicIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, type PointerEvent } from "react";
 
-import { VoiceInputErrorPill } from "./VoiceInputErrorPill";
+import { StatusDockPill } from "./StatusDockCard";
+import { TraceSignal } from "./TraceSignal";
+import { VoiceInputErrorContent, VoiceInputErrorPill } from "./VoiceInputErrorPill";
 import { VoiceLevelLine } from "./VoiceLevelLine";
-import { VOICE_LEVEL_PILL_METER, VOICE_LEVEL_PILL_SURFACE, VoiceInputPill } from "./VoiceInputPill";
+import { VOICE_LEVEL_PILL_METER, VoiceInputPill } from "./VoiceInputPill";
 import type { MessageResolver } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
 import { useVoiceTranscriptionDestination } from "~/speech/useEnvironmentSpeechInput";
@@ -85,8 +87,8 @@ type SpeechControlsProps = {
   /** Compact matches the `xs` buttons beside text-field editors. */
   size?: "default" | "compact" | undefined;
   /**
-   * Errors, a model download and transcript cleanup report in `ComposerSpeechNotice`, floating
-   * beside this control, so the control keeps one size in every state.
+   * Errors, a model download and transcript cleanup report in `ComposerSpeechStatus`, above
+   * the composer, so the control keeps one size in every state.
    */
   floatingStatus?: boolean | undefined;
   /** A first-use model download in progress: the mic waits as a spinner until it ends. */
@@ -172,7 +174,7 @@ export function ComposerSpeechControls(
   props: SpeechControlsProps & { onCancel(): void; onSkipPostProcessing(): void },
 ) {
   const gt = useGT();
-  // With a floating status, ComposerSpeechNotice shows (and clears) the note instead.
+  // With a floating status, ComposerSpeechStatus shows (and clears) the note instead.
   const heardNothing = useQuietNoSpeech(
     props.floatingStatus ? IDLE_VOICE_STATE : props.state,
     props.onCancel,
@@ -220,44 +222,6 @@ export function ComposerSpeechControls(
   );
 }
 
-/** A first-use model download, reported where the mic sits until dictation can start. */
-function ComposerSpeechDownload(props: {
-  progress: NonNullable<DownloadProgress>;
-  onCancel(): void;
-}) {
-  const gt = useGT();
-  const m = useMessages();
-  const { status } = resolveSpeechPresentation(
-    { phase: "preparing", error: null, errorAction: null },
-    props.progress,
-    m,
-  );
-  return (
-    <VoiceInputPill>
-      <SharedTooltipTrigger
-        render={
-          <Button
-            type="button"
-            size="icon-sm-pill"
-            variant="ghost"
-            aria-label={gt`Cancel download`}
-            onPointerDown={keepFocus}
-            onClick={props.onCancel}
-            className="shrink-0"
-          />
-        }
-        label={gt`Cancel download`}
-      >
-        <XIcon />
-      </SharedTooltipTrigger>
-      <div role="status" className="flex min-w-0 items-center gap-2 pe-2.5">
-        <Spinner aria-hidden size="sm" tone="muted" className="shrink-0" />
-        <span className="min-w-0 truncate text-sm text-muted-foreground">{status}</span>
-      </div>
-    </VoiceInputPill>
-  );
-}
-
 /** Subscribe here so microphone levels never re-render the editor. */
 export function ComposerDictationLevel(props: {
   ownerKey: string;
@@ -290,21 +254,6 @@ export function ComposerDictationLevel(props: {
   );
 }
 
-export function ComposerDictationLevelPill(props: { ownerKey: string; live: boolean }) {
-  return (
-    <div
-      className={cn(
-        VOICE_LEVEL_PILL_SURFACE,
-        "flex h-8 items-center rounded-full px-0.75",
-        // Rises into place from the composer below it.
-        "origin-bottom transition-[opacity,translate,scale] duration-260 ease-out starting:translate-y-[3px] starting:scale-94 starting:opacity-0 motion-reduce:transition-none",
-      )}
-    >
-      <ComposerDictationLevel size="pill" ownerKey={props.ownerKey} live={props.live} />
-    </div>
-  );
-}
-
 /**
  * Silence is not a failure: its note is quiet and clears itself. True while `state` is that note,
  * which `onDismiss` ends after a moment.
@@ -322,10 +271,14 @@ export function useQuietNoSpeech(state: VoiceInputState, onDismiss: () => void):
 }
 
 /**
- * What dictation has to say while its control stays put: a failure and how to recover, a model
- * download with its cancel, or transcript cleanup with Skip. Null when there is nothing to say.
+ * What dictation is doing, in the pill above the composer that also says what the thread is doing:
+ * the level while it records, then the transcript on its way, or why there is none and how to
+ * recover. Null while there is nothing to say.
  */
-export function ComposerSpeechNotice(props: {
+export function ComposerSpeechStatus(props: {
+  ownerKey: string;
+  /** The agent is busy too, so its signal stays in the pill dictation took over. */
+  working: boolean;
   state: VoiceInputState;
   download: DownloadProgress;
   disabled?: boolean;
@@ -338,37 +291,70 @@ export function ComposerSpeechNotice(props: {
   const m = useMessages();
   const { phase } = props.state;
   const heardNothing = useQuietNoSpeech(props.state, props.onCancel);
+  const downloading = phase === "idle" && props.download !== null;
+  if (phase === "idle" && !downloading) return null;
 
-  const content =
-    phase === "idle" && props.download ? (
-      <ComposerSpeechDownload progress={props.download} onCancel={props.onCancelDownload} />
-    ) : heardNothing ? (
-      <VoiceInputPill>
-        <span role="status" className="px-3 text-sm text-muted-foreground">
-          {gt`No speech heard`}
-        </span>
-      </VoiceInputPill>
-    ) : phase === "error" ? (
-      <VoiceInputErrorPill
-        error={props.state.error}
-        errorAction={props.state.errorAction}
-        errorCode={props.state.errorCode}
-        disabled={props.disabled ?? false}
-        cancelShortcutLabel="Esc"
-        onRetry={props.onStart}
-        onDismiss={props.onCancel}
-      />
-    ) : phase === "post-processing" ? (
-      <VoiceInputPill>
-        <div role="status" className="flex min-w-0 items-center gap-2 ps-3">
-          <Spinner aria-hidden size="sm" tone="muted" className="shrink-0" />
-          <span className="min-w-0 truncate text-sm text-muted-foreground">
-            {resolveSpeechPresentation(props.state, null, m).status}
+  if (phase === "error" && !heardNothing) {
+    return (
+      <StatusDockPill
+        data-dock-speech="error"
+        data-chat-composer-dictation-pill="true"
+        className="gap-1.5 pe-1"
+      >
+        <VoiceInputErrorContent
+          error={props.state.error}
+          errorAction={props.state.errorAction}
+          errorCode={props.state.errorCode}
+          disabled={props.disabled ?? false}
+          cancelShortcutLabel="Esc"
+          onRetry={props.onStart}
+          onDismiss={props.onCancel}
+        />
+      </StatusDockPill>
+    );
+  }
+
+  const metered = phase === "recording" || phase === "transcribing";
+  const { status } = resolveSpeechPresentation(
+    downloading ? { ...props.state, phase: "preparing" } : props.state,
+    props.download,
+    m,
+  );
+  return (
+    <StatusDockPill
+      data-dock-speech={phase}
+      // The empty chat's headline steps up for this pill.
+      data-chat-composer-dictation-pill="true"
+      className={cn((downloading || phase === "post-processing") && "pe-1")}
+    >
+      {props.working ? (
+        <TraceSignal pattern="work" live />
+      ) : metered || heardNothing ? null : (
+        <Spinner aria-hidden size="sm" tone="muted" className="shrink-0" />
+      )}
+      {metered ? (
+        <>
+          <ComposerDictationLevel
+            size="pill"
+            ownerKey={props.ownerKey}
+            live={phase === "recording"}
+          />
+          <span role="status" className="sr-only">
+            {status}
           </span>
-        </div>
+        </>
+      ) : (
+        <span
+          role="status"
+          className={cn("min-w-0 truncate tabular-nums", heardNothing && "text-muted-foreground")}
+        >
+          {heardNothing ? gt`No speech heard` : status}
+        </span>
+      )}
+      {phase === "post-processing" ? (
         <Button
           type="button"
-          size="sm-pill"
+          size="xs-pill"
           variant="ghost"
           onPointerDown={keepFocus}
           onClick={props.onSkipPostProcessing}
@@ -376,12 +362,24 @@ export function ComposerSpeechNotice(props: {
         >
           {gt({ context: "verb, skips cleaning up the transcript" })`Skip`}
         </Button>
-      </VoiceInputPill>
-    ) : null;
-  // The capsules are translucent; this backs them so text under the notice does not show through.
-  return content ? (
-    <div className="absolute end-0 bottom-full z-20 mb-2 w-max max-w-[min(22rem,100%)] rounded-full bg-popover shadow-lg">
-      {content}
-    </div>
-  ) : null;
+      ) : downloading ? (
+        <SharedTooltipTrigger
+          render={
+            <Button
+              type="button"
+              size="icon-xs-pill"
+              variant="ghost"
+              aria-label={gt`Cancel download`}
+              onPointerDown={keepFocus}
+              onClick={props.onCancelDownload}
+              className="shrink-0"
+            />
+          }
+          label={gt`Cancel download`}
+        >
+          <XIcon />
+        </SharedTooltipTrigger>
+      ) : null}
+    </StatusDockPill>
+  );
 }

@@ -550,8 +550,7 @@ export function ThreadDetailsPrRow({
       </SharedTooltipTrigger>
     ) : null;
 
-  // The title row wraps to two lines; a conventional-commit prefix eats most of one line.
-  const openRow = (text: string, part: "row" | "primary", wrap = false) => (
+  const openRow = (text: string, part: "row" | "primary" | "title") => (
     <SharedTooltipTrigger
       {...rowTooltip}
       render={
@@ -559,7 +558,7 @@ export function ThreadDetailsPrRow({
           type="button"
           variant="ghost"
           size="sm"
-          part={wrap ? "title" : part}
+          part={part}
           aria-label={openAriaLabel}
           onPointerEnter={preloadPullRequestDetailPanel}
           onFocus={preloadPullRequestDetailPanel}
@@ -569,17 +568,18 @@ export function ThreadDetailsPrRow({
       }
     >
       {icon}
-      <span
-        className={cn(
-          "min-w-0 flex-1 text-left",
-          wrap
-            ? "line-clamp-2 wrap-anywhere whitespace-normal leading-4.5"
-            : cn("truncate", THREAD_DETAILS_PANEL_LABEL_CLASS),
-        )}
-        dir={wrap ? textDirection(text) : undefined}
-      >
-        {text}
-      </span>
+      {part === "title" ? (
+        <span className="flex min-w-0 flex-1 items-baseline gap-1.5 leading-4.5">
+          <span className="shrink-0 tabular-nums">#{number}</span>
+          <span className="min-w-0 truncate" dir={textDirection(text)}>
+            {text}
+          </span>
+        </span>
+      ) : (
+        <span className={cn("min-w-0 flex-1 truncate text-left", THREAD_DETAILS_PANEL_LABEL_CLASS)}>
+          {text}
+        </span>
+      )}
     </SharedTooltipTrigger>
   );
 
@@ -588,47 +588,50 @@ export function ThreadDetailsPrRow({
   return (
     <>
       {detail !== null && (showChecks || trailingAction !== null || watching) ? (
-        <div className={THREAD_DETAILS_PANEL_ITEM_CLASS}>
-          {openRow(detail.title, "row", true)}
-          <div className={THREAD_DETAILS_PANEL_ITEM_META_CLASS}>
-            <span aria-hidden className="shrink-0 tabular-nums">
-              #{number}
-            </span>
+        <div
+          className={cn(
+            THREAD_DETAILS_PANEL_ITEM_CLASS,
+            "flex items-start",
+            !showChecks && "min-h-7 pb-0",
+          )}
+        >
+          <div className="min-w-0 flex-1">
+            {openRow(detail.title, "title")}
             {showChecks && checksRollup !== null ? (
-              <PullRequestChecksPopover
-                checksState={checksRollup}
-                checks={detail.checks}
-                variant="count"
-                render={
-                  <ThreadDetailsControl
-                    part="checks"
-                    tone={checksRollup === "failing" ? "destructive" : "default"}
-                  />
-                }
-              />
-            ) : null}
-            {watchControl("icon")}
-            <span className="flex-1" />
-            {trailingAction ? (
-              <SharedTooltipTrigger
-                render={
-                  <ThreadDetailsControl
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    part="meta"
-                    tone={trailingAction.destructive ? "destructive" : "primary"}
-                    disabled={actionPending || handoff !== null}
-                    onClick={trailingAction.onClick}
-                  />
-                }
-                label={trailingAction.tooltip}
-              >
-                {trailingAction.pending ? trailingAction.pendingLabel : trailingAction.label}
-                {trailingAction.suffix}
-              </SharedTooltipTrigger>
+              <div className={THREAD_DETAILS_PANEL_ITEM_META_CLASS}>
+                <PullRequestChecksPopover
+                  checksState={checksRollup}
+                  checks={detail.checks}
+                  variant="summary"
+                  render={<ThreadDetailsControl part="checks" />}
+                />
+              </div>
             ) : null}
           </div>
+          {watching || trailingAction ? (
+            <div className="flex h-8 shrink-0 items-center gap-1 pe-2.5">
+              {watchControl("icon")}
+              {trailingAction ? (
+                <SharedTooltipTrigger
+                  render={
+                    <ThreadDetailsControl
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      part="meta"
+                      tone={trailingAction.destructive ? "destructive" : "primary"}
+                      disabled={actionPending || handoff !== null}
+                      onClick={trailingAction.onClick}
+                    />
+                  }
+                  label={trailingAction.tooltip}
+                >
+                  {trailingAction.pending ? trailingAction.pendingLabel : trailingAction.label}
+                  {trailingAction.suffix}
+                </SharedTooltipTrigger>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ) : watching ? (
         <div className={THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS}>

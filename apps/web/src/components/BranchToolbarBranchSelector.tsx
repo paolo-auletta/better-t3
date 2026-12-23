@@ -1000,7 +1000,7 @@ export function BranchToolbarBranchSelector({
           <ComboboxTrigger
             render={
               displayMode === "panel" ? (
-                <ThreadDetailsControl part="select" />
+                <ThreadDetailsControl part="select" data-thread-details-branch />
               ) : (
                 <ComposerControl size="xs" />
               )
