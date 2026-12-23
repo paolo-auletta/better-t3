@@ -666,7 +666,6 @@ type MessagesTimelineRowContent =
     }
   | {
       kind: "turn-fold";
-      beforeSteer?: true;
       agents?: TurnAgents | undefined;
       deferredWorkItemIds?: ReadonlyArray<string>;
       id: string;
@@ -3007,14 +3006,6 @@ export function deriveMessagesTimelineRows(
     if (timelineRowIsWorkLog(row) && timelineRowIsWorkLog(result[index + 1])) {
       return { ...row, continuesWorkLog: true };
     }
-    const next = result[index + 1];
-    if (
-      row.kind === "turn-fold" &&
-      timelineRowIsOwnUserMessage(next) &&
-      messageIsSteer(next.message)
-    ) {
-      return { ...row, beforeSteer: true };
-    }
     if (!timelineRowIsOwnUserMessage(row)) return row;
     const previous = result[index - 1];
     const groupedWithNext = timelineRowIsOwnUserMessage(result[index + 1]);
@@ -3410,10 +3401,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.createdAt === bf.createdAt &&
         a.label === bf.label &&
         a.expanded === bf.expanded &&
-        (a.kind !== "turn-fold" ||
-          (bf.kind === "turn-fold" &&
-            a.beforeSteer === bf.beforeSteer &&
-            shallow(a.agents, bf.agents))) &&
+        (a.kind !== "turn-fold" || (bf.kind === "turn-fold" && shallow(a.agents, bf.agents))) &&
         anchors.length === nextAnchors.length &&
         anchors.every((id, index) => id === nextAnchors[index])
       );

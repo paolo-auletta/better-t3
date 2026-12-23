@@ -767,18 +767,23 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       toggle={rowToggleProps}
       wrapLabel={wrapLabel}
       icon={
-        <span
-          className={iconWrapperClass}
-          role={showFailedIndicator ? "img" : undefined}
-          aria-label={showFailedIndicator ? gt`Tool call failed` : undefined}
-        >
-          <ToolActivityIconView
-            icon={entryToolIcon}
-            fallbackName={entryIconName}
-            className="block size-4 shrink-0 stroke-2"
-            muted
-          />
-        </span>
+        groupAnchorKey === undefined ||
+        showFailedIndicator ||
+        showWarningIndicator ||
+        workEntry.tone === "error" ? (
+          <span
+            className={iconWrapperClass}
+            role={showFailedIndicator ? "img" : undefined}
+            aria-label={showFailedIndicator ? gt`Tool call failed` : undefined}
+          >
+            <ToolActivityIconView
+              icon={entryToolIcon}
+              fallbackName={entryIconName}
+              className="block size-4 shrink-0 stroke-2"
+              muted
+            />
+          </span>
+        ) : null
       }
       label={
         <div className="min-w-0 flex-1 overflow-hidden">

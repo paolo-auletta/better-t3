@@ -1,7 +1,6 @@
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
 import {
   type WorkEntryIconName,
-  toolGroupSummaryIconName,
   workEntryIconName,
 } from "@t3tools/client-runtime/work-log/entry-icon";
 import { WorkLogButton, WorkLogList, WorkLogRow } from "./WorkLog";
@@ -40,7 +39,6 @@ import { Spinner } from "../ui/spinner";
 import { WorktreeSetupCard } from "./WorktreeSetupCard";
 import { cn } from "~/lib/utils";
 import { textDirection, type TextDirection } from "~/textDirection";
-import { type TimestampFormat } from "@t3tools/contracts/settings";
 import {
   TimelineRowCtx,
   TimelineRowActivityCtx,
@@ -381,7 +379,7 @@ export function WorkDisclosure({
       data-scroll-anchor-ignore
       onClick={onToggle}
       aria-busy={loading}
-      className="flex min-w-0 cursor-pointer select-none items-center gap-1 rounded-md px-1 text-sm leading-relaxed text-muted-foreground tabular-nums transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+      className="flex min-w-0 cursor-pointer select-none items-center gap-1 rounded-md px-1 text-xs leading-relaxed text-muted-foreground tabular-nums transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
     >
       <span>
         {label}
@@ -420,11 +418,11 @@ export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
   );
   const agents = row.agents;
   return (
-    <div className="border-b border-border/60 pb-2 pt-1 select-none">
+    <div className="pt-1 select-none">
       <div
         className={cn(
-          "flex min-w-0 gap-2 text-sm leading-relaxed text-muted-foreground tabular-nums",
-          agents ? "min-h-6 items-center" : "h-6 items-baseline px-1",
+          "flex min-w-0 gap-2 text-xs leading-relaxed text-muted-foreground tabular-nums",
+          agents ? "min-h-6 items-center" : "h-6 items-center px-1",
         )}
       >
         {agents ? (
@@ -561,14 +559,11 @@ function LiveActivityRow({
         icon={
           animated ? (
             <TraceSignal pattern={tracePattern(iconName)} />
-          ) : (
+          ) : failed ? (
             <span
-              className={cn(
-                "flex size-4 items-center justify-center",
-                failed ? failedToolIconClassName : "text-icon-muted",
-              )}
-              role={failed ? "img" : undefined}
-              aria-label={failed ? gt`Tool call failed` : undefined}
+              className={cn("flex size-4 items-center justify-center", failedToolIconClassName)}
+              role="img"
+              aria-label={gt`Tool call failed`}
             >
               <ToolActivityIconView
                 icon={toolIcon}
@@ -577,7 +572,7 @@ function LiveActivityRow({
                 muted
               />
             </span>
-          )
+          ) : null
         }
         label={
           <span className={cn("block truncate", animated && "text-foreground/85")} dir={dir}>
@@ -700,48 +695,26 @@ export function WorkGroupToggleTimelineRow({
   row: Extract<TimelineRow, { kind: "work-toggle" }>;
 }) {
   const ctx = use(TimelineRowCtx);
-  const serverIcon = useMcpServerIcon(row.toolSourceKey);
-  return (
-    <WorkGroupHeader
-      label={row.summary}
-      iconName={row.toolSurface ?? toolGroupSummaryIconName(row.summaryKind)}
-      toolIcon={row.toolIcon ?? serverIcon}
-      failed={row.hasFailure}
-      expanded={row.expanded}
-      createdAt={row.createdAt}
-      timestampFormat={ctx.timestampFormat}
-      onToggle={() => ctx.onToggleWorkGroup(row.groupId, row.id)}
-    />
-  );
-}
-
-function WorkGroupHeader(props: {
-  label: string;
-  iconName: WorkEntryIconName;
-  toolIcon?: ToolActivityIcon | undefined;
-  failed?: boolean | undefined;
-  expanded: boolean;
-  createdAt: string;
-  timestampFormat: TimestampFormat;
-  onToggle: () => void;
-}) {
   const gt = useGT();
+  const Chevron = row.expanded ? ChevronDownIcon : ChevronRightIcon;
   return (
     <WorkLogButton
-      aria-label={props.failed ? gt`${{ label: props.label }}, tool call failed` : props.label}
-      aria-expanded={props.expanded}
-      onClick={props.onToggle}
+      aria-label={row.hasFailure ? gt`${{ label: row.summary }}, tool call failed` : row.summary}
+      aria-expanded={row.expanded}
+      onClick={() => ctx.onToggleWorkGroup(row.groupId, row.id)}
       icon={
-        <ToolActivityIconView
-          icon={props.toolIcon}
-          fallbackName={props.iconName}
-          className="size-4 shrink-0 stroke-2 text-icon-muted"
-          muted
-        />
+        row.hasFailure ? (
+          <XIcon aria-hidden className={cn("size-3 shrink-0", failedToolIconClassName)} />
+        ) : null
       }
-      label={<span className="block truncate">{props.label}</span>}
+      label={
+        <span className="flex min-w-0 items-center gap-1">
+          <span className="truncate">{row.summary}</span>
+          <Chevron aria-hidden className="size-3.5 shrink-0" />
+        </span>
+      }
       trailing={
-        <TimelineRowTimestamp createdAt={props.createdAt} timestampFormat={props.timestampFormat} />
+        <TimelineRowTimestamp createdAt={row.createdAt} timestampFormat={ctx.timestampFormat} />
       }
     />
   );
