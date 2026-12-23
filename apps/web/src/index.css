@@ -3057,12 +3057,14 @@ code {
 .usage-track {
   position: relative;
   height: 8px;
-  &::before {
-    content: "";
-    position: absolute;
+  /* Plain levels sit a step under the text, so a near-full bar is not a white stripe. */
+  &[data-level="normal"] {
+    color: color-mix(in srgb, var(--foreground) 58%, transparent);
+  }
+  & .usage-pool-rest {
     inset: 1px 0;
     border-radius: 3px;
-    background: color-mix(in srgb, currentColor 15%, transparent);
+    opacity: var(--usage-rest-opacity, 0.16);
   }
 }
 .usage-cells {
@@ -3087,7 +3089,7 @@ code {
   inset: 0;
   background-image: repeating-conic-gradient(currentColor 0 25%, transparent 0 50%);
   background-size: 4px 4px;
-  opacity: 0.1;
+  opacity: var(--usage-rest-opacity, 0.08);
 }
 @media (forced-colors: active) {
   .usage-cells {

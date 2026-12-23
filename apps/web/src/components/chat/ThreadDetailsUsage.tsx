@@ -613,7 +613,7 @@ export function UsageRow({
         )}
         {opensUsage && fill !== null ? (
           <span aria-hidden className="usage-track" data-level={tone ?? "normal"}>
-            <UsageMeter fill={fill} />
+            <UsageMeter fill={fill} track />
             {tick !== null && (
               <span
                 className="absolute -top-px h-2.5 w-px rounded-full bg-foreground/75"
