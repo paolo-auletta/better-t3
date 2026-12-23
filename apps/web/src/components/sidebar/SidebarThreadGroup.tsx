@@ -33,7 +33,7 @@ import {
   ClockIcon,
   ChevronDownIcon,
   CircleCheckIcon,
-  EllipsisIcon,
+  EllipsisVerticalIcon,
   PencilIcon,
   PinIcon,
   PinOffIcon,
@@ -490,17 +490,17 @@ export function SidebarThreadGroup(props: {
             <MenuTrigger
               render={
                 // Lights up like a thread row's Snooze and Settle: the icon fills with color and the
-                // heading behind it carries the highlight. Its padding puts the icon's right edge
-                // where the count's is.
+                // heading behind it carries the highlight. The icon's box is mostly empty beside its
+                // dots, so it runs past the count's edge to put the dots there.
                 <button
                   type="button"
                   data-sidebar-action-for={id}
                   aria-label={gt`Group actions for ${{ name: group.name }}`}
-                  className="pointer-events-auto inline-flex h-full cursor-pointer items-center rounded-md bg-transparent px-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:text-foreground"
+                  className="pointer-events-auto inline-flex h-full cursor-pointer items-center rounded-md bg-transparent ps-2.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:text-foreground"
                 />
               }
             >
-              <EllipsisIcon aria-hidden className="size-4" />
+              <EllipsisVerticalIcon aria-hidden className="size-4" />
             </MenuTrigger>
           </span>
           <MenuPopup

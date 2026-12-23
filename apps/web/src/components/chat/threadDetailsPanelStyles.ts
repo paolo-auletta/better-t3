@@ -7,13 +7,9 @@ const THREAD_DETAILS_PANEL_HALF_HOVER_SURFACE_CLASS =
   "hover:bg-black/[0.035] dark:hover:bg-white/[0.08]";
 
 const THREAD_DETAILS_PANEL_ROW_SURFACE_CLASS = `${THREAD_DETAILS_PANEL_RESTING_BUTTON_SURFACE_CLASS} ${THREAD_DETAILS_PANEL_HOVER_SURFACE_CLASS}`;
-const THREAD_DETAILS_PANEL_SPLIT_GROUP_SURFACE_CLASS = `${THREAD_DETAILS_PANEL_HOVER_SURFACE_CLASS} has-[[data-popup-open]]:bg-black/[0.035] dark:has-[[data-popup-open]]:bg-white/[0.08] has-[button:active]:!bg-black/[0.06] dark:has-[button:active]:!bg-white/[0.12]`;
+const THREAD_DETAILS_PANEL_SPLIT_GROUP_SURFACE_CLASS = `${THREAD_DETAILS_PANEL_HOVER_SURFACE_CLASS} has-[[data-popup-open]]:bg-black/[0.035] dark:has-[[data-popup-open]]:bg-white/[0.08]`;
 
-// Rows darken under the press like the sidebar's; a full-width row that shrinks drags its text along.
-export const THREAD_DETAILS_PANEL_ROW_PRESS_CLASS =
-  "transition-shadow [&:active:not([role=group]):not([aria-disabled=true])]:!bg-black/[0.06] dark:[&:active:not([role=group]):not([aria-disabled=true])]:!bg-white/[0.12]";
-
-// Small buttons keep the press every other icon button has.
+// Rows keep their hover fill under a press; only small buttons react, as every other icon button does.
 export const THREAD_DETAILS_PANEL_BUTTON_PRESS_CLASS =
   "transition-[box-shadow,scale] [&:not([aria-haspopup]):not(:disabled):not([aria-disabled=true])]:will-change-[scale] [&:active:not([aria-haspopup])]:scale-[0.97]";
 
@@ -50,11 +46,11 @@ export const THREAD_DETAILS_PANEL_SPLIT_PRIMARY_CLASS = `${THREAD_DETAILS_PANEL_
 
 export const THREAD_DETAILS_PANEL_SPLIT_SECONDARY_CLASS = `${THREAD_DETAILS_PANEL_CONTROL_CLASS} h-auto min-h-8 w-9 self-stretch justify-center px-0 text-muted-foreground ${THREAD_DETAILS_PANEL_RESTING_BUTTON_SURFACE_CLASS}`;
 
-// A linked item: a title over one line of details, tinted and pressed as a single row.
+// A linked item: a title over one line of details, tinted as a single row.
 export const THREAD_DETAILS_PANEL_ITEM_CLASS = `relative isolate rounded-lg pb-1.5 ${THREAD_DETAILS_PANEL_HALF_HOVER_SURFACE_CLASS}`;
 
 // The title's hit area covers the whole item, and the buttons on the details line sit above it.
-export const THREAD_DETAILS_PANEL_ITEM_TITLE_CLASS = `${THREAD_DETAILS_PANEL_CONTROL_CLASS} static h-auto w-full items-start justify-start bg-transparent pt-1.75 pb-0 shadow-none before:absolute before:inset-0 before:-z-1 before:rounded-lg focus-visible:ring-0 focus-visible:before:ring-2 focus-visible:before:ring-ring focus-visible:before:ring-inset active:before:bg-black/[0.035] disabled:opacity-100 sm:h-auto dark:active:before:bg-white/[0.06] [&>svg]:mt-px`;
+export const THREAD_DETAILS_PANEL_ITEM_TITLE_CLASS = `${THREAD_DETAILS_PANEL_CONTROL_CLASS} static h-auto w-full items-start justify-start bg-transparent pt-1.75 pb-0 shadow-none before:absolute before:inset-0 before:-z-1 before:rounded-lg focus-visible:ring-0 focus-visible:before:ring-2 focus-visible:before:ring-ring focus-visible:before:ring-inset disabled:opacity-100 sm:h-auto [&>svg]:mt-px`;
 
 export const THREAD_DETAILS_PANEL_ITEM_META_CLASS =
   "pointer-events-none mt-0.5 flex h-5 min-w-0 items-center gap-2 ps-9 pe-2.5 text-xs text-muted-foreground pointer-coarse:h-8 [&_a]:pointer-events-auto [&_button]:pointer-events-auto";

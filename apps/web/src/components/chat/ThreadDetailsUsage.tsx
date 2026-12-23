@@ -162,9 +162,6 @@ export function ThreadDetailsUsage({
       headingId="thread-details-usage-heading"
       title={gt`Usage limits`}
       showHeading={false}
-      data-thread-details-compact-rows={
-        limits?.needsUsageAccess || rows.length === 0 ? true : undefined
-      }
     >
       <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 gap-y-1 text-xs">
         {limits?.needsUsageAccess && providerInstanceId !== null ? (
@@ -369,7 +366,6 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
       headingId="thread-details-context-heading"
       title={gt`Context window`}
       showHeading={false}
-      data-thread-details-compact-rows
     >
       <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
         <UsageRow
@@ -589,9 +585,7 @@ export function UsageRow({
     "aria-label": [gt`${{ label }}: ${{ value: ariaValue }}`, ...description].join(". "),
     className: cn(
       "col-span-3 grid h-6 grid-cols-subgrid items-center rounded-lg px-2.5 outline-none hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:bg-black/[0.035] dark:hover:bg-white/[0.08] dark:data-popup-open:bg-white/[0.08]",
-      opensUsage
-        ? "group cursor-pointer active:bg-black/[0.06] dark:active:bg-white/[0.12]"
-        : "cursor-default",
+      opensUsage ? "group cursor-pointer" : "cursor-default",
     ),
   };
   return (

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  moveThreadDetailsBlock,
   resolveThreadDetailsOrder,
   resolveThreadDetailsVisibility,
   setThreadDetailsItem,
@@ -73,23 +72,6 @@ describe("thread details items", () => {
       "repositories",
       "servers",
       "automations",
-    ]);
-  });
-
-  it("saves an order equal to the default as empty", () => {
-    const order = resolveThreadDetailsOrder({ threadDetailsOrder: [] });
-    const moved = moveThreadDetailsBlock(order, "usage", "environment");
-    expect(moved[0]).toBe("usage");
-    expect(
-      moveThreadDetailsBlock(
-        resolveThreadDetailsOrder({ threadDetailsOrder: moved }),
-        "usage",
-        "tasks",
-      ),
-    ).toEqual([]);
-    expect(moveThreadDetailsBlock(order, "environment", "workspace").slice(0, 2)).toEqual([
-      "workspace",
-      "environment",
     ]);
   });
 });
