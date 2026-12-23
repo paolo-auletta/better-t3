@@ -41,11 +41,10 @@ describe("long active tool groups", () => {
         timelineEntries.map(({ entry }) => entry.id),
       );
       expect(live?.groupId).toBe("work-group:work-entry-0");
-      const details = rows.filter((row) => row.kind === "work");
-      expect(details).toHaveLength(expanded ? 1 : 0);
-      if (expanded) {
-        expect(details[0]?.groupedEntries).toEqual(live?.groupedEntries);
-      }
+      expect(live?.expanded).toBe(expanded);
+      expect(live?.history).toEqual(timelineEntries.slice(0, -2).map(({ entry }) => entry));
+      expect(live?.running.map(({ id }) => id)).toEqual(["work-999"]);
+      expect(rows.filter((row) => row.kind === "work")).toHaveLength(0);
     },
   );
 });
@@ -83,5 +82,7 @@ it.each([
 
   const row = rows.find((row) => row.kind === "work-live");
   expect(row?.active).toBe(true);
+  expect(row?.history.map(({ id }) => id)).toEqual(status === "completed" ? ["command"] : []);
+  expect(row?.running.map(({ id }) => id)).toEqual(status === "inProgress" ? ["command"] : []);
   expect(row && liveWorkEntryLabel(row.entry, undefined, row.active)).toBe(label);
 });

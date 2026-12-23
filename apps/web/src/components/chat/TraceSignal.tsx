@@ -5,12 +5,13 @@ import type { TracePattern } from "./TraceSignal.logic";
 // `live` is each cell's phase in a cycle, in reading order; null leaves a quiet cell.
 // `rest` marks the cells that stay lit once the work is done.
 const patterns: Record<
-  TracePattern,
+  TracePattern | "stop",
   { live: ReadonlyArray<number | null>; rest: ReadonlyArray<0 | 1> }
 > = {
   think: { live: [0, 1, 2, 7, null, 3, 6, 5, 4], rest: [1, 0, 1, 0, 1, 0, 1, 0, 1] },
   look: { live: [0, 3, 6, 0, 3, 6, 0, 3, 6], rest: [0, 1, 0, 0, 1, 0, 0, 1, 0] },
   work: { live: [6, 6, 6, 3, 3, 3, 0, 0, 0], rest: [1, 1, 1, 1, 1, 1, 1, 1, 1] },
+  stop: { live: [], rest: [0, 0, 0, 1, 1, 1, 0, 0, 0] },
   wait: { live: [5, 3, 5, 3, 0, 3, 5, 3, 5], rest: [0, 0, 0, 0, 1, 0, 0, 0, 0] },
 };
 
@@ -56,7 +57,7 @@ export function TraceSignal({
   live = false,
   className,
 }: {
-  pattern: TracePattern;
+  pattern: keyof typeof patterns;
   live?: boolean;
   className?: string | undefined;
 }) {

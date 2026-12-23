@@ -1,3 +1,4 @@
+import { TraceSignal } from "./TraceSignal";
 import { ContextArrow, TimelineContextRow } from "./TimelineContextRow";
 import { T, Var, msg, useGT, useMessages, type Msg } from "gt-react";
 import { textDirection } from "~/textDirection";
@@ -110,11 +111,7 @@ export function V2LifecycleRow(props: {
     return (
       <WorkLogRow
         wrapLabel
-        icon={
-          <span className="flex size-4 items-center justify-center text-icon-muted">
-            <CircleStopIcon aria-hidden className="block size-4 shrink-0 stroke-2" />
-          </span>
-        }
+        icon={<TraceSignal pattern="stop" />}
         label={
           <span className="wrap-anywhere">
             {gt`Run interrupted`}
