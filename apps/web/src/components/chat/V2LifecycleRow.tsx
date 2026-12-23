@@ -1,3 +1,4 @@
+import { TraceSignal } from "./TraceSignal";
 import { T, Var, msg, useGT, useMessages, type Msg } from "gt-react";
 import { textDirection } from "~/textDirection";
 import { runStopReasonLabel } from "@t3tools/client-runtime/contract-labels";
@@ -862,6 +863,7 @@ export function HandoffRow(props: {
     <TimelineSystemDivider
       label={props.pending ? gt`Context handoff pending` : gt`Context handoff`}
       icon={ArrowRightLeftIcon}
+      iconNode={props.pending && !props.failed ? <TraceSignal pattern="handoff" /> : null}
       centerDetail
       tone={props.failed ? "danger" : "neutral"}
       detail={

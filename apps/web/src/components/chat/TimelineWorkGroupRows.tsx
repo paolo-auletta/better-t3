@@ -17,7 +17,7 @@ import { useAssetUrls } from "~/assets/assetUrls";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { observeResize } from "~/lib/observeResize";
 import { tickTextContent } from "~/lib/tickTextContent";
-import { observeVisibleAnimation } from "../../lib/visibleAnimation";
+import { TraceSignal, tracePattern } from "./TraceSignal";
 import { T, useGT, useMessages, plural, part } from "gt-react";
 import { memo, use, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
@@ -25,7 +25,7 @@ import { workEntryDisplayIndicatesToolFailure } from "../../session-logic";
 import ChatMarkdown from "../ChatMarkdown";
 import { escapeAsterisksOutsideMath } from "~/markdown/wordsHast";
 import { assetMediaActionsSource } from "./ChatMarkdownMedia";
-import { ChevronDownIcon, ChevronRightIcon, Minimize2Icon, XIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { getVirtualizedScrollFadeClassName } from "../ui/scroll-area";
 import {
@@ -50,7 +50,7 @@ import {
   type TimelineRow,
 } from "./timelineRowContext";
 import { ProviderStartingIcon } from "./ProviderStartingIcon";
-import { TimelineRowTimestamp, ActivityShimmerOverlay } from "./TimelineRowParts";
+import { TimelineRowTimestamp } from "./TimelineRowParts";
 import {
   failedToolIconClassName,
   toolIconAcceptsTint,
@@ -404,9 +404,12 @@ export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
   const { isCompacting, isPreparingWorktree, backgroundWorktreeSetup } =
     use(TimelineRowActivityCtx);
   const compacting = row.compacting === true || isCompacting;
-  const shimmer = isPreparingWorktree || compacting;
+
   const label = isPreparingWorktree ? (
-    <T>Setting up worktree…</T>
+    <span className="inline-flex items-center gap-1.5">
+      <TraceSignal pattern="build" />
+      <T>Setting up worktree…</T>
+    </span>
   ) : compacting ? (
     <CompactingLabel createdAt={row.createdAt} />
   ) : row.createdAt ? (
@@ -433,13 +436,7 @@ export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
             onToggle={() => onToggleWorkGroup(agents.groupId, row.id)}
           />
         ) : (
-          <span
-            ref={shimmer ? observeVisibleAnimation : undefined}
-            className="relative shrink-0 overflow-hidden whitespace-nowrap"
-          >
-            {label}
-            {shimmer ? <ActivityShimmerOverlay>{label}</ActivityShimmerOverlay> : null}
-          </span>
+          <span className="shrink-0 whitespace-nowrap">{label}</span>
         )}
         {backgroundWorktreeSetup ? (
           <BackgroundWorktreeSetupChip snapshot={backgroundWorktreeSetup} />
@@ -489,7 +486,7 @@ function BackgroundWorktreeSetupChip({ snapshot }: { snapshot: WorktreeSetupSnap
 function CompactingLabel({ createdAt }: { createdAt: string | null }) {
   return (
     <span className="inline-flex items-center gap-1.5">
-      <Minimize2Icon aria-hidden="true" className="size-3" />
+      <TraceSignal pattern="compact" />
       {createdAt ? (
         <span>
           <T>
@@ -537,7 +534,6 @@ export function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
         )
       }
       active={live}
-      shimmer={live}
     />
   );
   const { groupId } = row;
@@ -562,7 +558,6 @@ function LiveActivityRow({
   toolIcon,
   failed = false,
   active = false,
-  shimmer = false,
 }: {
   label: ReactNode;
   /** The direction of a label the agent wrote. */
@@ -573,113 +568,56 @@ function LiveActivityRow({
   toolIcon?: ToolActivityIcon | undefined;
   failed?: boolean;
   active?: boolean;
-  shimmer?: boolean;
-}) {
-  const animated = active && !failed;
-  const showShimmer = animated && shimmer;
-  return (
-    <div
-      ref={animated ? observeVisibleAnimation : undefined}
-      className="relative min-h-6 w-fit max-w-full min-w-0 overflow-hidden rounded-md text-sm leading-relaxed"
-    >
-      <LiveActivityContent
-        label={label}
-        dir={dir}
-        iconName={iconName}
-        iconNode={iconNode}
-        toolIcon={toolIcon}
-        failed={failed}
-        announceFailure={failed}
-        active={animated && !shimmer}
-      />
-      {showShimmer ? (
-        <ActivityShimmerOverlay>
-          <LiveActivityContent
-            label={label}
-            dir={dir}
-            iconName={iconName}
-            iconNode={iconNode}
-            toolIcon={toolIcon}
-            highlighted
-          />
-        </ActivityShimmerOverlay>
-      ) : null}
-    </div>
-  );
-}
-
-function LiveActivityContent({
-  label,
-  dir,
-  iconName,
-  iconNode,
-  toolIcon,
-  failed = false,
-  announceFailure = false,
-  active = false,
-  highlighted = false,
-}: {
-  label: ReactNode;
-  dir?: TextDirection | undefined;
-  iconName: WorkEntryIconName | undefined;
-  iconNode?: ReactNode;
-  toolIcon?: ToolActivityIcon | undefined;
-  failed?: boolean;
-  announceFailure?: boolean;
-  active?: boolean;
-  highlighted?: boolean;
 }) {
   const gt = useGT();
+  const animated = active && !failed && iconName !== undefined;
+  const thinking = animated && iconName === "brain" && !iconNode && !toolIcon;
   const showTrailingFailureMark =
     failed && iconName !== undefined && !toolIconAcceptsTint(toolIcon);
 
   return (
-    <WorkLogRow
-      icon={
-        iconName ? (
-          <span
-            className={cn(
-              "flex size-4 items-center justify-center",
-              failed
-                ? failedToolIconClassName
-                : highlighted
-                  ? "text-foreground"
-                  : "text-icon-muted",
-            )}
-            role={announceFailure ? "img" : undefined}
-            aria-label={announceFailure ? gt`Tool call failed` : undefined}
-          >
-            {iconNode ? (
-              <span className={cn("flex", !highlighted && "opacity-70")}>{iconNode}</span>
-            ) : (
-              <ToolActivityIconView
-                icon={toolIcon}
-                fallbackName={iconName}
-                className="block size-4 shrink-0 stroke-2"
-                muted={!highlighted}
-              />
-            )}
+    <div className="w-fit min-w-0 max-w-full">
+      {" "}
+      <WorkLogRow
+        icon={
+          thinking ? (
+            <TraceSignal pattern="think" />
+          ) : iconName ? (
+            <span
+              className={cn(
+                "flex size-4 items-center justify-center",
+                failed ? failedToolIconClassName : "text-icon-muted",
+              )}
+              role={failed ? "img" : undefined}
+              aria-label={failed ? gt`Tool call failed` : undefined}
+            >
+              {iconNode ? (
+                <span className="flex opacity-70">{iconNode}</span>
+              ) : (
+                <ToolActivityIconView
+                  icon={toolIcon}
+                  fallbackName={iconName}
+                  className="block size-4 shrink-0 stroke-2"
+                  muted
+                />
+              )}
+            </span>
+          ) : null
+        }
+        label={
+          <span className={cn("block truncate", animated && "text-foreground/85")} dir={dir}>
+            {label}
           </span>
-        ) : null
-      }
-      label={
-        <span
-          className={cn(
-            "block truncate",
-            highlighted && "text-foreground",
-            active && "live-tool-shine",
-          )}
-          dir={dir}
-        >
-          {label}
-        </span>
-      }
-      trailing={
-        showTrailingFailureMark ? (
-          <XIcon aria-hidden className={cn("size-3 shrink-0", failedToolIconClassName)} />
-        ) : null
-      }
-    />
+        }
+        trailing={
+          animated && !thinking ? (
+            <TraceSignal pattern={tracePattern(iconName)} />
+          ) : showTrailingFailureMark ? (
+            <XIcon aria-hidden className={cn("size-3 shrink-0", failedToolIconClassName)} />
+          ) : null
+        }
+      />
+    </div>
   );
 }
 

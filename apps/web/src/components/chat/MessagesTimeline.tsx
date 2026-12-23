@@ -52,7 +52,7 @@ const EMPTY_RESPONDING_REQUEST_IDS: TimelineRowSharedState["respondingRequestIds
 const NOOP_OPEN_ATTACHMENT = (_attachment: ChatFileAttachment) => {};
 
 import { resolveChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
-import { observeVisibleAnimation } from "../../lib/visibleAnimation";
+import { TraceSignal } from "./TraceSignal";
 import {
   memo,
   use,
@@ -139,7 +139,7 @@ import {
 } from "./timelineRowContext";
 import { threadLinkOrigins } from "./MarkdownThreadLink";
 import { McpServerIconsProvider } from "./McpServerIconsContext";
-import { TimelineRowTimestamp, ActivityShimmerOverlay } from "./TimelineRowParts";
+import { TimelineRowTimestamp } from "./TimelineRowParts";
 import {
   WorkGroupSection,
   WorkingTimelineRow,
@@ -2322,38 +2322,29 @@ function ContextCompactionTimelineRow({
       ) : null}
     </>
   );
-  const renderRow = (highlighted: boolean) => (
-    <WorkLogRow
-      icon={
-        <Icon
-          aria-hidden
-          className={cn(
-            "block size-4 shrink-0 stroke-2",
-            row.failed ? "text-destructive" : highlighted ? "text-foreground" : "text-icon-muted",
-          )}
-        />
-      }
-      label={
-        <span className={cn(row.failed && "text-destructive", highlighted && "text-foreground")}>
-          {content}
-        </span>
-      }
-      wrapLabel
-    />
-  );
   return (
     <div
       role="separator"
       aria-label={row.failure ? `${label}: ${row.failure}` : label}
       className="py-1"
     >
-      <div
-        ref={row.active ? observeVisibleAnimation : undefined}
-        className="relative w-fit max-w-full overflow-hidden"
-      >
-        {renderRow(false)}
-        {row.active ? <ActivityShimmerOverlay>{renderRow(true)}</ActivityShimmerOverlay> : null}
-      </div>
+      <WorkLogRow
+        icon={
+          row.active && !row.failed ? (
+            <TraceSignal pattern="compact" />
+          ) : (
+            <Icon
+              aria-hidden
+              className={cn(
+                "block size-4 shrink-0 stroke-2",
+                row.failed ? "text-destructive" : "text-icon-muted",
+              )}
+            />
+          )
+        }
+        label={<span className={cn(row.failed && "text-destructive")}>{content}</span>}
+        wrapLabel
+      />
     </div>
   );
 }
@@ -2422,7 +2413,12 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
   );
 
   return (
-    <div className="group/timeline-row border-b border-border/60 pb-2 pe-0.5 pt-1">
+    <div
+      className={cn(
+        "group/timeline-row pe-0.5 pt-1",
+        !row.beforeSteer && "border-b border-border/60 pb-2",
+      )}
+    >
       <div className="relative flex items-center gap-1">
         <WorkDisclosure
           expanded={row.expanded}

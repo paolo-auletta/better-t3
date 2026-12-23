@@ -1,3 +1,4 @@
+import { messageIsSteer } from "./MessagesTimeline.logic";
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
 import { copySnapshot as copySnapshotToClipboard } from "./copySnapshot";
 import { InlineAudioPreview } from "../files/InlineAudioPreview";
@@ -1083,7 +1084,16 @@ function UserTimelineRow({
 
   // Touch shows actions all the time, and narrow lanes have no room beside the
   // bubble, so both keep the actions on their own line.
-  const floatActions = row.groupedWithNext === true && !coarsePointer;
+  const steer = messageIsSteer(row.message) && userMessage.attribution === null;
+  const compact =
+    steer &&
+    !folded &&
+    !mediaBlock &&
+    !filesAboveText &&
+    !userAudio.length &&
+    !otherUserFiles.length;
+  const inlineMarker = compact && (row.projectedItem?.item.status ?? "completed") === "completed";
+  const floatActions = (row.groupedWithNext === true || steer) && !coarsePointer;
   const messageActions = (
     <div
       className={cn(
@@ -1163,7 +1173,7 @@ function UserTimelineRow({
           <GuestMessageName name={userMessage.guestName} />
         </div>
       ) : null}
-      <UserMessageDeliveryMarker row={row} />
+      {!inlineMarker && <UserMessageDeliveryMarker row={row} />}
       {mediaAboveText ? (
         <div className="flex max-w-[80%] justify-end">
           {/* The heading leads the media so screen readers reach it before the images. */}
@@ -1193,11 +1203,14 @@ function UserTimelineRow({
           userMessage.attribution === "guest"
             ? guestBubbleClassName(false)
             : !mediaOnly && !fileCardsOnly && !audioOnly && "bg-message",
-          !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "p-3",
+          !folded && !mediaOnly && !fileCardsOnly && !audioOnly && (compact ? "px-3 py-2" : "p-3"),
+          inlineMarker &&
+            "flex flex-col items-start gap-1 @min-[26rem]:flex-row @min-[26rem]:gap-2 [&>div]:min-w-0",
           folded && expanded && "w-full",
         )}
         data-user-message-bubble=""
       >
+        {inlineMarker && <UserMessageDeliveryMarker row={row} inline />}
         {/* Outside the fold so a collapsed message still has a heading to navigate to. */}
         {mediaAboveText || filesAboveText ? null : (
           <MessageAuthorHeading>
@@ -1397,7 +1410,13 @@ function UserTimelineRow({
 const ACTIONS_REVEAL_CLASS_NAME =
   "items-center text-xs tabular-nums opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover:opacity-100";
 
-function UserMessageDeliveryMarker({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
+function UserMessageDeliveryMarker({
+  row,
+  inline,
+}: {
+  inline?: boolean;
+  row: Extract<TimelineRow, { kind: "message" }>;
+}) {
   const gt = useGT();
   const intent = row.message.inputIntent;
   const delivery = resolveUserMessageDelivery({
@@ -1409,8 +1428,12 @@ function UserMessageDeliveryMarker({ row }: { row: Extract<TimelineRow, { kind: 
   const failed = delivery.state === "failed";
   const cancelled = delivery.state === "cancelled";
   const unread = delivery.state === "unread";
-  const className =
-    "me-1 flex items-center justify-end gap-1 text-xs leading-none text-muted-foreground";
+  const className = cn(
+    "flex items-center justify-end gap-1 text-xs leading-none text-muted-foreground",
+    inline
+      ? "shrink-0 border-current/25 @min-[26rem]:mt-1.5 @min-[26rem]:border-e @min-[26rem]:pe-2"
+      : "me-1",
+  );
   const problem = failed ? (
     <span className="text-destructive">{gt`Not sent`}</span>
   ) : cancelled ? (
