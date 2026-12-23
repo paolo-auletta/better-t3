@@ -2818,6 +2818,12 @@ it("labels a steer with a tab on its bubble and keeps its actions under it", asy
         message("ok", { inputIntent: "steer", attachments: picture(600) as never }, "wide"),
         message("Read it.", { role: "assistant" }, "after"),
         message("", { inputIntent: "steer", attachments: picture(60) as never }, "narrow-only"),
+        message("Read that.", { role: "assistant" }, "last"),
+        message(
+          "a message long enough to hold the tab beside the picture",
+          { inputIntent: "steer", attachments: picture(60) as never },
+          "narrow-long",
+        ),
       ]}
     />,
   );
@@ -2825,9 +2831,22 @@ it("labels a steer with a tab on its bubble and keeps its actions under it", asy
     ...screen.container.querySelectorAll<HTMLElement>('[data-user-message-intent="steer"]'),
   ];
   await vi.waitFor(() =>
-    expect(tabs().map((element) => element.dataset.tabSide)).toEqual(["start", "end", undefined]),
+    expect(tabs().map((element) => element.dataset.tabSide)).toEqual([
+      "start",
+      "end",
+      undefined,
+      "start",
+    ]),
   );
-  const [narrow, wide] = tabs();
+  const [narrow, wide, , long] = tabs();
+  // Beside the tab the picture stays right above the text; without room it moves over the tab.
+  const gapUnderPicture = (tab: HTMLElement) => {
+    const text = tab.closest("[data-user-message-bubble]")!;
+    const above = text.previousElementSibling!;
+    return text.getBoundingClientRect().top - above.getBoundingClientRect().bottom;
+  };
+  await vi.waitFor(() => expect(gapUnderPicture(long!)).toBeLessThan(8));
+  expect(gapUnderPicture(narrow!)).toBeGreaterThan(24);
   expect(narrow!.parentElement!.matches("[data-user-message-bubble]")).toBe(true);
   expect(wide!.parentElement!.querySelector("img")).not.toBeNull();
 });

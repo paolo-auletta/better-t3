@@ -812,13 +812,22 @@ function UserTimelineRow({
   });
   // A steer's tab sits on the picture or file that opens the message when that is wide enough.
   const [blockFitsTab, setBlockFitsTab] = useState(false);
+  // Else it sits on the text, and a narrow picture keeps its place when both fit side by side.
+  const [tabFitsBesideBlock, setTabFitsBesideBlock] = useState(false);
   const isSteer = delivery?.isSteer === true;
   const tabRem = delivery?.state === "delivered" ? 7 : 15.5;
   const trackTabHost = (host: HTMLDivElement | null) => {
     if (!host || !isSteer) return;
-    return observeResize(host, () => {
+    const bubble = host.parentElement?.querySelector<HTMLElement>("[data-user-message-bubble]");
+    const block = bubble?.previousElementSibling;
+    return observeResize(bubble && bubble !== host ? [host, bubble] : host, () => {
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
       setBlockFitsTab(host.offsetWidth >= tabRem * rem);
+      setTabFitsBesideBlock(
+        bubble != null &&
+          block instanceof HTMLElement &&
+          bubble.offsetWidth - block.offsetWidth >= tabRem * rem,
+      );
     });
   };
   const standaloneMedia = mediaOnly || mediaAboveText;
@@ -833,7 +842,8 @@ function UserTimelineRow({
   // Corners that touch the bubble or a neighbouring message tighten, like the bubble's.
   const mediaCornerClassName = cn(
     row.groupedWithPrevious && "rounded-tr-md",
-    ((mediaAboveText && (!isSteer || blockFitsTab)) || row.groupedWithNext) && "rounded-br-md",
+    ((mediaAboveText && (!isSteer || blockFitsTab || tabFitsBesideBlock)) || row.groupedWithNext) &&
+      "rounded-br-md",
   );
   // Files sent without words show as cards, not as a bubble around a name chip.
   const fileCardsOnly =
@@ -1249,7 +1259,9 @@ function UserTimelineRow({
         ref={withoutBubble ? trackTabHost : undefined}
         className={cn(
           "relative min-w-0 max-w-[80%] rounded-2xl text-message-foreground",
-          (blockAboveBubble || row.groupedWithPrevious) && !tabOnBubble && "rounded-tr-md",
+          (blockAboveBubble || row.groupedWithPrevious) &&
+            (!tabOnBubble || (blockAboveBubble && tabFitsBesideBlock)) &&
+            "rounded-tr-md",
           row.groupedWithNext && "rounded-br-md",
           BUBBLE_CHIP_CLASS_NAME,
           userMessage.attribution === "guest"
@@ -1259,8 +1271,8 @@ function UserTimelineRow({
                 !audioOnly &&
                 (delivery?.state === "unread" ? "message-pending" : "bg-message"),
           !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "p-3",
+          tabOnBubble && blockAboveBubble && !tabFitsBesideBlock && "mt-7.5",
           // Room for the tab on a one-word message.
-          tabOnBubble && blockAboveBubble && "mt-7.5",
           tabOnBubble &&
             !withoutBubble &&
             (delivery?.state === "delivered" ? "min-w-28" : "min-w-62"),
