@@ -134,6 +134,12 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
    */
   --control-radius: 0.5rem;
   --sidebar-content-inset: 0.5rem;
+  /* From the sidebar's right edge to the middle of its header buttons: 1px border, inset, half a size-7. */
+  --sidebar-toggle-end: calc(1px + var(--sidebar-content-inset) + 0.875rem);
+  /* What the sidebar header leaves free on its right for that toggle, with a gap. */
+  --sidebar-toggle-clearance: calc(
+    var(--sidebar-toggle-end) + var(--workspace-titlebar-control-size) / 2 + 0.75rem
+  );
   --sidebar-control-gap: 0.5rem;
   --sidebar-icon-color: color-mix(
     in srgb,

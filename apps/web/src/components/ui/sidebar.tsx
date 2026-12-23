@@ -623,7 +623,11 @@ function SidebarRail({
       sidebarRoot.querySelector<HTMLElement>("[data-slot='sidebar-gap']"),
       sidebarContainer,
     ].filter((element): element is HTMLElement => element !== null);
+    // The app sidebar's toggle follows the edge; it reads only its own copy, so nothing else restyles.
+    const control = wrapper.querySelector<HTMLElement>("[data-sidebar-control]");
+    control?.style.setProperty("transition-duration", "0ms");
     const setTargetWidth = (value: number) => {
+      control?.style.setProperty("--sidebar-width", `${value}px`);
       widthTargets.forEach((element) => {
         element.style.setProperty(
           "width",
@@ -679,6 +683,8 @@ function SidebarRail({
           element.style.removeProperty("width");
           element.style.removeProperty("transition-duration");
         });
+        control?.style.removeProperty("--sidebar-width");
+        control?.style.removeProperty("transition-duration");
       },
     };
   });

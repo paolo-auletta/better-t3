@@ -44,7 +44,7 @@ describe("sidebar toggle shortcut", () => {
     await vi.waitFor(() => expect(wrapper.getAttribute("data-sidebar-state")).toBe("collapsed"));
   });
 
-  it("aligns the sidebar toggle icon with the sidebar icon column on Linux", async () => {
+  it("puts the sidebar toggle at the open sidebar's edge and over the icon column when closed", async () => {
     await page.viewport(1280, 800);
     using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
     document.documentElement.classList.add("wco");
@@ -66,15 +66,35 @@ describe("sidebar toggle shortcut", () => {
         </AppSidebarLayout>,
       );
 
-      const triggerIcon = screen.container.querySelector<SVGElement>(
-        '[data-sidebar="trigger"] svg',
-      )!;
+      // The glyph changes with the sidebar's state, so look it up each time.
+      const triggerIcon = () =>
+        screen.container.querySelector<SVGElement>('[data-sidebar="trigger"] svg')!;
       const footerIcon = screen.container.querySelector<SVGElement>('[data-testid="footer-icon"]')!;
+      const wrapper = screen.container.querySelector('[data-slot="sidebar-wrapper"]')!;
+      const sidebarContainer = screen.container.querySelector('[data-slot="sidebar-container"]')!;
+
+      // Open, the toggle sits over the header buttons at the sidebar's right edge.
+      // An earlier test may leave the sidebar closed, and that state persists.
+      if (wrapper.getAttribute("data-sidebar-state") !== "expanded")
+        await userEvent.click(triggerIcon());
+      await vi.waitFor(() => expect(wrapper.getAttribute("data-sidebar-state")).toBe("expanded"));
+      await vi.waitFor(() => {
+        const triggerRect = triggerIcon().getBoundingClientRect();
+        // 1px border, the 0.5rem inset and half a size-7 button.
+        expect(triggerRect.left + triggerRect.width / 2).toBeCloseTo(
+          sidebarContainer.getBoundingClientRect().right - 23,
+          1,
+        );
+      });
+
+      // Closed, it returns beside the window controls, over the icon column.
+      await userEvent.click(triggerIcon());
+      await vi.waitFor(() => expect(wrapper.getAttribute("data-sidebar-state")).toBe("collapsed"));
 
       for (const fontSize of [16, 18]) {
         document.documentElement.style.fontSize = `${fontSize}px`;
         await vi.waitFor(() => {
-          const triggerRect = triggerIcon.getBoundingClientRect();
+          const triggerRect = triggerIcon().getBoundingClientRect();
           const footerRect = footerIcon.getBoundingClientRect();
           expect(triggerRect.left + triggerRect.width / 2).toBeCloseTo(
             footerRect.left + footerRect.width / 2,
@@ -86,7 +106,7 @@ describe("sidebar toggle shortcut", () => {
       document.documentElement.style.fontSize = "16px";
       await page.viewport(375, 800);
       await vi.waitFor(() => {
-        const mobileTriggerRect = triggerIcon.getBoundingClientRect();
+        const mobileTriggerRect = triggerIcon().getBoundingClientRect();
         const mobileFooterRect = footerIcon.getBoundingClientRect();
         expect(mobileTriggerRect.left + mobileTriggerRect.width / 2).toBeCloseTo(
           mobileFooterRect.left + mobileFooterRect.width / 2,
