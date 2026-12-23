@@ -22,7 +22,7 @@ import { groupBy } from "effect/Array";
 import * as Schema from "effect/Schema";
 import { msg, part, plural, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon, TrendingUpIcon } from "lucide-react";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
@@ -34,10 +34,10 @@ import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
-import { observeVisibleAnimation } from "../../lib/visibleAnimation";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { providerClients } from "../settings/providerDriverMeta";
 import { Button } from "../ui/button";
+import { UsageMeter } from "./UsageMeter";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
@@ -612,20 +612,8 @@ export function UsageRow({
           </span>
         )}
         {opensUsage && fill !== null ? (
-          <span
-            aria-hidden
-            ref={observeVisibleAnimation}
-            className="usage-track"
-            data-level={tone ?? "normal"}
-            style={{ "--usage-fill": `${fill}%` } as CSSProperties}
-          >
-            <span className="usage-clip">
-              <span className="usage-rail">
-                <span className="usage-fill">
-                  <span className="usage-tip" />
-                </span>
-              </span>
-            </span>
+          <span aria-hidden className="usage-track" data-level={tone ?? "normal"}>
+            <UsageMeter fill={fill} />
             {tick !== null && (
               <span
                 className="absolute -top-px h-2.5 w-px rounded-full bg-foreground/75"
