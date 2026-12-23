@@ -1,3 +1,4 @@
+import { type ProviderInstanceEntry } from "../../providerInstances";
 import type { ModelSelection, ServerProvider } from "@t3tools/contracts";
 import { formatModelSelectionEffort } from "@t3tools/client-runtime/state/thread-execution";
 import { formatModelSlugName } from "@t3tools/shared/model";
@@ -9,7 +10,6 @@ import type { ComponentProps } from "react";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 
-import { shouldShowInstanceBadge, type ProviderInstanceEntry } from "../../providerInstances";
 import { RelativeTimeLabel } from "../sidebar/SidebarThreadRow";
 import { Spinner } from "../ui/spinner";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
@@ -60,7 +60,6 @@ export function ThreadDetailsSideChatRow(props: {
             accentColor={entry?.accentColor}
             acpRegistryAgentId={entry?.acpRegistryAgentId}
             acpRegistryIconUrl={entry?.acpRegistryIconUrl ?? provider.iconUrl}
-            showBadge={entry !== undefined && shouldShowInstanceBadge(entry, props.providerEntries)}
             size="compact"
             iconClassName="size-4 shrink-0"
             className="z-auto mt-px"
