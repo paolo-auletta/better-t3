@@ -52,7 +52,7 @@ const EMPTY_RESPONDING_REQUEST_IDS: TimelineRowSharedState["respondingRequestIds
 const NOOP_OPEN_ATTACHMENT = (_attachment: ChatFileAttachment) => {};
 
 import { resolveChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
-import { TimelineContextRow } from "./TimelineContextRow";
+import { ContextArrow, TimelineContextRow } from "./TimelineContextRow";
 import {
   memo,
   use,
@@ -78,7 +78,6 @@ import { type PendingApproval, type TimelineEntry } from "../../session-logic";
 import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
 import { type ChatFileAttachment, type TurnDiffSummary } from "../../types";
 import {
-  ArrowRightIcon,
   BotIcon,
   MessageSquareIcon,
   MessagesSquareIcon,
@@ -1819,7 +1818,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
             />
           ))
       : null;
-  const renderItem = ({ item }: { item: MessagesTimelineRow }) => (
+  const renderItem = ({ item, index }: { item: MessagesTimelineRow; index: number }) => (
     <TimelineRowCtx value={sharedState}>
       {gapControls(item.id)}
       <div
@@ -1835,7 +1834,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
           data-timeline-root="true"
         >
           <AudioPreviewUnmountContext value={onAudioUnmount}>
-            <TimelineRowContent row={item} />
+            <TimelineRowContent row={item} contextPadding={contextRowPadding(rows, index)} />
           </AudioPreviewUnmountContext>
         </div>
       </div>
@@ -2159,7 +2158,34 @@ function getItemType(item: MessagesTimelineRow) {
     : `message:${item.message.id}`;
 }
 
-const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: TimelineRow }) {
+// The reply toolbar reserves space even when hidden. Share that space across the divider.
+function contextRowPadding(rows: readonly MessagesTimelineRow[], index: number) {
+  const dividerIndex = rows[index]?.kind === "message" ? index + 1 : index;
+  const divider = rows[dividerIndex];
+  if (
+    divider?.kind !== "context-compaction" &&
+    !(divider?.kind === "event" && divider.projectedItem.item.type === "handoff")
+  )
+    return;
+  const reply = rows[dividerIndex - 1];
+  const prompt = rows[dividerIndex + 1];
+  if (
+    reply?.kind !== "message" ||
+    !reply.showAssistantMeta ||
+    prompt?.kind !== "message" ||
+    prompt.message.role !== "user"
+  )
+    return;
+  return index === dividerIndex ? "pb-9.5 pointer-coarse:pb-4" : "pb-0 pointer-coarse:pb-4";
+}
+
+const TimelineRowContent = memo(function TimelineRowContent({
+  row,
+  contextPadding,
+}: {
+  row: TimelineRow;
+  contextPadding: string | undefined;
+}) {
   const isExpandedToolGroup = row.kind === "work" && row.isExpandedToolGroup;
   const isWorkLogEvent =
     row.kind === "event" &&
@@ -2197,6 +2223,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
                   row.kind === "viewed-images"
                 ? "pb-2"
                 : "pb-4",
+        contextPadding,
         (row.kind === "message" && row.message.role === "assistant") ||
           row.kind === "assistant-meta"
           ? "group/assistant"
@@ -2308,7 +2335,7 @@ function ContextCompactionTimelineRow({
           row.tokenCounts ? (
             <span className="inline-flex items-center gap-2 tabular-nums">
               <span className="text-muted-foreground/60">{row.tokenCounts.before}</span>
-              <ArrowRightIcon aria-hidden className="size-3 shrink-0 text-muted-foreground/60" />
+              <ContextArrow />
               <T>
                 <Var>{row.tokenCounts.after}</Var> tokens
               </T>

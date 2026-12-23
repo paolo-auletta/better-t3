@@ -779,7 +779,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
               className="block size-4 shrink-0 stroke-2"
               muted
             />
-          ) : (
+          ) : isReasoning ? null : (
             <TraceSignal
               pattern={tracePattern(entryIconName)}
               className={showFailedIndicator ? failedToolIconClassName : undefined}

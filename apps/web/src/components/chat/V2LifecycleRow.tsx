@@ -1,4 +1,4 @@
-import { TimelineContextRow } from "./TimelineContextRow";
+import { ContextArrow, TimelineContextRow } from "./TimelineContextRow";
 import { T, Var, msg, useGT, useMessages, type Msg } from "gt-react";
 import { textDirection } from "~/textDirection";
 import { runStopReasonLabel } from "@t3tools/client-runtime/contract-labels";
@@ -59,7 +59,6 @@ import {
   CheckIcon,
   XIcon,
   CircleStopIcon,
-  ArrowRightIcon,
   EraserIcon,
   GitForkIcon,
   MessageSquareIcon,
@@ -875,12 +874,7 @@ export function HandoffRow(props: {
               logoOnly={!namesSource}
             />
           ))}
-          {fromEndpoints.length > 0 ? (
-            <ArrowRightIcon
-              aria-hidden="true"
-              className="size-3 shrink-0 text-muted-foreground/60"
-            />
-          ) : null}
+          {fromEndpoints.length > 0 ? <ContextArrow /> : null}
           <HandoffEndpoint
             entries={entries}
             instanceId={to.instanceId}

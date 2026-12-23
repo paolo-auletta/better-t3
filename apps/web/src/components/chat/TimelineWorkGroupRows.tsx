@@ -538,7 +538,7 @@ function LiveActivityRow({
   label: ReactNode;
   /** The direction of a label the agent wrote. */
   dir?: TextDirection | undefined;
-  iconName: WorkEntryIconName;
+  iconName: WorkEntryIconName | null;
   failed?: boolean;
   active?: boolean;
 }) {
@@ -549,7 +549,7 @@ function LiveActivityRow({
     <div className="w-fit min-w-0 max-w-full">
       <WorkLogRow
         icon={
-          failed ? (
+          iconName === null ? null : failed ? (
             <span role="img" aria-label={gt`Tool call failed`}>
               <TraceSignal pattern={tracePattern(iconName)} className={failedToolIconClassName} />
             </span>
@@ -616,7 +616,6 @@ export function LiveWorkEntryTimelineRow({
     >
       {thoughtLine ? (
         <WorkLogRow
-          icon={<TraceSignal pattern="think" />}
           label={
             <span className="line-clamp-4 w-fit text-start" dir={textDirection(thoughtLine)}>
               <ChatMarkdown
@@ -658,7 +657,7 @@ export function LiveWorkEntryTimelineRow({
           )
         }
         dir={thoughtPreview === null ? undefined : thoughtPreviewDirection(thoughtPreview)}
-        iconName={workEntryIconName(row.entry)}
+        iconName={thoughtPreview && !failed ? null : workEntryIconName(row.entry)}
         failed={failed}
         active={row.active}
       />

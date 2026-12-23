@@ -3,7 +3,19 @@ import { cn } from "~/lib/utils";
 import { TraceSignal } from "./TraceSignal";
 import { WorkLogRow } from "./WorkLog";
 
-/** Where the agent's context changed hands or shrank: a mark, what happened, and a fading rule. */
+export function ContextArrow() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 14 14"
+      className="size-3.5 shrink-0 text-muted-foreground rtl:rotate-180"
+      fill="currentColor"
+    >
+      <path d="M1 6.5h9.6L7.1 3l.7-.7L12.5 7l-4.7 4.7-.7-.7 3.5-3.5H1z" />
+    </svg>
+  );
+}
+
 export function TimelineContextRow({
   state,
   label,
@@ -30,10 +42,7 @@ export function TimelineContextRow({
               <span className={cn("min-w-0", failed && "text-destructive")}>{label}</span>
               {detail}
             </span>
-            <span
-              aria-hidden
-              className="h-px min-w-0 flex-1 bg-linear-to-r from-border to-transparent rtl:bg-linear-to-l"
-            />
+            <span aria-hidden className="h-px min-w-0 flex-1 bg-border" />
           </span>
         }
         wrapLabel
