@@ -328,7 +328,7 @@ const RunContextSelector = memo(function RunContextSelector({
         )
       }
     >
-      <WorkspaceIcon className={isPanel ? THREAD_DETAILS_PANEL_ICON_CLASS : "size-3 shrink-0"} />
+      <WorkspaceIcon className={isPanel ? THREAD_DETAILS_PANEL_ICON_CLASS : "size-3.5 shrink-0"} />
     </SharedTooltipTrigger>
   );
   const environmentIcon = (
@@ -338,7 +338,7 @@ const RunContextSelector = memo(function RunContextSelector({
     >
       {autoEnvironmentLabel ? (
         <ScaleIcon
-          className={isPanel ? THREAD_DETAILS_PANEL_ICON_CLASS : "size-3 shrink-0"}
+          className={isPanel ? THREAD_DETAILS_PANEL_ICON_CLASS : "size-3.5 shrink-0"}
           aria-hidden="true"
         />
       ) : (
@@ -346,7 +346,7 @@ const RunContextSelector = memo(function RunContextSelector({
           kind={activeEnvironment?.machine ?? "server"}
           // Wide machine glyphs need a little more box to match the square row icons.
           className={
-            isPanel ? cn(THREAD_DETAILS_PANEL_ICON_CLASS, "-mx-px size-4.5") : "size-3 shrink-0"
+            isPanel ? cn(THREAD_DETAILS_PANEL_ICON_CLASS, "-mx-px size-4.5") : "size-3.5 shrink-0"
           }
         />
       )}
@@ -380,7 +380,7 @@ const RunContextSelector = memo(function RunContextSelector({
     return (
       <span
         className={cn(
-          "inline-flex h-7 min-w-0 max-w-[48%] flex-initial items-center justify-start gap-1 rounded-md border border-transparent px-1.75 font-normal text-foreground/70 text-sm sm:h-6 sm:text-xs dark:text-muted-foreground",
+          "inline-flex h-7 min-w-0 max-w-[48%] flex-initial items-center justify-start gap-1 rounded-md border border-transparent px-1.75 font-normal text-foreground/70 text-sm sm:h-6 dark:text-muted-foreground",
           isPanel && "max-w-full",
           isPanel && THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS,
         )}
@@ -926,7 +926,7 @@ export const BranchToolbar = memo(function BranchToolbar({
     <ComposerSurface.ContextStrip
       ref={attachStrip}
       data-compact={labelsOverflow ? "" : undefined}
-      className={cn("gap-1 text-xs font-normal text-foreground/70 dark:text-muted-foreground")}
+      className={cn("gap-1 text-sm font-normal text-foreground/70 dark:text-muted-foreground")}
     >
       {showGitControls ? (
         <div className="contents @xl/composer-surface:hidden">
@@ -979,7 +979,7 @@ export const BranchToolbar = memo(function BranchToolbar({
         <SharedTooltipTrigger
           render={
             <span
-              className="inline-flex h-7 min-w-0 items-center gap-1.5 px-1.75 text-sm sm:h-6 sm:text-xs"
+              className="inline-flex h-7 min-w-0 items-center gap-1.5 px-1.75 text-sm sm:h-6"
               onContextMenu={(event) =>
                 showWorkspaceContextMenu(event, activeProject.workspaceRoot, m)
               }
@@ -989,9 +989,9 @@ export const BranchToolbar = memo(function BranchToolbar({
           label={<bdi dir="ltr">{activeProject.workspaceRoot}</bdi>}
         >
           {isScratchProject ? (
-            <SquareDashedIcon className="size-3 shrink-0" />
+            <SquareDashedIcon className="size-3.5 shrink-0" />
           ) : (
-            <FolderIcon className="size-3 shrink-0" />
+            <FolderIcon className="size-3.5 shrink-0" />
           )}
           <ComposerContextLabel>
             {isScratchProject ? <T>No project</T> : <bdi>{activeProject.title}</bdi>}

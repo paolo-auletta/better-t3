@@ -182,7 +182,7 @@ export function ThreadStatusDock({
     const { startedAt } = activity;
     content = (
       <StatusDockPill data-thread-status={activity.kind}>
-        <TraceSignal pattern={activity.kind === "working" ? "work" : "wait"} live />
+        <TraceSignal pattern={activity.kind === "working" ? "busy" : "wait"} live />
         <span className="min-w-0 truncate">{activityLabel(activity, m)}</span>
         {startedAt ? (
           <span

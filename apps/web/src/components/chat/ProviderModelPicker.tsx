@@ -458,11 +458,11 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
                 acpRegistryIconUrl={activeEntry.acpRegistryIconUrl}
                 showBadge={showInstanceBadge}
                 badgeText={instanceBadgeText}
-                className={size === "xs" ? "h-3" : "h-4"}
+                className={size === "xs" ? "h-3.5" : "h-4"}
                 size="compact"
                 // The control's -mx-0.5 on SVGs would let the tab cover more of the logo.
                 iconClassName={cn(
-                  size === "xs" ? "size-3" : "size-4",
+                  size === "xs" ? "size-3.5" : "size-4",
                   "mx-0!",
                   props.activeProviderIconClassName,
                 )}

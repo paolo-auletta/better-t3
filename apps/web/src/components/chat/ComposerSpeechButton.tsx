@@ -328,7 +328,7 @@ export function ComposerSpeechStatus(props: {
       className={cn((downloading || phase === "post-processing") && "pe-1")}
     >
       {props.working ? (
-        <TraceSignal pattern="work" live />
+        <TraceSignal pattern="busy" live />
       ) : metered || heardNothing ? null : (
         <Spinner aria-hidden size="sm" tone="muted" className="shrink-0" />
       )}
