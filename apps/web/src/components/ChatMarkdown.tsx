@@ -2224,6 +2224,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
           standalone={standalone}
           style={authoredSizeStyle}
           knownSize={mediaSizes?.[markdownImageSizeKey(classifiedSrc)]}
+          maxHeightRem={16}
           workspaceRoot={cwd}
           workspaceMutationId={workspaceMutationId}
           onImageExpand={imageExpand}

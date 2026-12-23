@@ -4,7 +4,7 @@ import { mSource, msg, useGT, useMessages } from "gt-react";
 import { MicIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, type PointerEvent } from "react";
 
-import { ActivitySpinner } from "./StatusDockCard";
+import { TraceSignal } from "./TraceSignal";
 import { VoiceInputErrorContent, VoiceInputErrorPill } from "./VoiceInputErrorPill";
 import { VoiceLevelLine } from "./VoiceLevelLine";
 import { VOICE_LEVEL_PILL_METER, VoiceInputPill } from "./VoiceInputPill";
@@ -333,7 +333,7 @@ export function ComposerSpeechStatus(props: {
         )}
       >
         {props.working ? (
-          <ActivitySpinner />
+          <TraceSignal pattern="busy" live />
         ) : metered || heardNothing ? null : (
           <Spinner aria-hidden size="sm" tone="muted" className="shrink-0" />
         )}

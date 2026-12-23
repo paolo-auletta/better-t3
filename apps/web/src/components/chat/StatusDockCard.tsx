@@ -25,16 +25,6 @@ export function StatusDockPill({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
-export function ActivitySpinner() {
-  return (
-    <span aria-hidden data-activity="spark">
-      {Array.from({ length: 10 }, (_, i) => (
-        <i key={i} style={{ transform: `rotate(${i * 36}deg)`, opacity: 0.22 + i * 0.086 }} />
-      ))}
-    </span>
-  );
-}
-
 /** Sizes the frame to its natural content, never to its own animated box. */
 export function measureDock(content: HTMLDivElement | null) {
   const frame = content?.parentElement;

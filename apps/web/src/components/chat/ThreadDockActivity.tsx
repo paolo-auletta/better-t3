@@ -18,7 +18,6 @@ import { Spinner } from "../ui/spinner";
 import { AgentElapsed } from "./AgentElapsed";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { liveWorkEntryLabel } from "./MessagesTimeline.logic";
-import { ActivitySpinner } from "./StatusDockCard";
 import { type ThreadDockStep, threadDockStep } from "./ThreadDockActivity.logic";
 import { selectRunningTurnRows } from "./threadSelections";
 import { toSubagentElapsedInput } from "./threadSubagentsPanel.logic";
@@ -240,10 +239,19 @@ export function ThreadDockActivityFace({
           aria-expanded={detail ? open : undefined}
           onClick={() => setToggled(!open)}
         >
-          {tool ? (
-            <TraceSignal pattern={tracePattern(workEntryIconName(tool))} live />
-          ) : !done ? (
-            <ActivitySpinner />
+          {!done ? (
+            <TraceSignal
+              pattern={
+                tool
+                  ? tracePattern(workEntryIconName(tool))
+                  : step?.kind === "thinking"
+                    ? "think"
+                    : step?.kind === "writing"
+                      ? "work"
+                      : "busy"
+              }
+              live
+            />
           ) : changes ? (
             <FileDiffIcon aria-hidden />
           ) : (

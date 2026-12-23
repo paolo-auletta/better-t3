@@ -227,7 +227,7 @@ export function ChatMarkdownImageFallback(props: {
 }
 
 const CHAT_MARKDOWN_IMAGE_FRAME_CLASS_NAME = cn(
-  "relative aspect-video w-full overflow-hidden bg-muted/60",
+  "relative aspect-video w-full overflow-hidden bg-muted/25",
   CHAT_MARKDOWN_MEDIA_MAX_WIDTH_CLASS_NAME,
   CHAT_MARKDOWN_MEDIA_FRAME_CLASS_NAME,
 );

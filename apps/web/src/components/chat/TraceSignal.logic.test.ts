@@ -1,11 +1,22 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { traceGroupPattern, tracePattern } from "./TraceSignal.logic";
+import { busyLight, traceGroupPattern, tracePattern } from "./TraceSignal.logic";
 
 const read = { itemType: "dynamic_tool", toolSurface: "browser", tone: "tool", label: "Browse" };
 const command = { itemType: "command_execution", tone: "tool", label: "Ran", command: "pnpm test" };
 const thought = { itemType: "reasoning", tone: "thinking", label: "Thought" };
 const pattern = (...entries: ReadonlyArray<object>) => traceGroupPattern(entries as never);
+
+it("lights every cell in turn and loops without a jump", () => {
+  const { durationMs, levels } = busyLight();
+  expect(durationMs).toBeGreaterThan(8_000);
+  expect(levels).toHaveLength(9);
+  for (const cell of levels) {
+    expect(Math.max(...cell)).toBeGreaterThan(0.8);
+    expect(Math.min(...cell)).toBeLessThan(0.3);
+    expect(cell.at(-1)).toBe(cell[0]);
+  }
+});
 
 describe("trace marks", () => {
   it("distinguishes commands from other actions", () => {

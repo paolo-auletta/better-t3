@@ -2798,36 +2798,38 @@ it("labels a steer with a tab on its bubble and keeps its actions under it", asy
   expect(bubble.contains(copy)).toBe(false);
   expect(copy.getBoundingClientRect().top).toBeGreaterThan(bubble.getBoundingClientRect().bottom);
 
-  // A picture can be narrower than the tab, so the tab stays on the text below it.
-  const attachments = [
+  // The tab sits on a picture wide enough for it, else at the start of the text below.
+  const picture = (width: number) => [
     {
       type: "image",
       id: "tall",
       name: "tall.svg",
       mimeType: "image/svg+xml",
       sizeBytes: 1,
-      previewUrl: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="300"/>')}`,
+      previewUrl: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="300"/>`)}`,
     },
-  ] as never;
+  ];
   await screen.rerender(
     <MessagesTimeline
       {...baseProps()}
       timelineEntries={[
-        message("ok", { inputIntent: "steer", attachments }, "with-text"),
+        message("ok", { inputIntent: "steer", attachments: picture(60) as never }, "narrow"),
         message("Reading it.", { role: "assistant" }, "between"),
-        message("", { inputIntent: "steer", attachments }, "picture-only"),
+        message("ok", { inputIntent: "steer", attachments: picture(600) as never }, "wide"),
+        message("Read it.", { role: "assistant" }, "after"),
+        message("", { inputIntent: "steer", attachments: picture(60) as never }, "narrow-only"),
       ]}
     />,
   );
-  const [onText, alone] = screen.container.querySelectorAll<HTMLElement>(
-    '[data-user-message-intent="steer"]',
+  const tabs = () => [
+    ...screen.container.querySelectorAll<HTMLElement>('[data-user-message-intent="steer"]'),
+  ];
+  await vi.waitFor(() =>
+    expect(tabs().map((element) => element.dataset.tabSide)).toEqual(["start", "end", undefined]),
   );
-  const textBubble = onText!.closest<HTMLElement>("[data-user-message-bubble]")!;
-  expect(textBubble.querySelector("img")).toBeNull();
-  expect(onText!.getBoundingClientRect().left).toBeGreaterThan(
-    textBubble.getBoundingClientRect().left,
-  );
-  expect(alone!.closest("[data-user-message-bubble]")).toBeNull();
+  const [narrow, wide] = tabs();
+  expect(narrow!.parentElement!.matches("[data-user-message-bubble]")).toBe(true);
+  expect(wide!.parentElement!.querySelector("img")).not.toBeNull();
 });
 
 it("renders lone in-progress tools on settled failed turns in WorkGroupSection", async () => {

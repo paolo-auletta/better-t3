@@ -3035,12 +3035,20 @@ code {
   height: 1.5625rem;
   padding: 0 0.6875rem;
   border: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
+  /* What the tab sits on draws the shared edge: two see-through lines would add up. */
+  border-bottom: 0;
   border-radius: 0.75rem 0.75rem 0 0;
   background: color-mix(in srgb, var(--message) 45%, var(--background));
   color: var(--muted-foreground);
   font-size: 0.6875rem;
   line-height: 1;
   white-space: nowrap;
+}
+.steer-tab[data-tab-side="start"] {
+  inset-inline: 1.125rem auto;
+}
+[data-user-message-bubble] > .steer-tab {
+  bottom: calc(100% + 1px);
 }
 
 @keyframes trace-cell {
