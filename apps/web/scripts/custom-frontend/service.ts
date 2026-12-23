@@ -1,12 +1,19 @@
-// @effect-diagnostics nodeBuiltinImport:off -- A tiny always-on Node service run by launchd, outside the Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- A tiny always-on Node service run by launchd, outside the Effect runtime.
 /**
  * Serves the sidebar's GitHub calendar (GET /github-contributions.json) and the frontend switch
- * (GET /frontend, POST /frontend/{toggle,custom,standard}) to the desktop app's pages only.
+ * (GET /frontend, POST /frontend/{toggle[/standard|/maria],custom,standard,maria}) to the desktop app's pages only.
  */
 import * as NodeHttp from "node:http";
 
 import { createContributionsReader } from "../../vite/githubContributionsData.ts";
-import { SERVICE_PORT, refreshStandard, status, toggle, use } from "./frontendSwitch.ts";
+import {
+  type FrontendMode,
+  SERVICE_PORT,
+  refreshStandard,
+  status,
+  toggle,
+  use,
+} from "./frontendSwitch.ts";
 
 /** The desktop app's page origins (production and development builds). */
 const DESKTOP_ORIGIN = /^t3code(?:-dev)?:\/\/app$/;
@@ -67,11 +74,14 @@ const server = NodeHttp.createServer((req, res) => {
   }
   const action =
     req.method === "POST"
-      ? /^\/frontend\/(toggle|custom|standard)$/.exec(path ?? "")?.[1]
+      ? /^\/frontend\/(toggle(?:\/(?:standard|maria))?|custom|standard|maria)$/.exec(
+          path ?? "",
+        )?.[1]
       : undefined;
   if (action) {
     try {
-      const mode = action === "toggle" ? toggle() : use(action as "custom" | "standard");
+      const [verb, other] = action.split("/") as [string, ("standard" | "maria")?];
+      const mode = verb === "toggle" ? toggle(other) : use(verb as FrontendMode);
       json(200, JSON.stringify({ mode }));
     } catch (error) {
       console.warn(`[frontend] ${String(error)}`);
@@ -84,7 +94,7 @@ const server = NodeHttp.createServer((req, res) => {
 
 server.listen(SERVICE_PORT, "127.0.0.1", () => {
   console.log(`[custom-frontend] http://127.0.0.1:${SERVICE_PORT}`);
-  // Keep a standard copy ready, so the first ⌃⌥⌘F switches instantly.
+  // Keep a standard copy ready, so the first ⇧⌘F switches instantly.
   try {
     refreshStandard();
   } catch (error) {

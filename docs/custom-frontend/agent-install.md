@@ -101,8 +101,10 @@ sidebar toggle when threads finish while the sidebar is collapsed.
 
 ## Day-to-day
 
-- **Switch** between this frontend and the standard one: **⌃⌥⌘F** in the app, or
-  `~/.local/bin/t3-frontend [toggle|custom|standard|status]`.
+- **Switch** between this frontend and the standard one: **⇧⌘F** in the app, or
+  `~/.local/bin/t3-frontend [toggle|custom|standard|maria|status]`. **⇧⌘G** switches to
+  [refurnish](https://github.com/maria-rcks/refurnish) once a build of it is added with
+  `frontendSwitch.ts install-maria <folder>`. These replace the app's own ⇧⌘F and ⇧⌘G.
 - **How it stays up to date.** `local.t3code.custom-frontend.update` runs when the app updates,
   at login and every 10 minutes (it does nothing when nothing changed). After an app update it
   merges the new release into the checkout and rebuilds. On any failure the previous build stays

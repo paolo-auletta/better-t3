@@ -807,6 +807,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     pullRequestRepository,
     threadPullRequests,
     onComposerOverlayHeightChange,
+    onContextHostChange,
     promptRef,
     composerRef,
     composerImagesRef,
@@ -1028,6 +1029,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       );
     if (preview) onExpandImage(preview);
   };
+  const promptHistoryPositionRef = useRef<{
+    targetKey: string;
+    position: ComposerPromptHistoryPosition;
+  } | null>(null);
   const updateComposerAnnotation = (annotation: PreviewAnnotationPayload) => {
     promptHistoryPositionRef.current = null;
     const reference = previewAnnotationContextReference(annotation);
@@ -1455,10 +1460,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const [composerHighlightedItemId, setComposerHighlightedItemId] = useState<string | null>(null);
   const composerSuggestionId = useId();
   const composerSuggestionListId = `${composerSuggestionId}-${encodeURIComponent(draftId ?? activeThreadId ?? "new")}-suggestions`;
-  const promptHistoryPositionRef = useRef<{
-    targetKey: string;
-    position: ComposerPromptHistoryPosition;
-  } | null>(null);
   const pendingPromptHistoryRef = useRef<{ targetKey: string } | null>(null);
   const [composerHighlightedSearchKey, setComposerHighlightedSearchKey] = useState<string | null>(
     null,
@@ -5586,7 +5587,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 className="flex min-w-0 items-center gap-2 px-2 py-1"
               >
                 <div
-                  ref={props.onContextHostChange}
+                  ref={onContextHostChange}
                   data-chat-composer-context="true"
                   className="min-w-0 flex-2 empty:hidden"
                 />

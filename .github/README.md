@@ -23,7 +23,7 @@
 T3 Code's desktop app can load its interface from a folder on your Mac
 (**View → Use Custom Frontend…**). This fork is such an interface: the same app, server, threads
 and agents, with the features below added. It builds against the exact T3 Code version you have
-installed and rebuilds itself when the app updates. **⌃⌥⌘F** toggles between it and the standard
+installed and rebuilds itself when the app updates. **⇧⌘F** toggles between it and the standard
 frontend at any moment.
 
 ## What's different
@@ -114,7 +114,7 @@ step by step, run its checks, and tell me when it's my turn to click something.
 
 ## Switch back or uninstall
 
-- **⌃⌥⌘F** in the app, or `~/.local/bin/t3-frontend`, toggles between this frontend and the
+- **⇧⌘F** in the app, or `~/.local/bin/t3-frontend`, toggles between this frontend and the
   standard one. `t3-frontend status` shows which one is active.
 - **View → Restore Bundled Frontend** always returns to the app's own frontend, even if the page
   is blank or stuck.

@@ -54,7 +54,7 @@ fi
 cat >"$HOME/.local/bin/t3-frontend" <<EOF
 #!/bin/bash
 # Switches T3 Code between your fork and the standard frontend. No argument toggles.
-#   t3-frontend [toggle|custom|standard|status]
+#   t3-frontend [toggle|custom|standard|maria|status]
 exec $(printf %q "$NODE_BIN") $(printf %q "$SWITCH") "\${1:-toggle}"
 EOF
 chmod 755 "$HOME/.local/bin/t3-frontend"
@@ -134,5 +134,5 @@ done
 
 echo "Installed. Point T3 Code at this folder once (View → Use Custom Frontend…):"
 echo "  $STATE/frontend"
-echo "Then press ⌃⌥⌘F in the app, or run t3-frontend, to switch frontends."
+echo "Then press ⇧⌘F in the app, or run t3-frontend, to switch frontends."
 echo "Update log: $LOGS/t3code-custom-frontend.log"

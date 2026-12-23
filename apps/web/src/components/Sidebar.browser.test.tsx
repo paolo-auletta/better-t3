@@ -1287,7 +1287,9 @@ describe("sidebar thread card layout", () => {
       environments: 2,
     },
   ])("$name: every card fits the height it reserves", async (row) => {
-    const { layout, heights } = row;
+    const { heights } = row;
+    // Marked as arranged here, so each case keeps the lines it names.
+    const layout = { ...row.layout, arranged: [] };
     const environments = "environments" in row ? row.environments : 1;
     const scale = ("fontSize" in row ? row.fontSize : 16) / 16;
     await using _viewport = await useDesktopViewport();
@@ -1696,6 +1698,12 @@ describe("sidebar thread group rows", () => {
   });
 
   it("puts a grouped card's title in its project name's place", async () => {
+    const previousSettings = getClientSettings();
+    // The three-line arrangement other frontends start with.
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarRowLayout: { arranged: [] } });
+    await using _restore = {
+      [Symbol.asyncDispose]: async () => __setClientSettingsForTests(previousSettings),
+    };
     const groupedProject = project("whole");
     vi.mocked(useProjects).mockReturnValue([groupedProject]);
     vi.mocked(useQuietThreadShells).mockReturnValue([

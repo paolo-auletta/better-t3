@@ -47,7 +47,9 @@ version=$(defaults read "$APP/Contents/Info" CFBundleShortVersionString 2>/dev/n
 }
 tag="v$version"
 installed="$STATE/frontend"
-[ "$(cat "$STATE/mode" 2>/dev/null)" = standard ] && installed="$STATE/builds/custom"
+case "$(cat "$STATE/mode" 2>/dev/null)" in
+  standard | maria) installed="$STATE/builds/custom" ;;
+esac
 if [ "$FORCE" = 0 ] && [ "$(cut -d' ' -f1 "$STATE/built" 2>/dev/null)" = "$tag" ] &&
   [ -f "$installed/index.html" ]; then exit 0; fi
 head=$(git -C "$REPO" rev-parse HEAD 2>/dev/null) || {
@@ -56,7 +58,7 @@ head=$(git -C "$REPO" rev-parse HEAD 2>/dev/null) || {
 }
 want="$tag $head"
 
-# The standard copy follows the app even when the fork can't, so ⌃⌥⌘F always reaches a
+# The standard copy follows the app even when the fork can't, so ⇧⌘F always reaches a
 # frontend that matches the installed version.
 NODE_BIN="$HOME/.nvm/versions/node/v$NODE_VERSION/bin/node"
 SWITCH="$STATE/service/apps/web/scripts/custom-frontend/frontendSwitch.ts"

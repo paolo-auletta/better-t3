@@ -154,6 +154,10 @@ export function RegionComment({
     setBox(selection);
     return selection;
   }
+  function rejected() {
+    setBusy(false);
+    setError(true);
+  }
   async function add(text: string) {
     if (!pick || busy) return;
     setBusy(true);
@@ -187,13 +191,12 @@ export function RegionComment({
             previewUrl: pick.screenshot!.dataUrl,
           })
         )
-          throw new Error("Attachment rejected");
-      } else if (result.status === "failed") throw new Error("Invalid crop");
+          return rejected();
+      } else if (result.status === "failed") return rejected();
       store.addPreviewAnnotation(target, annotation);
       close();
     } catch {
-      setBusy(false);
-      setError(true);
+      rejected();
     }
   }
   return (
