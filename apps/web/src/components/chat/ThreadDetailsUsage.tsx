@@ -86,6 +86,34 @@ function openUsageLimits() {
   saveUsagePagePreferences({ ...readUsagePagePreferences(), metric: "limits" });
 }
 
+// The section mounts on panel open or thread change. Refreshes, hover and
+// expanding an account should leave the meters at their current values.
+function revealLimits(section: HTMLDivElement | null) {
+  if (
+    !section ||
+    section.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches
+  )
+    return;
+  const bars = section.querySelectorAll(".usage-fill");
+  const animations = Array.from(bars, (bar, index) =>
+    bar.animate(
+      [
+        { transform: "scaleX(0.04)", opacity: 0 },
+        { transform: "scaleX(1)", opacity: 1 },
+      ],
+      {
+        duration: 540,
+        delay: Math.min(index, 4) * 55,
+        easing: "cubic-bezier(0.23,1,0.32,1)",
+        fill: "backwards",
+      },
+    ),
+  );
+  return () => {
+    for (const animation of animations) animation.cancel();
+  };
+}
+
 export function ThreadDetailsUsage({
   environmentId,
   providerInstanceId,
@@ -165,7 +193,10 @@ export function ThreadDetailsUsage({
         limits?.needsUsageAccess || rows.length === 0 ? true : undefined
       }
     >
-      <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 gap-y-1 text-xs">
+      <div
+        ref={revealLimits}
+        className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 gap-y-1 text-xs"
+      >
         {limits?.needsUsageAccess && providerInstanceId !== null ? (
           <UsageAccessRow
             environmentId={environmentId}
@@ -610,7 +641,29 @@ export function UsageRow({
             {label}
           </span>
         )}
-        {fill !== null ? (
+        {opensUsage && fill !== null ? (
+          <span aria-hidden className="usage-track" data-level={tone ?? "normal"}>
+            <span className="usage-fill" style={{ width: `${fill}%` }}>
+              <svg
+                aria-hidden
+                className="absolute right-0 top-0 h-2 w-6 max-w-[50%]"
+                preserveAspectRatio="none"
+                viewBox="0 0 24 8"
+                fill="currentColor"
+              >
+                <path d="M0 2h10v1H0zM0 3h16v2H0zM0 5h7v1H0z" />
+                <path opacity=".85" d="M12 1h2v1h-2zM18 3h2v2h-2zM9 5h3v1H9zM22 3h2v1h-2z" />
+                <path opacity=".5" d="M7 1h2v1H7zM16 1h1v1h-1zM14 6h2v1h-2zM20 6h1v1h-1z" />
+              </svg>
+            </span>
+            {tick !== null && (
+              <span
+                className="absolute -top-px h-2.5 w-px rounded-full bg-foreground/75"
+                style={{ left: `clamp(0px, ${tick}%, calc(100% - 1px))` }}
+              />
+            )}
+          </span>
+        ) : fill !== null ? (
           <span className="relative h-[3px] rounded-full bg-muted-foreground/30 dark:bg-muted-foreground/20 forced-colors:outline">
             {fill > 0 ? (
               <span
@@ -638,17 +691,20 @@ export function UsageRow({
           </span>
         ) : null}
         <span
+          data-level={tone ?? "normal"}
           className={cn(
             // Text-only rows span the bar column so they never widen the shared value column.
             "inline-flex items-center justify-end gap-0.5 font-medium whitespace-nowrap tabular-nums",
             fill === null && "col-span-2",
-            tone === "error"
-              ? "text-error-foreground"
-              : tone === "warning"
-                ? "text-warning-foreground"
-                : fill === null
-                  ? "text-muted-foreground"
-                  : "text-foreground/80",
+            opensUsage && fill !== null
+              ? "usage-number"
+              : tone === "error"
+                ? "text-error-foreground"
+                : tone === "warning"
+                  ? "text-warning-foreground"
+                  : fill === null
+                    ? "text-muted-foreground"
+                    : "text-foreground/80",
           )}
         >
           {valueIcon}

@@ -344,6 +344,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
             ) : null,
           usage: visible.usage ? (
             <ThreadDetailsUsage
+              key={`${props.environmentId}:${props.threadId}`}
               {...props.usage}
               environmentId={props.environmentId}
               cwd={props.gitCwd}

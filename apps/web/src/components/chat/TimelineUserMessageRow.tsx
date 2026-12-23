@@ -1,3 +1,4 @@
+import { revealImage } from "./imageReveal";
 import { messageIsSteer } from "./MessagesTimeline.logic";
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
 import { copySnapshot as copySnapshotToClipboard } from "./copySnapshot";
@@ -133,7 +134,8 @@ function LoneMessageImage({
 }) {
   const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
   const measure = (image: HTMLImageElement | null) => {
-    if (natural !== null || !image?.complete) return;
+    if (natural !== null) return revealImage(image);
+    if (!image?.complete) return;
     if (image.naturalWidth <= 0 || image.naturalHeight <= 0) return;
     setNatural({ width: image.naturalWidth, height: image.naturalHeight });
   };
@@ -1035,6 +1037,8 @@ function UserTimelineRow({
                   />
                 ) : (
                   <AttachmentImage
+                    ref={revealImage}
+                    onLoad={(event) => revealImage(event.currentTarget)}
                     name={image.name}
                     mimeType={image.mimeType}
                     src={image.previewUrl}

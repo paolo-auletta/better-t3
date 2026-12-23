@@ -1,3 +1,4 @@
+import { revealImage } from "./imageReveal";
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
 import { workEntryIconName } from "@t3tools/client-runtime/work-log/entry-icon";
 import { WorkLogDetails, WorkLogRow } from "./WorkLog";
@@ -1044,6 +1045,8 @@ function QuestionAnswerHistory({
                   >
                     {attachment.type === "image" && url ? (
                       <img
+                        ref={revealImage}
+                        onLoad={(event) => revealImage(event.currentTarget)}
                         src={url}
                         alt={attachment.name}
                         className="h-20 max-w-32 rounded object-contain"

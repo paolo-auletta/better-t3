@@ -2978,3 +2978,50 @@ code {
     animation-play-state: var(--visible-animation-state, paused);
   }
 }
+
+.usage-track,
+.usage-number {
+  color: color-mix(in srgb, var(--foreground) 78%, transparent);
+  &[data-level="warning"] {
+    color: light-dark(#94600d, #eac178);
+  }
+  &[data-level="error"] {
+    color: light-dark(#b43e39, #ef8980);
+  }
+}
+.usage-track {
+  position: relative;
+  height: 8px;
+}
+.usage-track::before,
+.usage-fill::before {
+  content: "";
+  position: absolute;
+  inset: 2px 0;
+  border-radius: 2px;
+  background: currentColor;
+}
+.usage-track::before {
+  opacity: 0.15;
+}
+.usage-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  overflow: hidden;
+  transform-origin: left;
+}
+.usage-fill::before {
+  right: min(1.5rem, 50%);
+  border-radius: 2px 0 0 2px;
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, currentColor 64%, transparent),
+    currentColor
+  );
+}
+@media (forced-colors: active) {
+  .usage-fill::before {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}

@@ -1,3 +1,4 @@
+import { revealImage } from "./imageReveal";
 import { mediaFileReference, mediaUrlReference } from "@t3tools/client-runtime/media-reference";
 import type {
   AssetImageDimensions,
@@ -269,10 +270,12 @@ export function ChatMarkdownImage(props: {
       actionsSource: props.actionsSource,
       ...(props.originalUrl ? { originalUrl: props.originalUrl } : {}),
     });
+    if (settled) revealImage(image);
     return cancelDetachedImage(image);
   };
   const imageEvents = (loadingSrc: string) => ({
-    onLoad: () => {
+    onLoad: (event: React.SyntheticEvent<HTMLImageElement>) => {
+      if (settled) revealImage(event.currentTarget);
       setLoadedSrc(loadingSrc);
       setFailedSrc(null);
     },
