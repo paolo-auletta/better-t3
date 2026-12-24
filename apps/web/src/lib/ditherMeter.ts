@@ -27,7 +27,8 @@ function restingEdges(fill: number, columns: number): Edges {
   return {
     // Near the end there is no room to trail, so the solid part closes up to a full bar.
     solid: level - Math.min(TIP_BEFORE, level * 0.3, columns - level),
-    outer: level + Math.min(TIP_AFTER, level * 0.8),
+    // A short bar gets a shorter trail, or a quarter left would look like nearly half.
+    outer: level + Math.min(TIP_AFTER, level * 0.8, columns * 0.12),
   };
 }
 

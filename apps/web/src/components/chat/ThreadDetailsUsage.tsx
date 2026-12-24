@@ -42,6 +42,7 @@ import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/contex
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
+import { UsageMeter } from "./UsageMeter";
 import { cn } from "../../lib/utils";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { providerClients } from "../settings/providerDriverMeta";
@@ -185,7 +186,7 @@ export function ThreadDetailsUsage({
     >
       <div
         className={cn(
-          "grid grid-cols-[auto_auto_minmax(0,1fr)_auto] gap-x-2.5",
+          "grid grid-cols-[auto_auto_minmax(3rem,1fr)_auto] gap-x-2.5",
           THREAD_DETAILS_PANEL_READING_CLASS,
         )}
       >
@@ -504,7 +505,10 @@ function limitValueColor(tone: UsageTone) {
       : "text-foreground";
 }
 
-/** One limit as a row like Context: what is left (or used), with an arrow when it runs out early. */
+/**
+ * One limit as a row like Context: what is left (or used), with an arrow when it runs out early.
+ * The bar's marker is where an even pace would be by now.
+ */
 function LimitRow({
   reading,
   member,
@@ -571,7 +575,9 @@ function LimitRow({
           <span className="truncate text-muted-foreground">{name}</span>
         ) : null
       }
+      fill={displayed}
       tone={tone}
+      tick={timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed)}
       value={`${displayed}%`}
       unit={
         showUsed
@@ -669,8 +675,18 @@ export function UsageRow({
           {labelAddon}
         </span>
         {fill === null ? null : (
-          <span className="relative h-1 rounded-full bg-foreground/10 forced-colors:outline">
-            {fill > 0 ? (
+          <span
+            dir={opensUsage ? "ltr" : undefined}
+            className={cn(
+              "relative",
+              opensUsage
+                ? cn("usage-track", limitValueColor(tone))
+                : "h-1 rounded-full bg-foreground/10 forced-colors:outline",
+            )}
+          >
+            {opensUsage ? (
+              <UsageMeter fill={fill} track />
+            ) : fill > 0 ? (
               <span
                 className={cn(
                   "absolute inset-y-0 start-0 rounded-full forced-colors:bg-[Highlight]",
@@ -686,7 +702,10 @@ export function UsageRow({
             {tick !== null ? (
               <span
                 aria-hidden
-                className="absolute -top-0.5 h-2 w-px bg-foreground/40"
+                className={cn(
+                  "absolute w-px bg-foreground/40",
+                  opensUsage ? "-inset-y-px" : "-top-0.5 h-2",
+                )}
                 style={{ insetInlineStart: `min(${tick}%, calc(100% - 1px))` }}
               />
             ) : null}

@@ -3084,6 +3084,14 @@ code {
   will-change: transform;
   mask-image: linear-gradient(to right, rgb(0 0 0 / 64%), #000 var(--usage-fill));
 }
+.usage-track {
+  height: 8px;
+  & .usage-pool-rest {
+    inset: 1px 0;
+    border-radius: 3px;
+    opacity: var(--usage-rest-opacity, 0.16);
+  }
+}
 .usage-pool .usage-cells {
   inset: 0;
   height: 100%;
