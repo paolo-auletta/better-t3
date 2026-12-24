@@ -6,7 +6,7 @@ import type { MessageResolver } from "../i18n/messages";
 import { useCustomThemes } from "../hooks/useCustomThemes";
 import { useEnvironmentThemeDefinitions } from "../hooks/useEnvironmentTheme";
 import { useTheme } from "../hooks/useTheme";
-import { HORIZON_THEME } from "../horizonTheme";
+import { HORIZON_PLANET_THEME, HORIZON_THEME } from "../horizonTheme";
 import { getThemeDefinition } from "../themePalette";
 import {
   ADDON_ICON_CLASS,
@@ -46,7 +46,13 @@ function useThemeCards() {
   const seen = new Set<string>();
   return [
     ...STANDARD_THEME_CARDS.map((card) => ({ ...card, id: null })),
-    ...[HORIZON_THEME, ...BUILT_IN_THEMES, ...customThemes, ...environmentThemes]
+    ...[
+      HORIZON_THEME,
+      HORIZON_PLANET_THEME,
+      ...BUILT_IN_THEMES,
+      ...customThemes,
+      ...environmentThemes,
+    ]
       .filter((definition) => {
         if (seen.has(definition.id)) return false;
         seen.add(definition.id);
@@ -107,6 +113,7 @@ export function useCommandPaletteThemeItems() {
                     key={preview.mode}
                     colors={preview.colors}
                     mode={preview.mode}
+                    planet={preview.planet}
                     className="size-3 border-0"
                   />
                 ))}

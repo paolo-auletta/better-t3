@@ -66,7 +66,7 @@ Each bar shows what you have left and when it resets. The small mark shows where
 
 ### And the small things
 
-- **A new default look.** The Horizon theme, light and dark, set in Geist Mono. You can still pick any theme and font.
+- **A new default look.** The Horizon theme, light and dark, plain or with a planet behind the chat, set in Geist Mono. You can still pick any theme and font.
 - **A sidebar sorted by what matters.** Chats that need you come first, then the ones at work, then the rest.
 - **Three colors for references.** One each for files, conversations, and tools.
 - **One set of marks.** Small dot marks show what the agent did. They light up while it works and settle when it is done.

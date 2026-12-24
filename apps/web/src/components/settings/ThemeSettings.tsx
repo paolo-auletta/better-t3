@@ -14,7 +14,7 @@ import { useEnvironmentThemeDefinitions } from "../../hooks/useEnvironmentTheme"
 import { readThemeHalvesRaw } from "../../hooks/useTheme";
 import { cn } from "../../lib/utils";
 import { textDirection } from "../../textDirection";
-import { HORIZON_THEME } from "../../horizonTheme";
+import { HORIZON_PLANET_THEME, HORIZON_THEME } from "../../horizonTheme";
 import {
   DEFAULT_THEME_ID,
   getThemeDefinition,
@@ -58,8 +58,9 @@ import {
 import { ThemeWireframe } from "./ThemeWireframe";
 import { T, useGT, plural, part } from "gt-react";
 
+const HORIZON_THEMES = [HORIZON_THEME, HORIZON_PLANET_THEME];
+
 const MAINTAINER_THEMES: ReadonlyArray<ThemeDefinition> = [
-  HORIZON_THEME,
   T3_CHAT_THEME,
   GROVE_THEME,
   OCEAN_THEME,
@@ -228,6 +229,7 @@ function ThemeLibraryCard({
                         >
                           <ThemePreviewCircle
                             colors={selected.preview.colors}
+                            planet={selected.preview.planet}
                             mode={selected.preview.mode}
                           />
                           {isActive ? (
@@ -310,6 +312,7 @@ function ThemeLibraryCard({
                                   <span className="pointer-events-none scale-[0.43]">
                                     <ThemePreviewCircle
                                       colors={preview.colors}
+                                      planet={preview.planet}
                                       mode={preview.mode}
                                     />
                                   </span>
@@ -465,7 +468,7 @@ function ThemeLibraryCard({
   );
 }
 
-function CustomThemeCollectionCard({
+function ThemeCollectionCard({
   themes,
   activeModesFor,
   onUse,
@@ -480,9 +483,9 @@ function CustomThemeCollectionCard({
   onUse: (theme: ThemeDefinition) => void;
   onUseMode: (theme: ThemeDefinition, mode: ThemeMode) => void;
   onDuplicate: (theme: ThemeDefinition) => void;
-  onEdit: (theme: ThemeDefinition) => void;
-  onDownload: (theme: ThemeDefinition) => void;
-  onRemove: (theme: ThemeDefinition) => void;
+  onEdit?: (theme: ThemeDefinition) => void;
+  onDownload?: (theme: ThemeDefinition) => void;
+  onRemove?: (theme: ThemeDefinition) => void;
 }) {
   const [variantIndex, setVariantIndex] = useState(() => {
     const activeIndex = themes.findIndex((theme) => activeModesFor(theme.id).length > 0);
@@ -512,13 +515,13 @@ function CustomThemeCollectionCard({
     <ThemeLibraryCard
       activeModes={activeModesFor(theme.id)}
       isActive={false}
-      onDownload={() => onDownload(theme)}
       onDuplicate={() => onDuplicate(theme)}
-      onEdit={() => onEdit(theme)}
-      onRemove={() => onRemove(theme)}
       onUse={selectCollectionDefaults}
       onUseMode={(mode) => onUseMode(theme, mode)}
       theme={getThemeCardDefinition(theme)}
+      {...(onEdit ? { onEdit: () => onEdit(theme) } : {})}
+      {...(onDownload ? { onDownload: () => onDownload(theme) } : {})}
+      {...(onRemove ? { onRemove: () => onRemove(theme) } : {})}
       {...(themes.length > 1
         ? {
             variantNavigation: {
@@ -797,6 +800,20 @@ export function ThemeLibrary({
           theme={standardTheme}
         />
       ))}
+      <ThemeCollectionCard
+        activeModesFor={pickedModesFor}
+        onDuplicate={(horizonTheme) =>
+          openThemeEditor({
+            editingThemeId: null,
+            seedThemeId: horizonTheme.id,
+            seedName: gt`${{ label: horizonTheme.label }} copy`,
+            initialAppearance,
+          })
+        }
+        onUse={(horizonTheme) => persistTheme(horizonTheme.id)}
+        onUseMode={(horizonTheme, mode) => handlePairPick(horizonTheme.id)(mode)}
+        themes={HORIZON_THEMES}
+      />
       {MAINTAINER_THEMES.map((maintainerTheme) => {
         const card = getThemeCardDefinition(maintainerTheme);
         return (
@@ -846,7 +863,7 @@ export function ThemeLibrary({
           />
         ))}
       {customThemeCollections.map(([collectionId, themes]) => (
-        <CustomThemeCollectionCard
+        <ThemeCollectionCard
           activeModesFor={pickedModesFor}
           key={collectionId}
           onDownload={(customTheme) =>

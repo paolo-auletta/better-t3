@@ -2,6 +2,7 @@ import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
+import { BUNDLED_THEME_BACKGROUNDS } from "./horizonTheme";
 import { appAtomRegistry, subscribeAtomChanges } from "./rpc/atomRegistry";
 import { assetEnvironment } from "./state/assets";
 import { localEnvironmentIdAtom } from "./state/primaryEnvironment";
@@ -52,12 +53,22 @@ async function loadBackground(
 }
 
 /**
- * Sets `--theme-background-image` to the image published beside `themeId`, or clears it.
+ * Sets `--theme-background-image` to the image bundled with or published beside `themeId`, or
+ * clears it.
  * The image is copied into a blob URL once per revision, so the signed URL may expire.
  */
 export function applyThemeBackground(themeId: string | undefined): void {
   if (typeof document === "undefined") return;
   appliedThemeId = themeId;
+  const bundledUrl = themeId === undefined ? undefined : BUNDLED_THEME_BACKGROUNDS.get(themeId);
+  if (bundledUrl !== undefined) {
+    if (shownKey === bundledUrl) return;
+    shownKey = bundledUrl;
+    loading?.abort();
+    loading = null;
+    show(bundledUrl);
+    return;
+  }
   const environmentId = appAtomRegistry.get(localEnvironmentIdAtom);
   // A saved theme wins its id over a published one, so the published image is not its.
   const revision =

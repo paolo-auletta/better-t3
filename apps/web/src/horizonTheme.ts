@@ -1,5 +1,7 @@
 import type { ThemeColors, ThemeDefinition } from "@t3tools/shared/themePalettes";
 
+import horizonPlanetUrl from "./assets/horizon-planet.png";
+
 const HORIZON_LIGHT_COLORS: ThemeColors = {
   canvas: "#fafafb",
   chrome: "#fafafb",
@@ -128,15 +130,7 @@ const HORIZON_DARK_COLORS: ThemeColors = {
   terminalScrollbarHover: "#2f3134",
 };
 
-/** What a client that never picked a theme shows. */
-export const HORIZON_THEME: ThemeDefinition = {
-  id: "horizon-default",
-  // oxlint-disable-next-line t3code/no-untranslated-copy -- a theme name, like the other built-in themes
-  label: "Horizon",
-  appearance: "light",
-  colors: HORIZON_LIGHT_COLORS,
-  variants: { dark: HORIZON_DARK_COLORS },
-  css: `
+const HORIZON_CSS = `
 :root {
   --horizon-composer-shadow: 0 0 0 1px #0c0d0f0f, 0 12px 34px -10px #0c0d0f24;
   --horizon-send: #55575b;
@@ -191,5 +185,120 @@ export const HORIZON_THEME: ThemeDefinition = {
 svg.lucide { stroke-width: 1.75; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--horizon-scrollbar); border-radius: 8px; }
-`,
+`;
+
+const HORIZON_PLANET_CSS = `/* A dithered Earth limb behind the conversation. */
+:root { --horizon-rgb: 250 250 251; }
+:root.dark { --horizon-rgb: 12 13 15; }
+[data-workspace-area="conversation"] {
+  background: var(--app-theme-canvas) !important;
+  isolation: isolate;
+  --horizon-gutter: 3rem;
+  --horizon-extra: -3rem;
+  --horizon-feather: clamp(14rem, 24vw, 29rem);
+  --horizon-dim: rgb(var(--horizon-rgb) / 0.92);
+}
+:root.dark [data-workspace-area="conversation"] {
+  background: var(--app-theme-canvas) var(--theme-background-image, none) center bottom / cover no-repeat !important;
+}
+/* Light: the same image inverted to dark dots. The brightness maps its base onto the canvas. */
+:root:not(.dark) [data-workspace-area="conversation"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background: var(--theme-background-image, none) center bottom / cover no-repeat;
+  filter: grayscale(1) invert(1) brightness(1.033);
+  opacity: 0.7;
+}
+@media (max-width: 639px) {
+  [data-workspace-area="conversation"] { --horizon-gutter: 0.75rem; --horizon-extra: -2rem; --horizon-feather: 10rem; }
+}
+
+/* Darker band behind the content column. Same box as T3's chat lane:
+   min(available width, --chat-content-max-width), centred and shifted by the lane insets
+   (inherited from the chat canvas), so it follows the chat width setting, side panels and
+   window size. Painted above the background image, below the content. */
+[data-workspace-area="conversation"]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: -1;
+  pointer-events: none;
+  --horizon-lane: min(
+    calc(100% - 2 * var(--horizon-gutter) - var(--chat-lane-inset-start, 0px) - var(--chat-lane-inset-end, 0px)),
+    var(--chat-content-max-width, 46rem)
+  );
+  width: calc(var(--horizon-lane) + 2 * (var(--horizon-extra) + var(--horizon-feather)));
+  left: calc(
+    50% + (var(--chat-lane-inset-start, 0px) - var(--chat-lane-inset-end, 0px)) / 2
+      - var(--horizon-lane) / 2 - var(--horizon-extra) - var(--horizon-feather)
+  );
+  background: linear-gradient(
+    to right,
+    rgb(var(--horizon-rgb) / 0.000) calc(var(--horizon-feather) * 0),
+    rgb(var(--horizon-rgb) / 0.023) calc(var(--horizon-feather) * 0.1),
+    rgb(var(--horizon-rgb) / 0.088) calc(var(--horizon-feather) * 0.2),
+    rgb(var(--horizon-rgb) / 0.190) calc(var(--horizon-feather) * 0.3),
+    rgb(var(--horizon-rgb) / 0.318) calc(var(--horizon-feather) * 0.4),
+    rgb(var(--horizon-rgb) / 0.460) calc(var(--horizon-feather) * 0.5),
+    rgb(var(--horizon-rgb) / 0.602) calc(var(--horizon-feather) * 0.6),
+    rgb(var(--horizon-rgb) / 0.730) calc(var(--horizon-feather) * 0.7),
+    rgb(var(--horizon-rgb) / 0.832) calc(var(--horizon-feather) * 0.8),
+    rgb(var(--horizon-rgb) / 0.897) calc(var(--horizon-feather) * 0.9),
+    var(--horizon-dim) calc(var(--horizon-feather) * 1),
+    var(--horizon-dim) calc(100% - var(--horizon-feather) * 1),
+    rgb(var(--horizon-rgb) / 0.897) calc(100% - var(--horizon-feather) * 0.9),
+    rgb(var(--horizon-rgb) / 0.832) calc(100% - var(--horizon-feather) * 0.8),
+    rgb(var(--horizon-rgb) / 0.730) calc(100% - var(--horizon-feather) * 0.7),
+    rgb(var(--horizon-rgb) / 0.602) calc(100% - var(--horizon-feather) * 0.6),
+    rgb(var(--horizon-rgb) / 0.460) calc(100% - var(--horizon-feather) * 0.5),
+    rgb(var(--horizon-rgb) / 0.318) calc(100% - var(--horizon-feather) * 0.4),
+    rgb(var(--horizon-rgb) / 0.190) calc(100% - var(--horizon-feather) * 0.3),
+    rgb(var(--horizon-rgb) / 0.088) calc(100% - var(--horizon-feather) * 0.2),
+    rgb(var(--horizon-rgb) / 0.023) calc(100% - var(--horizon-feather) * 0.1),
+    rgb(var(--horizon-rgb) / 0.000) calc(100% - var(--horizon-feather) * 0)
+  );
+}
+/* New chat: the composer sits at 50% - 5rem. Start the band there and fade it in downward,
+   so nothing above the composer is darkened. */
+[data-chat-canvas]:has([data-chat-composer-stack] h1) [data-workspace-area="conversation"]::before {
+  top: calc(50% - 5rem);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, rgb(0 0 0 / 0.15) 4rem, rgb(0 0 0 / 0.85) 12rem, #000 16rem);
+  mask-image: linear-gradient(to bottom, transparent, rgb(0 0 0 / 0.15) 4rem, rgb(0 0 0 / 0.85) 12rem, #000 16rem);
+}
+@media (max-height: 34rem) {
+  [data-chat-canvas]:has([data-chat-composer-stack] h1) [data-workspace-area="conversation"]::before { top: calc(100% - 12rem); }
+}
+`;
+
+/** What a client that never picked a theme shows. */
+export const HORIZON_THEME: ThemeDefinition = {
+  id: "horizon-default",
+  // oxlint-disable-next-line t3code/no-untranslated-copy -- a theme name, like the other built-in themes
+  label: "Horizon",
+  // Settings shows a collection as one card, with its themes as variants.
+  // oxlint-disable-next-line t3code/no-untranslated-copy -- the theme name again
+  collection: { id: "horizon", label: "Horizon" },
+  appearance: "light",
+  colors: HORIZON_LIGHT_COLORS,
+  variants: { dark: HORIZON_DARK_COLORS },
+  css: HORIZON_CSS,
 };
+
+/** Horizon with a picture behind the chat. */
+export const HORIZON_PLANET_THEME: ThemeDefinition = {
+  ...HORIZON_THEME,
+  // The id of the published theme this replaced, so a client that picked that one keeps its look.
+  id: "horizon-ii",
+  // oxlint-disable-next-line t3code/no-untranslated-copy -- a theme name, like the other built-in themes
+  label: "Planet",
+  css: HORIZON_CSS + HORIZON_PLANET_CSS,
+};
+
+/** Pictures that ship with the app. Theme CSS cannot load files, so it reads them from a variable. */
+export const BUNDLED_THEME_BACKGROUNDS: ReadonlyMap<string, string> = new Map([
+  [HORIZON_PLANET_THEME.id, horizonPlanetUrl],
+]);

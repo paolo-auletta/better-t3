@@ -5,6 +5,7 @@ import {
   STANDARD_THEME_PREVIEW_COLORS as SHARED_STANDARD_THEME_PREVIEW_COLORS,
   THEME_PREVIEW_RENDER_SPECS,
 } from "@t3tools/shared/themePreview";
+import { HORIZON_PLANET_THEME } from "../../horizonTheme";
 import { cn } from "../../lib/utils";
 import {
   getThemeColorsForMode,
@@ -27,6 +28,8 @@ type ThemePreviewRole = (typeof THEME_PREVIEW_ROLES)[number];
 type ThemeCardPreview = {
   mode: ThemeAppearance;
   colors: Readonly<Record<ThemePreviewRole, string>>;
+  /** Draws the planet edge that this theme shows behind the chat. */
+  planet?: boolean;
 };
 export type ThemeCardDefinition = {
   id: string;
@@ -82,6 +85,7 @@ export function getThemeCardDefinition(theme: ThemeDefinition): ThemeCardDefinit
       const colors = getThemeColorsForMode(theme, mode) ?? theme.colors;
       return {
         mode,
+        planet: theme.id === HORIZON_PLANET_THEME.id,
         colors: {
           sidebar: colors.sidebar,
           canvas: colors.canvas,
@@ -113,6 +117,10 @@ function getThemePreviewStyle(
   };
 }
 
+// The picture's dotted planet edge, sized in percent so it follows the circle.
+const PLANET_EDGE_MASK =
+  "radial-gradient(95% 80% at 50% 125%, transparent 72%, rgb(0 0 0 / 0.55) 88%, #000 97%, rgb(0 0 0 / 0.35) 108%, transparent 128%)";
+
 function themePreviewEdgeShadow(mode: ThemeAppearance): string {
   return mode === "dark"
     ? "inset 0 0 0 1px rgb(255 255 255 / 0.14), 0 1px 2px rgb(0 0 0 / 0.18)"
@@ -122,10 +130,12 @@ function themePreviewEdgeShadow(mode: ThemeAppearance): string {
 export function ThemePreviewCircle({
   colors,
   mode,
+  planet = false,
   className,
 }: {
   colors: ThemeCardPreviewColors;
   mode: ThemeAppearance;
+  planet?: boolean | undefined;
   className?: string;
 }) {
   return (
@@ -145,6 +155,16 @@ export function ThemePreviewCircle({
           transform: `scale(${THEME_PREVIEW_RENDER_SPECS[mode].scale})`,
         }}
       />
+      {planet ? (
+        <span
+          className="absolute inset-0"
+          style={{
+            backgroundImage: `radial-gradient(circle, ${colors.accent} 0.7px, transparent 1px)`,
+            backgroundSize: "3px 3px",
+            maskImage: PLANET_EDGE_MASK,
+          }}
+        />
+      ) : null}
     </span>
   );
 }
