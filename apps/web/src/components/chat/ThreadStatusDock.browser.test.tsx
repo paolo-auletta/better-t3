@@ -285,9 +285,16 @@ it("a notice takes the pill, with what the agent waits on behind it and its labe
     const { left, width } = element.getBoundingClientRect();
     return left + width / 2;
   };
+  // Wider than the open pill, or pressing it scrolls the page sideways.
+  await page.viewport(800, 600);
   await using screen = await render(<NoticeDock items={[branch]} />);
   const frame = screen.container.querySelector<HTMLElement>('[data-activity="frame"]')!;
   const waiting = screen.getByText("Waiting on git");
+  let ghosts = 0;
+  const watchGhosts = new MutationObserver(() => {
+    if (frame.querySelector("[data-dock-ghost] [data-activity='details']")) ghosts += 1;
+  });
+  watchGhosts.observe(frame, { childList: true });
   await expect.element(screen.getByText("Branch changed from main")).toBeVisible();
   await expect.element(waiting).not.toBeVisible();
   await expect.poll(() => frame.offsetHeight).toBe(32);
@@ -304,4 +311,9 @@ it("a notice takes the pill, with what the agent waits on behind it and its labe
   await main.click();
   await expect.element(screen.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
   expect(Math.abs(center(waiting.element()) - closed)).toBeLessThan(1);
+
+  // Closing, what was open fades with the frame instead of leaving it empty.
+  await main.click();
+  await expect.poll(() => frame.querySelector("[data-dock-ghost]")).toBeNull();
+  expect(ghosts).toBeGreaterThan(0);
 });

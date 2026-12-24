@@ -55,8 +55,9 @@
     opacity 150ms ease,
     transform var(--pill-move),
     width var(--pill-move),
-    height 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    border-radius 220ms ease;
+    height var(--pill-move),
+    border-radius var(--pill-move),
+    box-shadow 260ms ease;
 }
 [data-activity="frame"]:not([data-visible], :has([data-dock-speech], [data-dock-notices])) {
   pointer-events: none;
@@ -89,6 +90,28 @@
   transform: translateX(-50%);
   width: max-content;
   max-width: 100cqi;
+}
+/* What just closed, fading over the bar while the frame closes. */
+[data-dock-ghost] {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  translate: -50%;
+  /* Everything that opens sits right above the bar. */
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  padding-bottom: 32px;
+  pointer-events: none;
+  /* A copy would play its entrance again. */
+  & * {
+    animation: none !important;
+  }
+  & > [data-dock-stop] {
+    position: absolute;
+    bottom: 0;
+    inset-inline-end: 0;
+  }
 }
 /* Dictation takes the pill from what the thread is doing, never from what waits for an answer. */
 [data-activity="inner"]:has([data-dock-speech])
@@ -198,6 +221,8 @@
   white-space: nowrap;
 }
 [data-activity="summary"] {
+  position: relative;
+  isolation: isolate;
   height: 32px;
   gap: 0;
   font-weight: 500;
@@ -234,6 +259,25 @@
 :is([data-thread-status][data-expanded], [data-dock-card][data-open]) [data-activity="main"] {
   border-radius: 0;
 }
+/* The hover fill reaches past the bar, so the frame gives it its edges and corners at every size. */
+button[data-activity="main"]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-block: 0;
+  inset-inline: -100cqi;
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+button[data-activity="main"]:enabled:hover::before {
+  opacity: 1;
+}
+/* A closing frame has no bar yet to fill. */
+[data-activity="frame"]:has(> [data-dock-ghost]) button[data-activity="main"]::before {
+  opacity: 0;
+}
 button[data-activity="main"]:enabled,
 [data-activity="arrow"],
 [data-activity="row"]:not(:disabled) {
@@ -269,7 +313,6 @@ button[data-activity="main"]:enabled,
   transform: scale(0.65);
 }
 [data-activity="row"]:enabled:hover,
-[data-activity="summary"]:has(> button[data-activity="main"]:enabled:hover),
 [data-activity="arrow"]:hover {
   background: color-mix(in srgb, var(--foreground) 6%, transparent);
 }

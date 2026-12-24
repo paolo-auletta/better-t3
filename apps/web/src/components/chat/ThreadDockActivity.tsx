@@ -359,7 +359,7 @@ export function ThreadDockActivityFace({
           ) : null}
         </button>
         {stop ? (
-          <span className="flex shrink-0 items-center pe-3">
+          <span data-dock-stop="" className="flex h-8 shrink-0 items-center pe-3">
             <InlineButton tone="muted" disabled={stop.stopDisabled} onClick={stop.onStop}>
               {stopLabel}
             </InlineButton>

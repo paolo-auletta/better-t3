@@ -156,7 +156,8 @@ export function threadBackgroundView(
         : null,
     title:
       all.length === 1 && watches.length === 1
-        ? resolve(msg`Watching ${{ name: presentation.items[0]!.label }}`)
+        ? // It already reads "Watching pull request #2".
+          presentation.items[0]!.label
         : presentation.title,
     startedAt: starts[0] ?? null,
   };
@@ -190,7 +191,8 @@ export function ThreadBackgroundLabel({
       )}`;
     }
     return (
-      <>
+      // Its own element, so the names fade in when the pill closes instead of snapping in.
+      <span data-activity="step">
         {gt({ context: "followed by the names of subagents at work" })`Waiting on`}{" "}
         {agents.map((agent, index) => (
           <Fragment key={agent.id}>
@@ -205,7 +207,7 @@ export function ThreadBackgroundLabel({
             {agent.name}
           </Fragment>
         ))}
-      </>
+      </span>
     );
   }
   if (name === null) return title;

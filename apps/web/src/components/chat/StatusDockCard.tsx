@@ -54,14 +54,51 @@ export function useCloseOnOutsidePress(
   }, [open, ref]);
 }
 
+/** What an open pill or card shows over its bar. */
+const DOCK_BODY =
+  '[data-activity="details"], [data-dock-behind], [data-dock-card] > [data-slot="collapsible-panel"], [data-dock-stop]';
+// Fast first, like the frame, so the content is gone before the edges cut into it.
+const DOCK_LEAVE = { duration: 170, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)" };
+
+/**
+ * Fades what just left the pill while the frame closes over it, so the frame never shrinks empty.
+ * It works on what React removed, which covers every way out: a press, an answer, work that ended.
+ */
+function fadeOutBodies(
+  content: HTMLElement,
+  frame: HTMLElement,
+  bodies: ReadonlyArray<Element>,
+  size: DOMRectReadOnly,
+) {
+  frame.querySelector(":scope > [data-dock-ghost]")?.remove();
+  if (bodies.length === 0 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const ghost = frame.ownerDocument.createElement("div");
+  ghost.dataset.dockGhost = "";
+  ghost.inert = true;
+  ghost.ariaHidden = "true";
+  // In the box it was laid out in, so nothing in it moves.
+  ghost.style.width = `${size.width}px`;
+  ghost.style.height = `${size.height}px`;
+  ghost.append(...bodies.map((body) => body.cloneNode(true)));
+  for (const element of ghost.querySelectorAll("[id]")) element.removeAttribute("id");
+  frame.append(ghost);
+  // The closed bar can be wide enough to run under Stop.
+  const stop = ghost.querySelector<HTMLElement>(":scope > [data-dock-stop]");
+  if (stop && content.offsetWidth > size.width - 2 * stop.offsetWidth) stop.remove();
+  ghost.animate({ opacity: [1, 0] }, { ...DOCK_LEAVE, fill: "forwards" }).onfinish = () =>
+    ghost.remove();
+}
+
 /** Sizes the frame to its natural content, never to its own animated box. */
 export function measureDock(content: HTMLDivElement | null) {
   const frame = content?.parentElement;
   if (!content || !frame) return;
   const overlay = frame.closest<HTMLElement>("[data-chat-composer-overlay]");
+  let size = new DOMRect();
   const measure = () => {
     // Emptied, the frame fades out at the size it had.
     if (content.offsetHeight === 0) return;
+    size = new DOMRect(0, 0, content.offsetWidth, content.offsetHeight);
     frame.style.width = `${content.offsetWidth}px`;
     frame.style.height = `${content.offsetHeight}px`;
     // What someone opens lies over the messages; a card that waits for an answer must not hide them.
@@ -69,7 +106,32 @@ export function measureDock(content: HTMLDivElement | null) {
     overlay?.style.setProperty("--status-dock-height", `${waits ? content.offsetHeight : 32}px`);
   };
   measure();
-  return observeResize(content, measure);
+  const stopMeasuring = observeResize(content, measure);
+  // Runs before the browser paints the change and before the new size is measured.
+  const removals = new MutationObserver((records) => {
+    const removed = records.flatMap((record) =>
+      [...record.removedNodes].flatMap((node) =>
+        !(node instanceof Element)
+          ? []
+          : node.matches(DOCK_BODY)
+            ? [node]
+            : // A panel is matched under its card, which it may have left.
+              node.matches('[data-slot="collapsible-panel"]') &&
+                record.target instanceof Element &&
+                record.target.matches("[data-dock-card]")
+              ? [node]
+              : [...node.querySelectorAll(DOCK_BODY)],
+      ),
+    );
+    const opened = records.some((record) => record.addedNodes.length > 0);
+    if (removed.length > 0) fadeOutBodies(content, frame, removed, size);
+    else if (opened && content.querySelector(DOCK_BODY)) fadeOutBodies(content, frame, [], size);
+  });
+  removals.observe(content, { childList: true, subtree: true });
+  return () => {
+    stopMeasuring();
+    removals.disconnect();
+  };
 }
 
 /**
