@@ -3091,6 +3091,9 @@ code {
   & .usage-pool-rest {
     inset: 1px 0;
     border-radius: 3px;
+    /* Too thin for the big bar's cells: finer ones, over the soft base that bar gets from its fill. */
+    background-color: color-mix(in srgb, currentColor 55%, transparent);
+    background-size: 2px 2px;
     opacity: var(--usage-rest-opacity, 0.16);
   }
 }
