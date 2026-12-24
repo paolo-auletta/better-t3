@@ -69,7 +69,7 @@ Each bar shows what you have left and when it resets. The small mark shows where
 - **A new default look.** The Horizon theme, light and dark, set in Geist Mono. You can still pick any theme and font.
 - **A sidebar sorted by what matters.** Chats that need you come first, then the ones at work, then the rest.
 - **Three colors for references.** One each for files, conversations, and tools.
-- **Movement only where work happens.** Icons stay still until something runs.
+- **One set of marks.** Small dot marks show what the agent did. They light up while it works and settle when it is done.
 - **Your GitHub year.** Your contribution calendar sits at the bottom of the sidebar. You can turn it off.
 
 Everything else comes from T3 Code: Claude Code, Codex, and other agents in one place, on your own subscriptions, with Git built in. The [docs](./docs/README.md) cover it.
