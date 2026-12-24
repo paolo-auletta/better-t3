@@ -140,7 +140,7 @@ Everything else comes from T3 Code: Claude Code, Codex, and other agents in one 
 
 ## Install
 
-You need a Mac with [T3 Code (Nightly)](https://t3.codes/download).
+You need a Mac with [T3 Code (Nightly)](https://t3.codes/download), updated to the latest version. A custom frontend runs with your desktop permissions, so install it only if you trust this code.
 
 The easiest way is to ask an agent. Paste this into a chat:
 
@@ -157,7 +157,9 @@ git clone --branch my-frontend https://github.com/paolo-auletta/better-t3.git ~/
 ~/Developer/better-t3/scripts/custom-frontend/setup.sh
 ```
 
-Then choose **View → Use Custom Frontend…** in T3 Code and pick the folder the script prints. The [install guide](./docs/custom-frontend/agent-install.md) lists what the script needs and how to fix common problems.
+Keep the clone outside `~/Documents`, `~/Desktop` and `~/Downloads`, or macOS will ask you to let the background updater in.
+
+Then choose **View → Use Custom Frontend…** in T3 Code, pick the folder the script prints, and choose **Trust and Use**. The [install guide](./docs/custom-frontend/agent-install.md) lists what the script needs and how to fix common problems.
 
 | To                           | Do this                                |
 | ---------------------------- | -------------------------------------- |
@@ -166,6 +168,13 @@ Then choose **View → Use Custom Frontend…** in T3 Code and pick the folder t
 | Remove Better T3             | `scripts/custom-frontend/uninstall.sh` |
 
 When T3 Code updates, Better T3 merges the new version and rebuilds itself. If that fails, the last working build stays in place.
+
+To get new features from this repo in between:
+
+```bash
+git -C ~/Developer/better-t3 pull --no-rebase origin my-frontend
+"$HOME/Library/Application Support/T3 Code Custom Frontend/update.sh" --force
+```
 
 ## Contributing
 
