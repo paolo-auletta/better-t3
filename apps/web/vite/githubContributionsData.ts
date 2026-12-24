@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Runs in Vite and in a plain Node service, outside the Effect runtime; it shells out to `gh`.
+// oxlint-disable effecttsgo/node-builtin-import -- Runs in Vite and in a plain Node service, outside the Effect runtime; it shells out to `gh`.
 import * as NodeChildProcess from "node:child_process";
 
 const CACHE_MS = 15 * 60_000;
