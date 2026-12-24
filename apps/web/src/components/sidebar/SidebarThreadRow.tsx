@@ -265,7 +265,6 @@ export function SidebarProviderStack(props: {
       acpRegistryIconUrl={currentEntry.acpRegistryIconUrl}
       showBadge={showInstanceBadge}
       size="compact"
-      badgePlacement="overlap"
       iconClassName="opacity-60"
     />
   );

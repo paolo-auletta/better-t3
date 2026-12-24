@@ -96,13 +96,11 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   acpRegistryIconUrl?: string | undefined;
   showBadge?: boolean;
   badgeText?: string | undefined;
-  badgeContent?: "initials" | "none";
   /**
-   * "overlap" sets the tab on the logo's corner and keeps the logo's slot; "corner" hangs it
-   * outside, for round avatar slots; "inline" puts it beside the logo and takes its own room.
-   * Compact logos default to "inline": a 12px tab on a 14-16px logo would cover most of it.
+   * "dot" marks the account by color alone and keeps the logo's slot. It is the default for compact
+   * logos; "initials" there takes its own room beside the logo, which a tab would mostly cover.
    */
-  badgePlacement?: "overlap" | "corner" | "inline";
+  badgeContent?: "initials" | "dot" | "none";
   size?: "default" | "compact";
   className?: string;
   iconClassName?: string;
@@ -119,8 +117,9 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
         "--provider-accent-foreground": providerAccentForegroundColor(accentColor),
       } as CSSProperties)
     : undefined;
-  const badgeContent = props.badgeContent ?? "initials";
-  const iconClassName = cn(props.size === "compact" && "size-3.5", props.iconClassName);
+  const compact = props.size === "compact";
+  const badgeContent = props.badgeContent ?? (compact ? "dot" : "initials");
+  const iconClassName = cn(compact && "size-3.5", props.iconClassName);
   const isAcpRegistry = props.driverKind === "acpRegistry";
   // A custom OpenAI-compatible endpoint has no brand: show its name, marked with the protocol.
   const isCustomEndpoint = props.driverKind === "openaiCompatible";
@@ -133,31 +132,23 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
     iconUrl: props.acpRegistryIconUrl,
   });
 
-  const compact = props.size === "compact";
   const tab = providerInstanceTabMetrics(compact ? 14 : 20);
   const rem = (px: number) => `${px / 16}rem`;
-  const placement = props.badgePlacement ?? (compact ? "inline" : "overlap");
-  const corner = placement === "corner";
-  const inline = placement === "inline";
-  // On a 14px logo the full-size tab would hide it.
-  const small = compact && placement === "overlap";
   const initialsTab =
     !isCustomEndpoint && props.showBadge && badgeContent === "initials" ? (
       <span
         className={cn(
           "pointer-events-none z-30 flex shrink-0 items-center justify-center font-bold leading-none tracking-wide whitespace-nowrap",
-          inline ? "relative self-end" : "absolute",
+          compact ? "relative self-end" : "absolute",
           accentColor
             ? "bg-(--provider-accent) text-(--provider-accent-foreground)"
             : "text-foreground",
         )}
         style={{
-          height: rem(small ? 9 : tab.height),
-          ...(corner
-            ? { width: rem(tab.cornerWidth) }
-            : { padding: `0 ${rem(small ? 1.5 : compact ? 2.5 : tab.paddingHorizontal)}` }),
-          borderRadius: rem(small ? 3 : tab.borderRadius),
-          fontSize: rem(small ? 7 : tab.fontSize),
+          height: rem(tab.height),
+          padding: `0 ${rem(compact ? 2.5 : tab.paddingHorizontal)}`,
+          borderRadius: rem(tab.borderRadius),
+          fontSize: rem(tab.fontSize),
           boxShadow: `0 0 0 ${rem(tab.ring)} ${indicatorBackground}`,
           ...(accentColor
             ? {}
@@ -165,11 +156,9 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
                 background:
                   "light-dark(color-mix(in srgb, var(--foreground) 10%, var(--background)), color-mix(in srgb, var(--foreground) 24%, var(--background)))",
               }),
-          ...(inline
+          ...(compact
             ? { marginLeft: rem(-tab.overlap), marginBottom: rem(-tab.drop) }
-            : corner
-              ? { left: `calc(100% - ${rem(tab.overlap)})`, bottom: rem(-tab.drop) }
-              : { right: rem(small ? -3 : -2), bottom: rem(small ? -3 : -4) }),
+            : { right: rem(-2), bottom: rem(-4) }),
         }}
         aria-hidden
       >
@@ -232,6 +221,16 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
         </span>
       )}
       {initialsTab}
+      {!isCustomEndpoint && props.showBadge && badgeContent === "dot" ? (
+        <span
+          className={cn(
+            "pointer-events-none absolute -right-1 -bottom-1 z-10 size-2 rounded-full border-2",
+            accentColor ? "bg-(--provider-accent)" : "bg-muted-foreground",
+          )}
+          style={{ borderColor: indicatorBackground }}
+          aria-hidden
+        />
+      ) : null}
       {!isCustomEndpoint && props.showBadge && badgeContent === "none" ? (
         <span
           className={cn(

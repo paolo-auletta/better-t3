@@ -455,7 +455,8 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
                 acpRegistryIconUrl={activeEntry.acpRegistryIconUrl}
                 showBadge={showInstanceBadge}
                 badgeText={instanceBadgeText}
-                className={size === "xs" ? "h-3.5" : "h-4"}
+                // The account dot hangs over the logo's edge, so the name keeps its distance from it.
+                className={cn(size === "xs" ? "h-3.5" : "h-4", showInstanceBadge && "me-1")}
                 size="compact"
                 // The control's -mx-0.5 on SVGs would let the tab cover more of the logo.
                 iconClassName={cn(
