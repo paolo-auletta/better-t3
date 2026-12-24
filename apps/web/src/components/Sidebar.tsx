@@ -3866,7 +3866,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         )}
         fixedHeader={
           <SidebarGroup
-            className="z-[1]"
+            className={cn(
+              "z-[1]",
+              // A section title brings its own space above; without this the two would add up.
+              projectFolders === null &&
+                !isSearchingThreads &&
+                draftIds.length === 0 &&
+                sidebarListItems.length > 0 &&
+                "-mb-2.5",
+            )}
             onBlur={(event) => {
               const next = event.relatedTarget;
               if (next && event.currentTarget.contains(next)) return;

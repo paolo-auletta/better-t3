@@ -26,12 +26,21 @@
 [data-activity="frame"],
 [data-dock-notice],
 [data-chat-composer-overlay] [data-slot="composer-banner"] {
-  background: color-mix(in srgb, var(--foreground) 4.6%, var(--background));
   color: var(--foreground);
   font-size: 12px;
+}
+/* The composer's own surface, so the pill reads as a small piece of it. A composer banner paints
+   its rounded surface itself; a background here would show square corners behind it. */
+[data-activity="frame"],
+[data-dock-notice] {
+  --dock-drop: rgb(0 0 0 / 14%);
+  background: var(--app-theme-surface-raised, var(--card));
   box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--foreground) 10%, transparent),
-    0 2px 8px #0001;
+    inset 0 0 0 1px color-mix(in srgb, var(--foreground) 7%, transparent),
+    0 8px 22px -8px var(--dock-drop);
+}
+.dark :is([data-activity="frame"], [data-dock-notice]) {
+  --dock-drop: rgb(0 0 0 / 70%);
 }
 [data-activity="frame"] {
   pointer-events: auto;
@@ -66,8 +75,8 @@
 [data-activity="frame"]:has([data-activity="details"], [data-dock-card][data-open]) {
   border-radius: 18px;
   box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--foreground) 10%, transparent),
-    0 4px 18px #0002;
+    inset 0 0 0 1px color-mix(in srgb, var(--foreground) 7%, transparent),
+    0 12px 34px -10px var(--dock-drop);
 }
 [data-activity="inner"] {
   position: absolute;

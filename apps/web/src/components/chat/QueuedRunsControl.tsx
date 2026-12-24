@@ -433,6 +433,7 @@ export function QueuedRunsControl({
                             <KbdGroup>
                               {steerShortcutKeyParts.map((part, index) => (
                                 <Kbd
+                                  variant="inline"
                                   key={index === steerShortcutKeyParts.length - 1 ? "key" : part}
                                 >
                                   {part === "Enter" ? "\u21b5" : part}

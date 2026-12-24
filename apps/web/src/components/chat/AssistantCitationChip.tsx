@@ -6,7 +6,7 @@ import {
 } from "@t3tools/shared/assistantCitations";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
-import { PencilIcon, QuoteIcon } from "lucide-react";
+import { CornerDownRightIcon, PencilIcon, QuoteIcon } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
@@ -75,7 +75,10 @@ function saveOffset(popup: HTMLElement | null) {
 const flat = (text: string) => text.replace(/\s+/g, " ");
 
 export const citationCardClassName =
-  "block min-w-0 rounded-lg bg-black/10 px-2.5 py-1.5 text-start text-sm text-muted-foreground! no-underline! wrap-break-word hover:bg-black/14 focus-visible:outline-2 focus-visible:outline-ring dark:bg-black/35 dark:hover:bg-black/50";
+  "block min-w-0 rounded-lg bg-black/5 px-2.5 py-1.5 text-start text-sm text-muted-foreground! no-underline! wrap-break-word hover:bg-black/8 focus-visible:outline-2 focus-visible:outline-ring dark:bg-black/35 dark:hover:bg-black/50";
+
+const quoteClassName =
+  "flex min-w-0 gap-2 rounded-sm text-start text-xs text-muted-foreground! no-underline! transition-colors hover:text-foreground! focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none";
 
 export function CitationCardTitle({ children }: { children: ReactNode }) {
   return (
@@ -86,7 +89,7 @@ export function CitationCardTitle({ children }: { children: ReactNode }) {
 }
 
 /**
- * The card a response shows as inside a message. Clicking it goes to the source; a comment follows
+ * The one-line quote a response shows as inside a message. Clicking it goes to the source; a comment follows
  * as text. `leading` and `trailing` say it starts or ends its block, which already has spacing.
  */
 function ResponseCard({
@@ -124,16 +127,19 @@ function ResponseCard({
         // The response is findable in its own message; here it is clamped and mostly hidden.
         data-thread-find-ignore
         aria-label={label}
-        // The message's markdown styles colour and underline links; a card is neither.
-        className={citationCardClassName}
+        // The message's markdown styles colour and underline links; a quote is neither.
+        className={quoteClassName}
       >
-        {title ? <CitationCardTitle>{title}</CitationCardTitle> : null}
-        <span className="line-clamp-2" dir={textDirection(citation.text)}>
-          {preview}
+        <CornerDownRightIcon aria-hidden className="mt-0.5 size-3 shrink-0 opacity-70" />
+        <span className="min-w-0 flex-1">
+          {title ? <CitationCardTitle>{title}</CitationCardTitle> : null}
+          <span className="block truncate" dir={textDirection(citation.text)}>
+            {preview}
+          </span>
         </span>
       </Link>
       {comment ? (
-        <span className="mt-1.5 block whitespace-pre-wrap" dir={textDirection(comment)}>
+        <span className="mt-1 block whitespace-pre-wrap" dir={textDirection(comment)}>
           {comment}
         </span>
       ) : null}
@@ -141,7 +147,7 @@ function ResponseCard({
   );
 }
 
-/** A passage quoted from a response, with its surrounding context and the user's comment. */
+/** A passage quoted from a response, with the user's comment. */
 export function AssistantCitationEmbed({
   citation,
   leading,
@@ -152,7 +158,6 @@ export function AssistantCitationEmbed({
   trailing: boolean;
 }) {
   const gt = useGT();
-  const wholeResponse = citation.prefix === "" && citation.suffix === "";
   const { comment, ...quoted } = citation;
   return (
     <ResponseCard
@@ -163,19 +168,7 @@ export function AssistantCitationEmbed({
       comment={comment}
       leading={leading}
       trailing={trailing}
-      preview={
-        wholeResponse ? (
-          flat(citation.text)
-        ) : (
-          <>
-            {citation.prefix ? `…${flat(citation.prefix)}` : null}
-            <mark className="rounded-sm bg-foreground/12 px-0.5 text-foreground">
-              {flat(citation.text)}
-            </mark>
-            {citation.suffix ? `${flat(citation.suffix)}…` : null}
-          </>
-        )
-      }
+      preview={flat(citation.text)}
     />
   );
 }

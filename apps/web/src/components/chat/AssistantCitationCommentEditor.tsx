@@ -29,6 +29,7 @@ import { textDirection } from "~/textDirection";
 
 import { ComposerContextActionsContext } from "../composerContextActions";
 import { Button } from "../ui/button";
+import { Kbd } from "../ui/kbd";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { assistantCitationCommentChanged } from "./assistantCitationCommentDismissal";
 import { ComposerDictationLevel } from "./ComposerSpeechButton";
@@ -253,7 +254,19 @@ export function AssistantCitationCommentEditor({
           <p role="status" className="me-auto text-xs text-muted-foreground">
             <T>Discard your comment?</T>
           </p>
-        ) : null}
+        ) : (
+          <Button
+            variant="ghost-muted"
+            size="xs"
+            className="me-auto"
+            // Escape cancels; keep Tab from the comment on Save so Enter cannot discard a new citation.
+            tabIndex={-1}
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={cancel}
+          >
+            <T>Cancel</T>
+          </Button>
+        )}
         {speech.draftHadText &&
         (speech.state.phase === "recording" || speech.state.phase === "transcribing") ? (
           <ComposerDictationLevel
@@ -274,22 +287,13 @@ export function AssistantCitationCommentEditor({
             </Button>
           </div>
         ) : (
-          <div className="flex items-center gap-1.5">
-            <Button
-              variant="ghost-muted"
-              size="xs"
-              // Escape cancels; keep Tab from the comment on Save so Enter cannot discard a new citation.
-              tabIndex={-1}
-              onPointerDown={(event) => event.preventDefault()}
-              onClick={cancel}
-            >
-              <T>Cancel</T>
-            </Button>
+          <div className="flex items-center gap-1">
             <SharedTooltipTrigger
               disabled={commentTooLong}
               label={gt`Save to composer (${{ shortcut: saveShortcut }})`}
               render={
                 <Button
+                  variant={canSend ? "ghost" : "default"}
                   size="xs"
                   disabled={submitDisabled}
                   onPointerDown={(event) => event.preventDefault()}
@@ -304,11 +308,8 @@ export function AssistantCitationCommentEditor({
                 <>
                   {gt({ context: "verb, saves the comment" })`Save`}
                   {canSend ? (
-                    <span
-                      aria-hidden="true"
-                      className="hidden text-primary-foreground/70 sm:inline"
-                    >
-                      {saveShortcut}
+                    <span aria-hidden="true" className="hidden sm:inline-flex">
+                      <Kbd variant="inline">{saveShortcut}</Kbd>
                     </span>
                   ) : null}
                 </>
@@ -319,7 +320,6 @@ export function AssistantCitationCommentEditor({
                 label={gt`Save and send (${{ shortcut: sendShortcut }})`}
                 render={
                   <Button
-                    variant="outline"
                     size="xs"
                     disabled={submitDisabled}
                     onPointerDown={(event) => event.preventDefault()}
@@ -328,8 +328,8 @@ export function AssistantCitationCommentEditor({
                 }
               >
                 {gt({ context: "verb, saves the citation comment and sends the message" })`Send`}
-                <span aria-hidden="true" className="hidden text-muted-foreground sm:inline">
-                  {sendShortcut}
+                <span aria-hidden="true" className="hidden sm:inline-flex">
+                  <Kbd variant="inline">{sendShortcut}</Kbd>
                 </span>
               </SharedTooltipTrigger>
             ) : null}

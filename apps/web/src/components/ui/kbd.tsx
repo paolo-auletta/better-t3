@@ -7,16 +7,22 @@ function Kbd({
   variant = "default",
   ...props
 }: React.ComponentProps<"kbd"> & {
-  /** `outline` draws a physical key, so the hint stays distinct inside surrounding text. */
-  variant?: "default" | "outline";
+  /**
+   * `outline` draws a key, so the hint stays distinct inside surrounding text. `inline` is the bare
+   * glyphs, for a hint inside a button.
+   */
+  variant?: "default" | "outline" | "inline";
 }) {
   return (
     <kbd
       className={cn(
-        "pointer-events-none inline-flex h-5 min-w-5 select-none items-center justify-center gap-1 rounded px-1 font-medium font-sans text-muted-foreground text-xs [&_svg:not([class*='size-'])]:size-3",
-        variant === "outline"
-          ? "border border-b-2 border-foreground/15 px-1.5"
-          : "bg-foreground/[0.07]",
+        // The system font draws key symbols at one size and weight; a chosen interface font may not.
+        "pointer-events-none inline-flex select-none items-center justify-center gap-0.5 font-medium [font-family:system-ui] text-2xs [&_svg:not([class*='size-'])]:size-3",
+        variant === "inline"
+          ? "tracking-wide opacity-55"
+          : "h-4.5 min-w-4.5 rounded-[5px] px-1 text-muted-foreground",
+        variant === "outline" && "border border-foreground/12 px-1.5",
+        variant === "default" && "bg-foreground/[0.06]",
         className,
       )}
       data-slot="kbd"
@@ -28,7 +34,7 @@ function Kbd({
 function KbdGroup({ className, ...props }: React.ComponentProps<"kbd">) {
   return (
     <kbd
-      className={cn("inline-flex items-center gap-1", className)}
+      className={cn("inline-flex items-center gap-0.5", className)}
       data-slot="kbd-group"
       {...props}
     />
