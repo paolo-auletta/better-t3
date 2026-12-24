@@ -27,6 +27,7 @@ const selectShellTitle = (shell: EnvironmentThreadShell | null) =>
   shell === null ? null : shell.title.trim();
 const selectShellProjectId = (shell: EnvironmentThreadShell | null) =>
   shell === null ? null : shell.projectId;
+const selectIsSideChat = (shell: EnvironmentThreadShell | null) => shell?.lineage.sideChat === true;
 
 export function ThreadContextChip(props: {
   record: Pick<ThreadContextRecord, "environmentId" | "threadId" | "title">;
@@ -40,6 +41,7 @@ export function ThreadContextChip(props: {
   const shellAtom = environmentThreadShells.quietThreadShellAtom(threadRef);
   const shellTitle = useAtomValue(shellAtom, selectShellTitle);
   const shellProjectId = useAtomValue(shellAtom, selectShellProjectId);
+  const isSideChat = useAtomValue(shellAtom, selectIsSideChat);
   const lookup = useEnvironmentQuery(
     shellTitle === null && props.projectId === undefined
       ? orchestrationEnvironment.threadLinkMetadata({
@@ -87,7 +89,7 @@ export function ThreadContextChip(props: {
             data-markdown-copy={props.copyMarkdown}
             className="no-underline"
           >
-            {project ? (
+            {project && !isSideChat ? (
               <ProjectFavicon
                 project={project}
                 fallbackProjects={iconFallbacks}
