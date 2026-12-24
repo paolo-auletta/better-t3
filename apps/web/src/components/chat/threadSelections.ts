@@ -20,6 +20,7 @@ import { derivePendingThreadRequests } from "@t3tools/client-runtime/state/threa
 import { stopRequestedRunIds } from "@t3tools/client-runtime/state/thread-workflows";
 import { isCompleteTurnItemRow } from "@t3tools/client-runtime/state/threads";
 import { workspacePreparationRetryRunIds } from "@t3tools/client-runtime/state/turn-item-presentation";
+import { resolveT3McpToolDefinition } from "@t3tools/shared/t3McpToolPresentation";
 import { hasThreadStartCheckpoint } from "../ChatView.logic";
 import { isPendingRequestItem } from "./pendingRequestItems";
 
@@ -145,6 +146,23 @@ export const selectCompactionRows = (rows: Rows) =>
 
 export const selectHasDeferredTurnWork = (rows: Rows) =>
   rows.some((row) => row.item.deferredWork?.deferredTurn === true);
+
+/** Whether the run has nothing left to do itself until its subagents answer. */
+export const selectTurnWaitsOnSubagents = (rows: Rows) => {
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    const { item } = rows[index]!;
+    if (item.type === "assistant_message" && item.status === "completed") continue;
+    if (
+      item.type === "dynamic_tool" &&
+      item.status === "completed" &&
+      resolveT3McpToolDefinition(item.toolName)?.summaryAction === "delegate"
+    ) {
+      continue;
+    }
+    return item.type === "subagent" && isOrchestrationV2WorkActive(item.status);
+  }
+  return false;
+};
 
 /** What the thread is doing at this moment, for the pill that names it. */
 export const selectRunningTurnRows = (rows: Rows) =>

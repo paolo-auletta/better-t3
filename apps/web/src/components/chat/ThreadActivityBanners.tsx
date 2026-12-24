@@ -1,37 +1,30 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type {
-  OrchestrationV2PendingBackgroundTask,
   OrchestrationV2ProviderGoal,
   OrchestrationV2ProviderSession,
 } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
-import type { EnvironmentThreadShell, ThreadStructure } from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   sideThreadOpenIntentOf,
   type SideThreadOpenIntent,
 } from "@t3tools/client-runtime/side-thread";
 import {
-  compactBackgroundWorkLabels,
-  presentPendingBackgroundWork,
   presentProviderGoal,
   providerGoalControls,
   type RunStopPresentation,
 } from "@t3tools/client-runtime/state/thread-execution";
 import { childThreadInputsTitle } from "@t3tools/client-runtime/state/threads";
-import { commandDisplayText } from "@t3tools/client-runtime/work-log/command-label";
-import * as DateTime from "effect/DateTime";
 import { mSource, msg, T, Var } from "gt-react";
 import { Fragment } from "react";
 import type { MessageResolver } from "~/i18n/messages";
 import { tickLiveDuration } from "~/lib/tickTextContent";
 import { isMacPlatform } from "~/lib/utils";
-import { BackgroundWorkDetailsPanel, BackgroundWorkDetailsTrigger } from "./BackgroundWorkDetails";
 import { Button, InlineButton } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 import type { ThreadNowItem } from "./ThreadNow";
 import { TraceSignal } from "./TraceSignal";
-import { deriveWaitingSubagents, WaitingSubagentNames } from "./WaitingSubagents";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export function extensionStatusBannerItem(
@@ -210,249 +203,6 @@ export function runStopNowItem(input: {
           </InlineButton>
         ) : null}
       </>
-    ),
-  };
-}
-
-/**
- * Background commands and subagents, for the end of the timeline. Work only the user can finish
- * gets its own line, so it never hides among dev servers and watchers.
- */
-export function backgroundWorkNowItems(
-  input: BackgroundWorkNowInput,
-  resolve: MessageResolver = mSource,
-): { readonly userAction: ThreadNowItem | null; readonly background: ThreadNowItem | null } {
-  const forUser = input.tasks.filter((task) => task.needsUserAction === true);
-  const background = input.tasks.filter((task) => task.needsUserAction !== true);
-  const waiting = waitingSubagentsNowItem({ ...input, tasks: background }, resolve);
-  return {
-    // One Stop interrupts the whole run, so it goes on one line only.
-    userAction: backgroundWorkNowItem(
-      { ...input, tasks: forUser, showStop: background.length === 0 },
-      true,
-      resolve,
-    ),
-    background:
-      waiting ??
-      backgroundWorkNowItem({ ...input, tasks: background, showStop: true }, false, resolve),
-  };
-}
-
-interface BackgroundWorkNowInput {
-  readonly environmentId: EnvironmentId;
-  readonly threadId: ThreadId;
-  readonly tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>;
-  readonly turnItems: ThreadStructure["turnItems"];
-  readonly locale: string | undefined;
-  readonly stopDisabled: boolean;
-  readonly stopping: boolean;
-  /** The agent is at work itself, so it waits on nothing and the composer has its Stop. */
-  readonly runIsLive?: boolean;
-  readonly onStop: () => Promise<void>;
-  readonly onOpenThread: (
-    threadId: ThreadId,
-    environmentId?: EnvironmentId,
-    intent?: SideThreadOpenIntent,
-  ) => void;
-}
-
-/** The subagents at work, each a way into its own thread. */
-function waitingSubagentsNowItem(
-  input: BackgroundWorkNowInput,
-  resolve: MessageResolver,
-): ThreadNowItem | null {
-  const { agents, tasks: subagentTasks } = deriveWaitingSubagents(
-    input.environmentId,
-    input.tasks,
-    input.turnItems,
-    input.runIsLive === true,
-  );
-  if (agents.length === 0) return null;
-  const otherTasks = input.tasks.filter((task) => task.kind !== "subagent");
-  const tasks = [...subagentTasks, ...otherTasks];
-  const startedAtMs = agents.reduce<number | null>(
-    (earliest, { startedAtMs: at }) =>
-      at === null ? earliest : earliest === null ? at : Math.min(earliest, at),
-    null,
-  );
-  const details = {
-    environmentId: input.environmentId,
-    threadId: input.threadId,
-    tasks,
-    turnItems: input.turnItems,
-    lineLabel: undefined,
-  };
-  return {
-    id: `background-work:${input.threadId}`,
-    icon: <TraceSignal pattern="wait" live />,
-    title: input.runIsLive ? (
-      <T context="followed by the names of subagents at work">Running</T>
-    ) : (
-      <T context="followed by the names of subagents at work">Waiting on</T>
-    ),
-    description: (
-      <WaitingSubagentNames
-        agents={agents}
-        otherTasks={otherTasks.length}
-        onOpenThread={input.onOpenThread}
-      />
-    ),
-    actions: (
-      <>
-        {startedAtMs === null ? null : (
-          <span
-            ref={tickLiveDuration(startedAtMs, resolve, input.locale)}
-            className="tabular-nums"
-          />
-        )}
-        {otherTasks.length > 0 ? <BackgroundWorkDetailsTrigger {...details} /> : null}
-        {input.runIsLive ? null : (
-          <InlineButton
-            tone="muted"
-            disabled={input.stopDisabled}
-            onClick={() => void input.onStop()}
-          >
-            {input.stopping ? (
-              <T>Stopping...</T>
-            ) : (
-              <T context="verb, stops background work">Stop</T>
-            )}
-          </InlineButton>
-        )}
-      </>
-    ),
-    details: <BackgroundWorkDetailsPanel {...details} onOpenThread={input.onOpenThread} />,
-  };
-}
-
-/** Drops the `cd <folder> &&` agents start commands with, which hides the command itself. */
-function withoutLeadingCd(command: string) {
-  return command.replace(/^cd\s+(?:"[^"]*"|'[^']*'|[^\s;&|]+)\s*(?:&&|;)\s*(?=\S)/u, "");
-}
-
-function backgroundWorkNowItem(
-  input: BackgroundWorkNowInput & { readonly showStop: boolean },
-  forUser: boolean,
-  resolve: MessageResolver,
-): ThreadNowItem | null {
-  const { onOpenThread } = input;
-  const presentation = presentPendingBackgroundWork(input.tasks, resolve);
-  if (presentation === null) return null;
-  const rows = presentation.items.map((task) => {
-    const pending = input.tasks.find((candidate) => candidate.taskId === task.taskId);
-    const itemKey = pending?.nativeItemId ?? task.taskId;
-    // Same key derivePendingBackgroundWork gives turn-item tasks; subagent items carry progress.
-    const item = input.turnItems.findLast(
-      (candidate) => (candidate.nativeItemRef?.nativeId || candidate.id) === itemKey,
-    );
-    const subagent = item?.type === "subagent" ? item : undefined;
-    const text = task.kind === "subagent" ? task.label : withoutLeadingCd(task.label);
-    return {
-      task,
-      text,
-      named: !!pending?.description?.trim(),
-      taskId: task.taskId,
-      kind: task.kind,
-      label:
-        item?.type === "command_execution" && commandDisplayText(item.input) === task.label ? (
-          <span className="font-mono in-data-[slot=popover-popup]:whitespace-pre-wrap">{text}</span>
-        ) : text.includes("\n") ? (
-          <span className="in-data-[slot=popover-popup]:whitespace-pre-wrap">{text}</span>
-        ) : (
-          text
-        ),
-      activity: subagent?.progress?.replace(/\s+/gu, " ").trim() || null,
-      startedAtMs: item?.startedAt ? DateTime.toEpochMillis(item.startedAt) : null,
-      updatedAtMs: subagent ? DateTime.toEpochMillis(subagent.updatedAt) : 0,
-    };
-  });
-  const [only] = rows.length === 1 ? rows : [];
-  const newest = rows
-    .filter((row) => row.activity)
-    .toSorted((left, right) => right.updatedAtMs - left.updatedAtMs)[0];
-  const startedAtMs = only?.startedAtMs ?? null;
-  return {
-    id: `${forUser ? "user-action" : "background-work"}:${input.threadId}`,
-    icon: forUser ? (
-      <TraceSignal pattern="ask" className="text-info-foreground" />
-    ) : (
-      <TraceSignal pattern={presentation.waiting ? "wait" : "work"} live={presentation.waiting} />
-    ),
-    title: forUser ? (
-      <T>Waiting on you</T>
-    ) : only?.named ? (
-      presentation.waiting ? (
-        <T context="status of background work">Waiting</T>
-      ) : (
-        <T context="status of background work">Running</T>
-      )
-    ) : (
-      presentation.title
-    ),
-    description: forUser ? (
-      compactBackgroundWorkLabels(rows, resolve).map((row, index) => (
-        <Fragment key={row.taskId}>
-          {index > 0 ? ", " : null}
-          {row.label}
-        </Fragment>
-      ))
-    ) : only ? (
-      <>
-        {only.named ? only.label : null}
-        {only.named && only.activity ? ", " : null}
-        {only.activity}
-      </>
-    ) : newest ? (
-      <>
-        {newest.label}: {newest.activity}
-      </>
-    ) : (
-      compactBackgroundWorkLabels(rows, resolve).map((row, index) => (
-        <Fragment key={row.taskId}>
-          {index > 0 ? ", " : null}
-          {row.label}
-        </Fragment>
-      ))
-    ),
-    actions: (
-      <>
-        {startedAtMs === null ? null : (
-          <span
-            ref={tickLiveDuration(startedAtMs, resolve, input.locale)}
-            className="tabular-nums"
-          />
-        )}
-        <BackgroundWorkDetailsTrigger
-          environmentId={input.environmentId}
-          threadId={input.threadId}
-          tasks={input.tasks}
-          turnItems={input.turnItems}
-          lineLabel={forUser ? undefined : only?.text}
-        />
-        {input.showStop ? (
-          <InlineButton
-            tone="muted"
-            disabled={input.stopDisabled}
-            onClick={() => void input.onStop()}
-          >
-            {input.stopping ? (
-              <T>Stopping...</T>
-            ) : (
-              <T context="verb, stops background work">Stop</T>
-            )}
-          </InlineButton>
-        ) : null}
-      </>
-    ),
-    details: (
-      <BackgroundWorkDetailsPanel
-        environmentId={input.environmentId}
-        threadId={input.threadId}
-        tasks={input.tasks}
-        turnItems={input.turnItems}
-        onOpenThread={onOpenThread}
-        lineLabel={forUser ? undefined : only?.text}
-      />
     ),
   };
 }

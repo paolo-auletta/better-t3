@@ -123,7 +123,11 @@ export function ThreadStatusDock({
     setLiveRunId(activity.runId);
   }
   const finished =
-    activity !== null && !activity.working && activity.completed && activity.runId === liveRunId;
+    activity !== null &&
+    !activity.working &&
+    activity.background === null &&
+    activity.completed &&
+    activity.runId === liveRunId;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the timer retires a finished run's summary
   useEffect(() => {
     if (!finished) return;
@@ -186,14 +190,14 @@ export function ThreadStatusDock({
     );
   } else if (childApprovals.length > 0) {
     content = <ChildThreadApprovals approvals={childApprovals} onOpenThread={onOpenThread} />;
-  } else if (activity && (activity.working || hasSummary)) {
+  } else if (activity && (activity.working || activity.background !== null || hasSummary)) {
     content = (
       <ThreadDockActivityFace
         key={activity.runId}
         activity={activity}
         environmentId={environmentId}
         threadRef={threadRef}
-        done={!activity.working}
+        done={!activity.working && activity.background === null}
       />
     );
   }

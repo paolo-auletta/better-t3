@@ -15,13 +15,21 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { tickTextContent } from "~/lib/tickTextContent";
 import { useQuietThreadVisibleTurnItemsValue } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
+import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
+import { InlineButton } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
 import { AgentElapsed } from "./AgentElapsed";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { liveWorkEntryLabel } from "./MessagesTimeline.logic";
 import { type ThreadDockStep, threadDockStep } from "./ThreadDockActivity.logic";
-import { selectRunningTurnRows } from "./threadSelections";
+import {
+  ThreadBackgroundLabel,
+  ThreadBackgroundRows,
+  threadBackgroundView,
+  type ThreadBackgroundWork,
+} from "./ThreadDockBackground";
+import { selectRunningTurnRows, selectTurnWaitsOnSubagents } from "./threadSelections";
 import { toSubagentElapsedInput } from "./threadSubagentsPanel.logic";
 import { TraceSignal } from "./TraceSignal";
 import { tracePattern } from "./TraceSignal.logic";
@@ -38,7 +46,10 @@ export interface ThreadDockActivity {
   readonly workspaceRoot: string | undefined;
   readonly agents: ThreadSubagentsOverview["rows"];
   readonly changes: TurnChanges | null;
+  /** What it waits on, or keeps running, besides the current step. */
+  readonly background: ThreadBackgroundWork | null;
   readonly onAgents: () => void;
+  readonly onOpenThread?: ThreadBackgroundWork["onOpenThread"];
   readonly onChanges: (() => void) | undefined;
 }
 
@@ -79,7 +90,8 @@ function Diff({ totals }: { totals: TurnChanges["totals"] }) {
 
 /**
  * The working pill: what the agent does and for how long. A press opens the command it runs, the
- * files it changed and its agents. Once done, it sums the run up for a moment.
+ * files it changed and its agents. Waiting, it names what for. Once done, it sums the run up for a
+ * moment.
  */
 export function ThreadDockActivityFace({
   activity,
@@ -96,20 +108,41 @@ export function ThreadDockActivityFace({
   const m = useMessages();
   const ref = useRef<HTMLDivElement>(null);
   const [toggled, setToggled] = useState(false);
-  const { agents, changes, startedAt } = activity;
+  const trigger = useSideThreadTrigger();
+  const { agents, changes } = activity;
   const windowsHost = useAtomValue(
     serverEnvironment.configValueAtom(environmentId),
     (config) => config?.environment.platform.os === "windows",
   );
   const rows = useQuietThreadVisibleTurnItemsValue(threadRef, selectRunningTurnRows);
   const settled = useSettledStep(threadDockStep(rows, activity.runId, m));
-  const step = done || activity.label !== null ? null : settled;
+  const turnWaits = useQuietThreadVisibleTurnItemsValue(threadRef, selectTurnWaitsOnSubagents);
+  const background = activity.background
+    ? threadBackgroundView(activity.background, m, windowsHost)
+    : null;
+  // A live run waits only when nothing else of it runs, except for work that needs the user.
+  const waiting =
+    background !== null &&
+    activity.label === null &&
+    (!activity.working ||
+      background.forUser ||
+      (turnWaits && settled === null && background.agents.length > 0))
+      ? background
+      : null;
+  const step = done || waiting || activity.label !== null ? null : settled;
+  const startedAt = waiting ? waiting.startedAt : activity.startedAt;
+  const showChanges = changes !== null && (activity.working || done);
   const tool = step?.kind === "tool" ? step.entry : null;
   const command =
     tool?.itemType === "command_execution" && tool.command
       ? commandDisplayText(tool.command)
       : null;
-  const detail = command !== null || changes !== null || agents.length > 0;
+  const detail =
+    command !== null ||
+    showChanges ||
+    background !== null ||
+    (activity.working && agents.length > 0) ||
+    (done && agents.length > 0);
   const open = toggled && detail;
   const closeOnOutsidePress = useEffectEvent((event: PointerEvent) => {
     const target = event.target;
@@ -127,6 +160,8 @@ export function ThreadDockActivityFace({
     return () => ownerDocument.removeEventListener("pointerdown", closeOnOutsidePress, true);
   }, [open]);
 
+  const runAgents = activity.working || done ? agents : [];
+  const openThread = activity.onOpenThread;
   const files = changes?.totals.count ?? 0;
   const fileLabel = files === 1 ? gt`1 file changed` : gt`${{ count: files }} files changed`;
   const working =
@@ -148,8 +183,14 @@ export function ThreadDockActivityFace({
   return (
     <div
       ref={ref}
-      data-thread-status={done ? "done" : "working"}
-      data-expanded={open ? (command === null ? "" : "wide") : undefined}
+      data-thread-status={done ? "done" : waiting ? "waiting" : "working"}
+      data-expanded={
+        open
+          ? command !== null || (background !== null && background.commands.length > 0)
+            ? "wide"
+            : ""
+          : undefined
+      }
     >
       {open ? (
         <div data-activity="details">
@@ -168,7 +209,15 @@ export function ThreadDockActivityFace({
               />
             </div>
           )}
-          {changes ? (
+          {background && activity.background ? (
+            <ThreadBackgroundRows
+              work={activity.background}
+              view={background}
+              showAgents={runAgents.length === 0}
+              onAgents={activity.onAgents}
+            />
+          ) : null}
+          {showChanges ? (
             <button
               type="button"
               data-activity="row"
@@ -184,10 +233,12 @@ export function ThreadDockActivityFace({
               </span>
             </button>
           ) : null}
-          {agents
-            .slice(0, agents.length > MAX_AGENT_ROWS ? MAX_AGENT_ROWS - 1 : MAX_AGENT_ROWS)
+          {runAgents
+            .slice(0, runAgents.length > MAX_AGENT_ROWS ? MAX_AGENT_ROWS - 1 : MAX_AGENT_ROWS)
             .map((row) => {
               const agent = row.subagent;
+              const childThreadId = agent?.remoteChild?.threadId ?? row.childThreadId;
+              const childEnvironmentId = agent?.remoteChild?.environmentId;
               const title = formatSubagentDisplayTitle(
                 row.workflowGroup?.workflow.workflowName ||
                   row.childShell?.title?.trim() ||
@@ -196,7 +247,14 @@ export function ThreadDockActivityFace({
                   gt`Subagent`,
               );
               return (
-                <button key={row.key} type="button" data-activity="row" onClick={activity.onAgents}>
+                <button
+                  key={row.key}
+                  type="button"
+                  data-activity="row"
+                  {...(childThreadId && openThread
+                    ? trigger((intent) => openThread(childThreadId, childEnvironmentId, intent))
+                    : { onClick: activity.onAgents })}
+                >
                   {agent?.driver ? (
                     <ProviderInstanceIcon
                       driverKind={agent.driver}
@@ -221,14 +279,14 @@ export function ThreadDockActivityFace({
                 </button>
               );
             })}
-          {agents.length > MAX_AGENT_ROWS ? (
+          {runAgents.length > MAX_AGENT_ROWS ? (
             <button
               type="button"
               data-activity="row"
               className="text-muted-foreground"
               onClick={activity.onAgents}
             >
-              {gt`View all ${{ count: agents.length }} agents`}
+              {gt`View all ${{ count: runAgents.length }} agents`}
             </button>
           ) : null}
         </div>
@@ -243,25 +301,42 @@ export function ThreadDockActivityFace({
         >
           {!done ? (
             <TraceSignal
+              className={waiting?.forUser ? "text-info-foreground" : undefined}
               pattern={
-                tool
-                  ? tracePattern(workEntryIconName(tool))
-                  : step?.kind === "thinking"
-                    ? "think"
-                    : step?.kind === "writing"
-                      ? "work"
-                      : "busy"
+                waiting
+                  ? waiting.forUser
+                    ? "ask"
+                    : waiting.waiting
+                      ? "wait"
+                      : "work"
+                  : tool
+                    ? tracePattern(workEntryIconName(tool))
+                    : step?.kind === "thinking"
+                      ? "think"
+                      : step?.kind === "writing"
+                        ? "work"
+                        : "busy"
               }
-              live
+              live={waiting === null || waiting.waiting}
             />
           ) : changes ? (
             <FileDiffIcon aria-hidden />
           ) : (
             <SubagentIcon aria-hidden />
           )}
-          <span key={label} className="max-w-72 truncate">
-            {label}
-          </span>
+          {waiting ? (
+            <span
+              className="max-w-96 truncate"
+              role={waiting.forUser ? "alert" : undefined}
+              dir="auto"
+            >
+              <ThreadBackgroundLabel view={waiting} open={open} />
+            </span>
+          ) : (
+            <span key={label} className="max-w-72 truncate">
+              {label}
+            </span>
+          )}
           {done ? (
             changes ? (
               <Diff totals={changes.totals} />
@@ -275,6 +350,19 @@ export function ThreadDockActivityFace({
             />
           ) : null}
         </button>
+        {open && waiting && !activity.working && activity.background ? (
+          <span className="flex shrink-0 items-center pe-3">
+            <InlineButton
+              tone="muted"
+              disabled={activity.background.stopDisabled}
+              onClick={activity.background.onStop}
+            >
+              {activity.background.stopping
+                ? gt`Stopping...`
+                : gt({ context: "verb, stops background work" })`Stop`}
+            </InlineButton>
+          </span>
+        ) : null}
       </div>
     </div>
   );

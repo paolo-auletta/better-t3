@@ -1,4 +1,5 @@
-import { EnvironmentId, RunId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as DateTime from "effect/DateTime";
 import { type ComponentProps, useState } from "react";
 import { createPortal } from "react-dom";
 import { expect, it, vi } from "vite-plus/test";
@@ -30,6 +31,7 @@ const WORKING = {
   workspaceRoot: undefined,
   agents: [],
   changes: null,
+  background: null,
   onAgents: vi.fn(),
   onChanges: undefined,
 };
@@ -150,4 +152,79 @@ it("one frame holds the working state, its details and the way back to the end",
   await screen.rerender(dock({ activity: null }));
   await expect.element(frame).not.toBeVisible();
   expect(screen.container.querySelector('[data-activity="frame"]')).toBe(frame);
+});
+
+it("the pill names what the agent waits on and opens each subagent and command", async () => {
+  const onOpenThread = vi.fn();
+  const onStop = vi.fn();
+  const subagent = (id: string, title: string) => ({
+    id: `item-${id}`,
+    type: "subagent",
+    subagentId: id,
+    childThreadId: `${id}-thread`,
+    title,
+    prompt: "",
+    runId: "run-1",
+    status: "running",
+    startedAt: DateTime.makeUnsafe("2026-11-09T00:00:00Z"),
+  });
+  const task = (id: string) => ({ taskId: id, itemId: `item-${id}`, kind: "subagent" });
+  const dock = (ids: ReadonlyArray<string>, commands: ReadonlyArray<object> = []) => (
+    <div className="flex h-100 w-150 items-end">
+      <div className="w-full">
+        <ThreadStatusDock
+          environmentId={EnvironmentId.make("local")}
+          threadRef={null}
+          questionHostRef={() => {}}
+          noticeHostRef={() => {}}
+          speechHostRef={() => {}}
+          hasQuestion={false}
+          approvals={[]}
+          respondingRequestIds={[]}
+          canOperateThread
+          onRespondToApproval={async () => {}}
+          onOpenThread={() => {}}
+          activity={{
+            ...WORKING,
+            working: false,
+            background: {
+              environmentId: EnvironmentId.make("local"),
+              threadId: ThreadId.make("parent"),
+              tasks: [...ids.map(task), ...commands] as never,
+              turnItems: ids.map((id) => subagent(id, `Council, ${id} round 7`)) as never,
+              runIsLive: false,
+              stopDisabled: false,
+              stopping: false,
+              onStop,
+              onOpenThread,
+            },
+          }}
+          scroll={null}
+        />
+      </div>
+    </div>
+  );
+  await using screen = await render(dock(["Opus", "Gemini"]));
+  const pill = screen.getByRole("button", { name: /^Waiting on Opus round 7 and Gemini round 7/ });
+  await expect.element(pill).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Stop", exact: true }))
+    .not.toBeInTheDocument();
+  await pill.click();
+  await screen.getByRole("button", { name: "Open subagent: Council, Gemini round 7" }).click();
+  expect(onOpenThread).toHaveBeenCalledWith("Gemini-thread", "local", "primary");
+  await screen.getByRole("button", { name: "Stop", exact: true }).click();
+  expect(onStop).toHaveBeenCalledOnce();
+
+  await screen.rerender(dock(["Opus", "Gemini", "Sol"]));
+  await expect
+    .element(screen.getByRole("button", { name: /^Waiting on 3 subagents/ }))
+    .toBeVisible();
+
+  const command = "cd /private/tmp/worktree && make ci";
+  await screen.rerender(
+    dock([], [{ taskId: "ci", kind: "command", description: command, command, awaited: true }]),
+  );
+  await expect.element(screen.getByRole("button", { name: /^Waiting on make ci/ })).toBeVisible();
+  await expect.element(screen.getByText(command)).toBeVisible();
 });

@@ -1857,7 +1857,7 @@ export default function ChatView(props: ChatViewProps) {
   );
   const pendingBackgroundTasks = shellBackgroundTasks ?? projectedBackgroundTasks;
   const hasLiveSubagents = useThreadStructureValue(routeThreadDetailRef, selectHasLiveSubagents);
-  // The background work line shows each task's own item, so it follows the items while it shows.
+  // The pill shows each task's own item, so it follows the items while it shows.
   const backgroundWorkTurnItems =
     useQuietThreadProjection(
       pendingBackgroundTasks.length > 0 || hasLiveSubagents ? routeThreadDetailRef : null,
@@ -2923,6 +2923,7 @@ export default function ChatView(props: ChatViewProps) {
     activeBranchMismatchKey,
     attentionNow,
     workNow,
+    backgroundWork,
     childInputNow,
     goalNow,
     handleSwitchCheckoutToThread,
@@ -3959,7 +3960,9 @@ export default function ChatView(props: ChatViewProps) {
                     hiddenThreadKeys.has(scopedThreadKey({ environmentId, threadId: id })),
                 }).rows,
         }),
+        background: backgroundWork,
         onAgents: () => addSubagentsSurfaceStable(),
+        onOpenThread: onOpenRelatedThreadStable,
         onChanges: diffAvailable ? () => openChangesFromThreadPanelStable() : undefined,
       };
 
