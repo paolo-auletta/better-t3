@@ -5375,6 +5375,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                                 ? gt`Enable a provider in Settings to send a message`
                                 : (offeredPromptSuggestion ?? m(DEFAULT_COMPOSER_PLACEHOLDER))
                       }
+                      placeholderShortens={
+                        !isComposerApprovalState &&
+                        !activePendingProgress &&
+                        !projectSelectionRequired &&
+                        !showProviderUnavailable &&
+                        offeredPromptSuggestion === null
+                      }
                       placeholderSuffix={
                         offeredPromptSuggestion !== null ? (
                           // The placeholder ignores pointer events so clicks reach the editor; only this hint opts back in.

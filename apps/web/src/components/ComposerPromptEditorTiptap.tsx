@@ -235,6 +235,8 @@ export interface ComposerPromptEditorProps {
   disabled: boolean;
   workspaceUnavailable?: boolean;
   placeholder: string;
+  /** Shows only the first sentence of the placeholder where all of it does not fit on one line. */
+  placeholderShortens?: boolean;
   /** Rendered after the placeholder text, such as a key hint. */
   placeholderSuffix?: ReactNode;
   ariaLabel?: string | undefined;
@@ -1383,6 +1385,7 @@ function ComposerPromptEditorTiptapInner(
     containerClassName,
     className,
     placeholderClassName,
+    placeholderShortens = false,
     placeholderSuffix,
     onChange,
     onVisibleSelectionChange,
@@ -2744,10 +2747,11 @@ function ComposerPromptEditorTiptapInner(
                 dir="auto"
                 className={cn(
                   "pointer-events-none relative col-start-1 row-start-1 select-none text-start leading-relaxed wrap-break-word text-placeholder",
+                  placeholderShortens && "h-[1lh] overflow-hidden",
                   placeholderClassName,
                 )}
               >
-                {placeholder}
+                {placeholderShortens ? <ShorteningPlaceholder text={placeholder} /> : placeholder}
                 {placeholderSuffix}
               </div>
             ) : null}
@@ -2755,6 +2759,18 @@ function ComposerPromptEditorTiptapInner(
         </ComposerCitationCommentContext>
       </ComposerContextRecordsContext>
     </RichComposerSkillsContext>
+  );
+}
+
+/** The hint after the first sentence is one unbreakable box: without room it wraps out of sight. */
+function ShorteningPlaceholder({ text }: { text: string }) {
+  const end = text.search(/[.。]/);
+  if (end < 0) return text;
+  return (
+    <>
+      {text.slice(0, end)}
+      <span className="inline-block whitespace-nowrap">{text.slice(end)}</span>
+    </>
   );
 }
 
