@@ -3,6 +3,7 @@ import { DownloadIcon, ExternalLinkIcon } from "lucide-react";
 
 import { resolveExternalWebLinkHost } from "../chat/externalLinkContextMenu";
 import { Button } from "../ui/button";
+import { MediaStillButton } from "./MediaUnavailable";
 import { resolveProtocolRelativeMediaUrl } from "./mediaContent";
 
 export function OpenMediaLink(props: {
@@ -10,6 +11,8 @@ export function OpenMediaLink(props: {
   readonly src?: string | null | undefined;
   readonly fileName?: string | undefined;
   readonly className?: string | undefined;
+  /** `still` draws it for the dark still frame of media that cannot be shown. */
+  readonly tone?: "still" | undefined;
 }) {
   const gt = useGT();
   const originalUrl =
@@ -25,8 +28,9 @@ export function OpenMediaLink(props: {
   } catch {
     return null;
   }
+  const Control = props.tone === "still" ? MediaStillButton : Button;
   return (
-    <Button
+    <Control
       size="sm"
       variant="secondary"
       className={props.className}
@@ -41,6 +45,6 @@ export function OpenMediaLink(props: {
     >
       {isBlob ? <DownloadIcon /> : <ExternalLinkIcon />}
       {originalUrl ? gt`Open original` : isBlob ? gt`Download video` : gt`Open in browser`}
-    </Button>
+    </Control>
   );
 }

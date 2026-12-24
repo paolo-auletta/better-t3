@@ -1,7 +1,17 @@
 import { useGT } from "gt-react";
 import { ImageOffIcon } from "lucide-react";
+import type { ComponentProps } from "react";
 
 import { cn } from "../../lib/utils";
+import { Button } from "../ui/button";
+
+/**
+ * A button over the always-dark still frame: one quiet frosted pill in either theme, also for an
+ * `<a>` rendered through `render`.
+ */
+export function MediaStillButton(props: ComponentProps<typeof Button>) {
+  return <Button {...props} size="xs" variant="media-still" />;
+}
 
 export function MediaUnavailableText(props: {
   readonly kind?: "image" | "video" | undefined;

@@ -7,8 +7,7 @@ import { useState, type CSSProperties } from "react";
 import { observeIntersection } from "../../lib/observeIntersection";
 import { cn } from "../../lib/utils";
 import { prepareVideoFirstFrame } from "../../lib/videoFirstFrame";
-import { Button } from "../ui/button";
-import { MediaUnavailableText } from "./MediaUnavailable";
+import { MediaStillButton, MediaUnavailableText } from "./MediaUnavailable";
 import { OpenMediaLink } from "./OpenMediaLink";
 import { MediaActions, type MediaActionSource } from "./MediaActions";
 
@@ -148,19 +147,19 @@ export function MediaVideoPlayer({
           )}
         >
           <MediaUnavailableText kind="video" name={label} detail={unavailableDetail} />
-          <span className="flex flex-wrap items-center justify-center gap-2">
+          <span className="flex flex-wrap items-center justify-center gap-1.5">
             {latestSrc !== null || onRetry ? (
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={retrying}
-                onClick={() => void retry()}
-              >
-                <RotateCwIcon />
+              <MediaStillButton disabled={retrying} onClick={() => void retry()}>
+                <RotateCwIcon className={cn(retrying && "motion-safe:animate-spin")} />
                 {retrying ? gt`Retrying…` : gt`Retry video`}
-              </Button>
+              </MediaStillButton>
             ) : null}
-            <OpenMediaLink originalUrl={originalUrl} src={latestSrc ?? src} fileName={label} />
+            <OpenMediaLink
+              originalUrl={originalUrl}
+              src={latestSrc ?? src}
+              fileName={label}
+              tone="still"
+            />
           </span>
         </span>
       ) : src !== null && !failed ? (
