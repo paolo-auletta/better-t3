@@ -1533,10 +1533,12 @@ describe("MessagesTimeline citations", () => {
     entries,
     routeThreadKey,
     citationRequest,
+    run,
   }: {
     entries: Entry[];
     routeThreadKey: string;
     citationRequest: NonNullable<TimelineProps["citationRequest"]> | null;
+    run?: Pick<TimelineProps, "isWorking" | "latestRun" | "runningRunId">;
   }) {
     const [staticProps] = useState(baseProps);
     const listRef = useRef<LegendListRef | null>(null);
@@ -1564,6 +1566,7 @@ describe("MessagesTimeline citations", () => {
       <div className="relative flex h-80 w-[640px] flex-col">
         <MessagesTimeline
           {...staticProps}
+          {...run}
           listRef={listRef}
           routeThreadKey={routeThreadKey}
           displayThreadKey={routeThreadKey}
@@ -1619,6 +1622,111 @@ describe("MessagesTimeline citations", () => {
       ]),
     ).toEqual([[true, true, false]]);
     await expect.element(screen.getByRole("button", { name: "Scroll to end" })).toBeVisible();
+  });
+
+  it("moves nothing on screen when the live work list opens and closes", async () => {
+    setup();
+    const runId = RunId.make("live-disclosure-run");
+    const time = (second: number) => DateTime.makeUnsafe(Date.UTC(2026, 0, 1, 0, 0, second));
+    const item = (ordinal: number, fields: Record<string, unknown>) => {
+      const id = TurnItemId.make(`live-disclosure-${ordinal}`);
+      return {
+        position: ordinal,
+        visibility: "local",
+        sourceThreadId: ThreadId.make("live-disclosure"),
+        sourceItemId: id,
+        item: {
+          id,
+          threadId: ThreadId.make("live-disclosure"),
+          runId,
+          nodeId: null,
+          providerThreadId: null,
+          providerTurnId: null,
+          nativeItemRef: null,
+          parentItemId: null,
+          ordinal,
+          status: "completed",
+          title: null,
+          startedAt: time(ordinal),
+          completedAt: time(ordinal),
+          updatedAt: time(ordinal),
+          ...fields,
+        },
+      } as never;
+    };
+    const command = (ordinal: number, fields: Record<string, unknown>) =>
+      item(ordinal, {
+        type: "command_execution",
+        input: `echo ${ordinal}`,
+        output: "",
+        ...fields,
+      });
+    const entries = deriveTimelineEntriesFromVisibleTurnItems({
+      visibleTurnItems: [
+        item(0, {
+          type: "assistant_message",
+          messageId: MessageId.make("live-disclosure-reply"),
+          text: Array.from({ length: 30 }, (_, line) => `Line ${line} of the reply.`).join("\n\n"),
+          streaming: false,
+        }),
+        item(1, {
+          type: "reasoning",
+          text: "Weighing the two ways to do this. ".repeat(12),
+          streaming: false,
+        }),
+        command(2, { exitCode: 0 }),
+        command(3, { exitCode: 0 }),
+        command(4, { status: "running", completedAt: null }),
+      ],
+      optimisticMessages: [],
+    });
+    await using screen = await renderElement(
+      <CitationFollowTimeline
+        entries={entries}
+        routeThreadKey={`environment-local:thread-live-${Math.random().toString(36).slice(2)}`}
+        citationRequest={null}
+        run={{
+          isWorking: true,
+          runningRunId: runId,
+          latestRun: {
+            runId,
+            status: "running",
+            startedAt: DateTime.formatIso(time(0)),
+            completedAt: null,
+          },
+        }}
+      />,
+    );
+    const viewport = screen.container.querySelector<HTMLElement>(".messages-timeline-scroll")!;
+    const toggle = () =>
+      [...viewport.querySelectorAll<HTMLElement>("button[aria-expanded]")].find((button) =>
+        button.textContent!.includes("Weighing the two ways"),
+      )!;
+    await vi.waitFor(() => {
+      expect(toggle()).toBeDefined();
+      expect(viewport.scrollTop).toBeGreaterThan(0);
+      expect(
+        viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight,
+      ).toBeLessThanOrEqual(2);
+    });
+    const place = () => {
+      const { top, height } = toggle().getBoundingClientRect();
+      return { top: Math.round(top), height: Math.round(height) };
+    };
+    const closed = place();
+    const closedHeight = viewport.scrollHeight;
+
+    toggle().click();
+    await vi.waitFor(() => expect(viewport.scrollHeight).toBeGreaterThan(closedHeight + 28));
+    await expect.element(screen.getByRole("button", { name: "Scroll to end" })).toBeVisible();
+    expect(place()).toEqual(closed);
+
+    toggle().click();
+    // Back at the end, so the chat follows new work again.
+    await expect
+      .element(screen.getByRole("button", { name: "Scroll to end" }))
+      .not.toBeInTheDocument();
+    await vi.waitFor(() => expect(place()).toEqual(closed));
   });
 
   it("shows Scroll to end when opening a remembered scrolled-up thread", async () => {

@@ -594,11 +594,32 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const normalizedFindQuery = findQuery.trim();
   const findActive = findExpanded;
 
+  const viewportRef = useRef<TimelineViewport | null>(null);
+  const navigateTimeline = () => viewportRef.current?.navigate({ releasesFollow: true });
+
   const preserveDisclosurePosition = (anchorKey: string, pauseLiveFollow = false) => {
     const list = listRef.current;
     if (!list || (!pauseLiveFollow && isWorking && list.getState().isFollowingEnd)) return;
+    // The clicked row stays under the pointer. Following the end would push it up as the list
+    // below it opens, so follow lets go; it resumes when the reader is back at the end.
+    if (pauseLiveFollow) navigateTimeline();
     list.cancelScroll();
     list.anchorVisibleContent({ key: anchorKey });
+    if (!pauseLiveFollow) return;
+    // Closing at the end can leave the chat too short for a moment, which cuts the scroll offset.
+    const scrollNode = list.getScrollableNode();
+    const rowTop = () =>
+      scrollNode
+        ?.querySelector(`[data-timeline-row-id="${CSS.escape(anchorKey)}"]`)
+        ?.getBoundingClientRect().top;
+    const before = rowTop();
+    if (!scrollNode || before === undefined) return;
+    requestAnimationFrame(() => {
+      const after = rowTop();
+      if (after !== undefined && Math.abs(after - before) >= 1) {
+        scrollNode.scrollTop += after - before;
+      }
+    });
   };
 
   // Turn and attempt folds reveal later rows rather than growing their own row.
@@ -888,11 +909,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const nextOpening = nextListOpening(listOpening, !showsEmptyState, listIdentityKey);
   if (nextOpening !== listOpening) setListOpening(nextOpening);
   const listOpenedOn = nextOpening.mounted ? nextOpening.identity : null;
-  const viewportRef = useRef<TimelineViewport | null>(null);
   // The list can attach twice on a cold open; a restore holding the first viewport would
   // release follow where nothing listens.
   const [attachedViewport, setAttachedViewport] = useState<TimelineViewport | null>(null);
-  const navigateTimeline = () => viewportRef.current?.navigate({ releasesFollow: true });
   const restoreReady = restoringThreadPosition && rows.length > 0;
   const reportLeftEnd = useStableCallback(() => onIsAtEndChange(false));
   const [heldOpeningTarget, setHeldOpeningTarget] = useState<{

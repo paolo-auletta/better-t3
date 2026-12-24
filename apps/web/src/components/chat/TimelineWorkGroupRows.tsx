@@ -532,13 +532,18 @@ export function LiveWorkEntryTimelineRow({
 }) {
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
+  const latestThought = liveThoughtTail(row.thought?.detail ?? "");
+  // Opening the list keeps the thought above it, unchanged until it closes, so nothing moves.
+  const [heldThought, setHeldThought] = useState(latestThought);
+  if (!row.expanded && heldThought !== latestThought) setHeldThought(latestThought);
   const item = row.entry.projectedItem?.item;
   const pendingApproval =
     item?.type === "approval_request" ? ctx.pendingApprovals.get(item.requestId) : undefined;
   if (pendingApproval) return <TimelinePendingApprovalRow approval={pendingApproval} />;
 
   const label = row.summary ?? (row.active ? gt`Thinking` : gt`Thought`);
-  const thought = row.expanded ? "" : liveThoughtTail(row.thought?.detail ?? "");
+  // Without calls to count, the open list is the thought itself.
+  const thought = row.expanded && row.summary === null ? "" : heldThought;
   const failed = workEntryDisplayIndicatesToolFailure(row.entry);
   return (
     <button
