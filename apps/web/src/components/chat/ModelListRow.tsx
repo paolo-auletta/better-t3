@@ -76,7 +76,8 @@ export const ModelListRow = memo(function ModelListRow(props: {
         badgeText={props.providerBadgeText}
         className="h-4"
         size="compact"
-        iconClassName="size-4"
+        // List rows mute their icons; these logos match the provider rail's.
+        iconClassName="size-4 text-foreground"
         indicatorBackground="var(--popover)"
       />
       <div className="flex min-w-0 flex-1 items-center gap-2 text-left">

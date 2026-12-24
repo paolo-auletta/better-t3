@@ -224,7 +224,7 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
       {!isCustomEndpoint && props.showBadge && badgeContent === "dot" ? (
         <span
           className={cn(
-            "pointer-events-none absolute -right-1 -bottom-1 z-10 size-2 rounded-full border-2",
+            "pointer-events-none absolute -right-1 -bottom-0.5 z-10 size-2.5 rounded-full border-2",
             accentColor ? "bg-(--provider-accent)" : "bg-muted-foreground",
           )}
           style={{ borderColor: indicatorBackground }}
