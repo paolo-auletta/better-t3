@@ -143,6 +143,7 @@ import {
   WorkGroupSection,
   WorkingTimelineRow,
   WorkDisclosure,
+  WorkingForLabel,
   DisclosureChevron,
   ThinkingTimelineRow,
   LiveWorkEntryTimelineRow,
@@ -2434,7 +2435,16 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
           expanded={row.expanded}
           loading={loading}
           onToggle={toggle}
-          label={error ? `${row.label}, ${error}` : row.label}
+          label={
+            <>
+              {row.workingSince ? (
+                <>
+                  <WorkingForLabel createdAt={row.workingSince} />,{" "}
+                </>
+              ) : null}
+              {error ? `${row.label}, ${error}` : row.label}
+            </>
+          }
         />
         {unseen && !row.expanded ? (
           <span className="text-xs font-medium text-foreground">

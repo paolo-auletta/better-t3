@@ -3365,7 +3365,7 @@ describe("background command wakes", () => {
       },
       isWorking,
       workingStatusDocked: true,
-      activeTurnStartedAt: null,
+      activeTurnStartedAt: isWorking ? time(40) : null,
       turnDiffSummaries: [],
       supportsConversationRollback: false,
     });
@@ -3393,6 +3393,8 @@ describe("background command wakes", () => {
     ]);
     expect(rows.some((row) => row.kind === "message" && row.showAssistantMeta)).toBe(false);
     expect(rows.map((row) => row.id)).toContain("still waiting");
+    const order = rows.map((row) => row.kind);
+    expect(order.indexOf("working")).toBe(order.indexOf("work-live") - 1);
   });
 
   it("stays separate from a later prompt, and shows a failed command", () => {

@@ -680,6 +680,8 @@ type MessagesTimelineRowContent =
       kind: "turn-fold";
       /** When the newest reply folded in here arrived, for replies the user has not seen. */
       latestUpdateAt?: string;
+      /** The live turn's working row, when these updates come right under it: one line, not two. */
+      workingSince?: string;
       deferredWorkItemIds?: ReadonlyArray<string>;
       id: string;
       createdAt: string;
@@ -2194,7 +2196,7 @@ export function deriveMessagesTimelineRows(
     locale?: string;
     timelineEntries: ReadonlyArray<TimelineEntry>;
     pendingApprovalRequestIds?: ReadonlySet<RuntimeRequestId>;
-    /** The working time shows outside the timeline, so its row stays only for what it carries. */
+    /** The status pill names the subagents a run waits on, so the timeline does not repeat them. */
     workingStatusDocked?: boolean;
     latestRun?: TimelineLatestRun | null;
     runningRunId?: RunId | null;
@@ -3348,15 +3350,10 @@ export function deriveMessagesTimelineRows(
       revertTurnCount: revertTurnCountByUserMessageId.get(steer.message.id),
     });
   }
+  const setupShowsInWorkingRow = setupHandedOff && input.worktreeSetup?.phase === "running";
   const result = attachTrailingToolGroupsToAssistant(
     attachCreatedThreadSummaries(
-      input.workingStatusDocked === true
-        ? nextRows.filter(
-            (row) =>
-              row.kind !== "working" ||
-              (setupHandedOff && input.worktreeSetup?.phase === "running"),
-          )
-        : nextRows,
+      setupShowsInWorkingRow ? nextRows : joinWorkingRowWithUpdates(nextRows),
       timelineEntries,
       collapsedFoldMemberIds,
     ),
@@ -3382,6 +3379,22 @@ export function deriveMessagesTimelineRows(
     if (!groupedWithNext && !groupedWithPrevious) return row;
     return { ...row, groupedWithNext, groupedWithPrevious, continuesSteer };
   });
+}
+
+function joinWorkingRowWithUpdates(rows: MessagesTimelineRow[]): MessagesTimelineRow[] {
+  const index = rows.findIndex((row) => row.kind === "working");
+  const working = rows[index];
+  const fold = rows[index + 1];
+  if (
+    working?.kind !== "working" ||
+    working.compacting ||
+    working.createdAt === null ||
+    fold?.kind !== "turn-fold" ||
+    fold.latestUpdateAt === undefined
+  ) {
+    return rows;
+  }
+  return rows.toSpliced(index, 2, { ...fold, workingSince: working.createdAt });
 }
 
 /** Context rows draw a rule only between a prompt and a reply, or between two replies. */
@@ -3830,7 +3843,9 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.label === bf.label &&
         a.expanded === bf.expanded &&
         (a.kind !== "turn-fold" ||
-          (bf.kind === "turn-fold" && a.latestUpdateAt === bf.latestUpdateAt)) &&
+          (bf.kind === "turn-fold" &&
+            a.latestUpdateAt === bf.latestUpdateAt &&
+            a.workingSince === bf.workingSince)) &&
         anchors.length === nextAnchors.length &&
         anchors.every((id, index) => id === nextAnchors[index])
       );

@@ -357,6 +357,14 @@ export function WorkDisclosure({
   );
 }
 
+export function WorkingForLabel({ createdAt }: { createdAt: string }) {
+  return (
+    <T>
+      Working for <WorkingTimer createdAt={createdAt} />
+    </T>
+  );
+}
+
 export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "working" }> }) {
   const { isCompacting, isPreparingWorktree, backgroundWorktreeSetup } =
     use(TimelineRowActivityCtx);
@@ -370,9 +378,7 @@ export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
   ) : compacting ? (
     <CompactingLabel createdAt={row.createdAt} />
   ) : row.createdAt ? (
-    <T>
-      Working for <WorkingTimer createdAt={row.createdAt} />
-    </T>
+    <WorkingForLabel createdAt={row.createdAt} />
   ) : (
     <T>Working...</T>
   );

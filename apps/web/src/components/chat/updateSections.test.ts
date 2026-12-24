@@ -162,6 +162,28 @@ describe("one answer at a time", () => {
     expect(ids(streaming(report("a2")))).not.toContain("reply-a1");
   });
 
+  it("times the live turn on the line that counts the updates before it", () => {
+    const rows = present(
+      [
+        prompt,
+        message("started", "r0", 3, "The charts read from the device now."),
+        message("tests", "r1", 6, "Two tests pass."),
+        work("check", "r2", 9),
+      ],
+      {
+        run: "r2",
+        working: true,
+        runningRunId: RunId.make("r2"),
+        activeTurnStartedAt: time(9),
+      },
+    );
+    expect(rows.find((row) => row.kind === "turn-fold")).toMatchObject({
+      label: "1 earlier update",
+      workingSince: time(9),
+    });
+    expect(rows.some((row) => row.kind === "working")).toBe(false);
+  });
+
   it("opens to one line per update, and a line to the whole update", () => {
     const entries = council(3);
     const expandedRunIds = new Set([RunId.make("r0")]);
