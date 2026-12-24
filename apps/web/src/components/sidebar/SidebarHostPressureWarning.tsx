@@ -80,7 +80,7 @@ export const SidebarHostPressureWarning = memo(function SidebarHostPressureWarni
     setDismissals((current) => hideHostPressure(current, strained, choice, Date.now()));
   const canHideUntilClear = canHideHostPressureUntilClear(strained);
   return (
-    <SidebarMenuItem data-sidebar-warning="" className="shrink-0">
+    <SidebarMenuItem className="ms-auto shrink-0 [[data-sidebar-update]+&]:ms-0 @max-[14.5rem]:[[data-sidebar-update]+&]:-ms-0.5">
       <Popover>
         <SharedTooltipTrigger
           render={
@@ -101,7 +101,7 @@ export const SidebarHostPressureWarning = memo(function SidebarHostPressureWarni
             <TriangleAlertIcon className="size-4" />
           </span>
         </SharedTooltipTrigger>
-        <PopoverPopup side="top" align="start" padding="compact" width="md">
+        <PopoverPopup side="top" align="end" padding="compact" width="md">
           {only === null ? (
             <MachinesDetails strained={strained} />
           ) : (

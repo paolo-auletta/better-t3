@@ -223,10 +223,6 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     void navigateToMainApp();
   };
 
-  const showPullRequests = pullRequestsSupported && !hiddenEntries.includes("pullRequests");
-  const showIssues = issuesSupported && !hiddenEntries.includes("issues");
-  const showUsage = !hiddenEntries.includes("usage");
-
   return (
     // Keep room for undo and updates at the minimum sidebar width.
     <SidebarMenu className="flex-row items-center @max-[14.5rem]:has-[[data-host-pressure]]:[&_[data-size=icon]]:max-w-6">
@@ -240,54 +236,48 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           </SidebarMenuButton>
         </SidebarMenuItem>
       ) : (
-        <SidebarUtilityItem
-          icon={
-            <>
-              <SettingsIcon />
-              {hasMcpFailures ? (
-                <span
-                  aria-hidden
-                  className="absolute right-1 top-1 size-2 rounded-full bg-warning ring-2 ring-sidebar"
-                />
-              ) : null}
-            </>
-          }
-          label={gt`Settings`}
-          onClick={handleSettingsClick}
-        />
+        <>
+          <SidebarUtilityItem
+            icon={
+              <>
+                <SettingsIcon />
+                {hasMcpFailures ? (
+                  <span
+                    aria-hidden
+                    className="absolute right-1 top-1 size-2 rounded-full bg-warning ring-2 ring-sidebar"
+                  />
+                ) : null}
+              </>
+            }
+            label={gt`Settings`}
+            onClick={handleSettingsClick}
+          />
+          {pullRequestsSupported && !hiddenEntries.includes("pullRequests") ? (
+            <SidebarUtilityItem
+              icon={<PullRequestGlyph.pullRequest />}
+              label={gt`Pull requests`}
+              onClick={handlePullRequestsClick}
+            />
+          ) : null}
+          {issuesSupported && !hiddenEntries.includes("issues") ? (
+            <SidebarUtilityItem
+              icon={<IssueGlyph.issue />}
+              label={gt({ context: "sidebar link to the list of issues" })`Issues`}
+              onClick={handleIssuesClick}
+            />
+          ) : null}
+          {!hiddenEntries.includes("usage") ? (
+            <SidebarUtilityItem
+              icon={<ChartNoAxesColumnIcon />}
+              label={gt`Usage`}
+              onClick={handleUsageClick}
+            />
+          ) : null}
+        </>
       )}
-      <SidebarHostPressureWarning />
       <SidebarThreadUndoNotice />
       <SidebarUpdatePill />
-      {!isOnUtilityPage && (showPullRequests || showIssues || showUsage) ? (
-        // The undo and update notices already push right, and a second auto margin would split the space with them.
-        // These buttons are 4px wider than the header's, so half of that lines the icons up.
-        <li className="-me-0.5 shrink-0 nth-2:ms-auto [[data-sidebar-warning]+&]:ms-auto">
-          <ul className="flex items-center gap-1">
-            {showPullRequests ? (
-              <SidebarUtilityItem
-                icon={<PullRequestGlyph.pullRequest />}
-                label={gt`Pull requests`}
-                onClick={handlePullRequestsClick}
-              />
-            ) : null}
-            {showIssues ? (
-              <SidebarUtilityItem
-                icon={<IssueGlyph.issue />}
-                label={gt({ context: "sidebar link to the list of issues" })`Issues`}
-                onClick={handleIssuesClick}
-              />
-            ) : null}
-            {showUsage ? (
-              <SidebarUtilityItem
-                icon={<ChartNoAxesColumnIcon />}
-                label={gt`Usage`}
-                onClick={handleUsageClick}
-              />
-            ) : null}
-          </ul>
-        </li>
-      ) : null}
+      <SidebarHostPressureWarning />
     </SidebarMenu>
   );
 });
