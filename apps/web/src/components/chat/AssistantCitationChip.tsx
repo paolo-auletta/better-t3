@@ -7,7 +7,7 @@ import {
 } from "@t3tools/shared/assistantCitations";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
-import { CornerDownRightIcon, PencilIcon, QuoteIcon } from "lucide-react";
+import { PencilIcon, QuoteIcon } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
@@ -28,6 +28,7 @@ import {
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { cn } from "~/lib/utils";
 import { ContextChip, ContextChipAction, ContextChipLabel } from "../ContextChip";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import {
   AssistantCitationCommentEditor,
@@ -78,9 +79,6 @@ const flat = (text: string) => text.replace(/\s+/g, " ");
 export const citationCardClassName =
   "block min-w-0 rounded-lg bg-black/5 px-2.5 py-1.5 text-start text-sm text-muted-foreground! no-underline! wrap-break-word hover:bg-black/8 focus-visible:outline-2 focus-visible:outline-ring dark:bg-black/35 dark:hover:bg-black/50";
 
-const quoteClassName =
-  "flex min-w-0 gap-2 rounded-sm text-start text-xs text-muted-foreground! no-underline! transition-colors hover:text-foreground! focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none";
-
 export function CitationCardTitle({ children }: { children: ReactNode }) {
   return (
     <span className="block truncate text-xs font-medium text-foreground/80" dir="auto">
@@ -90,57 +88,73 @@ export function CitationCardTitle({ children }: { children: ReactNode }) {
 }
 
 /**
- * The one-line quote a response shows as inside a message. Clicking it goes to the source; a comment follows
- * as text. `leading` and `trailing` say it starts or ends its block, which already has spacing.
+ * A quoted response inside a message, as the chip it was in the composer. Clicking it goes to the
+ * source and hovering shows more of it; the user's comment follows on the same line. A quote with
+ * a comment, or a whole response replied to, is a line of its own.
  */
-function ResponseCard({
+function ResponseQuote({
   citation,
   copyMarkdown,
-  cardCopyMarkdown = copyMarkdown,
+  chipCopyMarkdown = copyMarkdown,
   label,
   title,
   preview,
   comment,
+  ownLine,
   leading,
-  trailing,
 }: {
   citation: AssistantCitation;
   copyMarkdown: string;
-  cardCopyMarkdown?: string;
+  chipCopyMarkdown?: string;
   label: string;
   title?: string | undefined;
-  preview: ReactNode;
+  preview: string;
   comment?: string | undefined;
+  ownLine: boolean;
   leading: boolean;
-  trailing: boolean;
 }) {
   const linkProps = useCitationSourceLinkProps(citation);
   return (
-    // One copy boundary for the card and its comment, so a copied card carries the comment once.
+    // One copy boundary for the quote and its comment, so a copied quote carries the comment once.
     <span
       data-markdown-copy={copyMarkdown}
-      className={cn("block", !leading && "mt-[0.65rem]", !trailing && "mb-[0.65rem]")}
+      className={cn(
+        // Its own line already ends where the message breaks after it.
+        ownLine && "block [&+br]:hidden",
+        ownLine && !leading && "mt-1.5",
+      )}
     >
-      <Link
-        {...linkProps}
-        // A selection inside the card's boundary copies the card here and the comment as text.
-        data-markdown-copy={cardCopyMarkdown}
-        // The response is findable in its own message; here it is clamped and mostly hidden.
-        data-thread-find-ignore
-        aria-label={label}
-        // The message's markdown styles colour and underline links; a quote is neither.
-        className={quoteClassName}
-      >
-        <CornerDownRightIcon aria-hidden className="mt-0.5 size-3 shrink-0 opacity-70" />
-        <span className="min-w-0 flex-1">
-          {title ? <CitationCardTitle>{title}</CitationCardTitle> : null}
-          <span className="block truncate" dir={textDirection(citation.text)}>
+      <SharedTooltipTrigger
+        render={
+          <ContextChip
+            kind="citation"
+            className="no-underline!"
+            render={
+              <Link
+                {...linkProps}
+                // A selection inside the quote's boundary copies the quote here and the comment as text.
+                data-markdown-copy={chipCopyMarkdown}
+                // The response is findable in its own message; here it is mostly hidden.
+                data-thread-find-ignore
+                aria-label={label}
+              />
+            }
+          />
+        }
+        label={
+          <span className="line-clamp-8 max-w-80 wrap-break-word" dir={textDirection(preview)}>
             {preview}
           </span>
-        </span>
-      </Link>
+        }
+      >
+        <QuoteIcon aria-hidden="true" />
+        <ContextChipLabel className="max-w-[20em]" dir={textDirection(title ?? preview)}>
+          {title ?? preview}
+        </ContextChipLabel>
+      </SharedTooltipTrigger>
       {comment ? (
-        <span className="mt-1 block whitespace-pre-wrap" dir={textDirection(comment)}>
+        <span className="whitespace-pre-wrap" dir={textDirection(comment)}>
+          {" "}
           {comment}
         </span>
       ) : null}
@@ -152,23 +166,21 @@ function ResponseCard({
 export function AssistantCitationEmbed({
   citation,
   leading,
-  trailing,
 }: {
   citation: AssistantCitation;
   leading: boolean;
-  trailing: boolean;
 }) {
   const gt = useGT();
   const { comment, ...quoted } = citation;
   return (
-    <ResponseCard
+    <ResponseQuote
       citation={citation}
       copyMarkdown={serializeAssistantCitation(citation)}
-      cardCopyMarkdown={serializeAssistantCitation(quoted)}
+      chipCopyMarkdown={serializeAssistantCitation(quoted)}
       label={gt`Go to quoted response: ${{ label: assistantCitationLabel(quoted) }}`}
       comment={comment}
+      ownLine={Boolean(comment)}
       leading={leading}
-      trailing={trailing}
       preview={flat(citation.text)}
     />
   );
@@ -179,23 +191,21 @@ export function ResponseReplyCard({
   record,
   copyMarkdown,
   leading,
-  trailing,
 }: {
   record: ResponseContextRecord;
   copyMarkdown: string;
   leading: boolean;
-  trailing: boolean;
 }) {
   const gt = useGT();
   return (
-    <ResponseCard
+    <ResponseQuote
       citation={record.citation}
       copyMarkdown={copyMarkdown}
       label={gt`Go to the response this replies to: ${{ label: record.label }}`}
       title={record.subagents?.map((subagent) => subagent.title).join(", ")}
       preview={flat(record.citation.text)}
+      ownLine
       leading={leading}
-      trailing={trailing}
     />
   );
 }

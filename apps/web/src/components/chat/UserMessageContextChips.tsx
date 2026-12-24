@@ -438,7 +438,6 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
             record={record}
             copyMarkdown={context.copyMarkdown}
             leading={context.reference.leading ?? false}
-            trailing={context.reference.trailing ?? false}
           />
         ) : (
           <UnavailableUserMessageContextChip {...context} />
