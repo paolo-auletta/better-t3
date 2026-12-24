@@ -19,8 +19,9 @@ staging=
 lock=
 trap 'rc=$?; [ -z "${staging:-}" ] || rm -rf "$staging"; [ -z "${lock:-}" ] || [ "$(cat "$lock/pid" 2>/dev/null)" != "$$" ] || rm -rf "$lock"; [ "$FORCE" = 0 ] && exit 0; exit "$rc"' EXIT
 
+CONFLICT_PUSH=
 # shellcheck source=/dev/null
-. "$STATE/config" || exit 1 # REPO, APP, BRANCH, NODE_VERSION, SERVICE_LABEL
+. "$STATE/config" || exit 1 # REPO, APP, BRANCH, NODE_VERSION, SERVICE_LABEL, CONFLICT_PUSH
 
 log() { echo "[$(date '+%F %T')] $*"; }
 notify() {
@@ -99,9 +100,16 @@ orig_head=$head
 conflict_key="$tag $orig_head"
 just_merged=0
 
+# With CONFLICT_PUSH set to a remote, the agent resolves the conflict and pushes there. Without it,
+# the agent only explains the conflict and asks.
 start_conflict_thread() {
   local detail_path=$1
   local prompt=$2
+  if [ -n "$CONFLICT_PUSH" ]; then
+    prompt="$prompt Resolve it, build it, install it and push $BRANCH to the remote $CONFLICT_PUSH; you have my go-ahead for all of that. Follow $REPO/docs/custom-frontend/updating.md step by step, and $REPO/docs/custom-frontend/design.md for how everything should look: keep my customizations, integrate well with what upstream changed, and make its new features fit my design system. Ask me only if something would be lost."
+  else
+    prompt="Read-only review. $prompt Explain what changed, recommend how to preserve my customizations and the new features, and ask me before making changes. Do not edit, build or install anything yet."
+  fi
   if [ "$(cat "$STATE/conflict-thread" 2>/dev/null)" != "$conflict_key" ]; then
     if t3 thread start --title "Review T3 frontend conflicts for $version" "$HOME/.t3/scratch" "$prompt"; then
       echo "$conflict_key" >"$STATE/conflict-thread"
@@ -123,7 +131,7 @@ handle_post_merge_failure() {
     head=$orig_head
     want=$conflict_key
     start_conflict_thread "$detail_path" \
-      "Read-only review. Merging installed $tag into my custom T3 frontend in $REPO at $orig_head (previous base $base) had no git conflicts, but $stage_name failed. Inspect $detail_path and the saved merge commit at refs/heads/recovery/failed-merge-$tag-$orig_head. Explain what broke, recommend how to preserve my customizations and the new features, and ask me before making changes. Do not edit, build or install anything yet."
+      "Merging installed $tag into my custom T3 frontend in $REPO at $orig_head (previous base $base) had no git conflicts, but $stage_name failed. Inspect $detail_path and the saved merge commit at refs/heads/recovery/failed-merge-$tag-$orig_head."
     fail "Frontend conflict with $tag ($stage_name)" "Review the new thread in T3 Code. Your previous build is still installed."
   fi
   fail "$stage_name failed" "$fallback_msg"
@@ -138,7 +146,7 @@ if ! git merge-base --is-ancestor "$tag" HEAD; then
   # Driver for .gitattributes: the fork's README wins over upstream's edits to its own.
   if ! git -c merge.ours.driver=true merge-tree --write-tree --name-only "$head" "$tag" >"$STATE/merge-report"; then
     start_conflict_thread "$STATE/merge-report" \
-      "Read-only review. My custom T3 frontend in $REPO at $head conflicts with installed $tag (previous base $base). Inspect $STATE/merge-report and compare both revisions. Explain what changed, recommend how to preserve my customizations and new features, and ask me before making changes. Do not edit, build or install anything yet."
+      "My custom T3 frontend in $REPO at $head conflicts with installed $tag (previous base $base). Inspect $STATE/merge-report and compare both revisions."
     fail "Frontend conflict with $tag" "Review the new thread in T3 Code. Your previous build is still installed."
   fi
   tree=$(head -1 "$STATE/merge-report")

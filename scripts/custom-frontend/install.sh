@@ -8,7 +8,9 @@
 # everything with uninstall.sh.
 #
 # Environment overrides: T3CODE_APP (default: the Nightly app), T3CODE_BRANCH (default: current
-# branch), T3CODE_NODE_VERSION (default: .nvmrc / 26.14.0).
+# branch), T3CODE_NODE_VERSION (default: .nvmrc / 26.14.0), T3CODE_CONFLICT_PUSH (a git remote: an
+# agent then resolves conflicting updates itself and pushes there; default: keep the current choice,
+# or only explain the conflict and ask).
 set -euo pipefail
 
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
@@ -30,6 +32,8 @@ LOGIN=$( (sed -n 's/^T3CODE_GITHUB_LOGIN=//p' "$REPO/.env" 2>/dev/null || true) 
 [ -d "$APP" ] || { echo "No app at $APP (set T3CODE_APP)"; exit 1; }
 [ -x "$NODE_BIN" ] || { echo "Missing $NODE_BIN (run: nvm install $NODE_VERSION)"; exit 1; }
 
+CONFLICT_PUSH=${T3CODE_CONFLICT_PUSH-$(. "$STATE/config" 2>/dev/null && echo "${CONFLICT_PUSH:-}" || true)}
+
 mkdir -p "$SERVICE/apps/web/scripts/custom-frontend" "$SERVICE/apps/web/vite" "$AGENTS" "$LOGS" \
   "$HOME/.local/bin"
 cat >"$STATE/config" <<EOF
@@ -38,6 +42,7 @@ APP=$(printf %q "$APP")
 BRANCH=$(printf %q "$BRANCH")
 NODE_VERSION=$(printf %q "$NODE_VERSION")
 SERVICE_LABEL=$SERVICE_LABEL
+CONFLICT_PUSH=$(printf %q "$CONFLICT_PUSH")
 EOF
 install -m 755 "$REPO/scripts/custom-frontend/update.sh" "$STATE/update.sh"
 # The service runs from a copy outside ~/Documents, so launchd needs no folder access.
