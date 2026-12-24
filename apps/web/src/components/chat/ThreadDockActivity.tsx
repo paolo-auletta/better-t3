@@ -252,7 +252,13 @@ export function ThreadDockActivityFace({
                   type="button"
                   data-activity="row"
                   {...(childThreadId && openThread
-                    ? trigger((intent) => openThread(childThreadId, childEnvironmentId, intent))
+                    ? trigger((intent) => openThread(childThreadId, childEnvironmentId, intent), {
+                        reference: {
+                          environmentId: childEnvironmentId ?? environmentId,
+                          threadId: childThreadId,
+                          title,
+                        },
+                      })
                     : { onClick: activity.onAgents })}
                 >
                   {agent?.driver ? (

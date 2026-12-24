@@ -119,6 +119,7 @@ export function reviewCommentContextLabel(
   if (isPullRequestSummaryContext(comment) && pullRequestNumber !== null) {
     return `#${pullRequestNumber}`;
   }
+  if (isIssueReferenceContext(comment)) return comment.filePath;
   const diffRange = /^([+-]?)(\d+)(?: to \1(\d+))?$/u.exec(comment.rangeLabel);
   const rangeLabel = diffRange
     ? diffRangeLabel(diffRange[2]!, diffRange[3], diffRange[1] === "-", resolve)
@@ -228,6 +229,11 @@ export function isPullRequestSummaryContext(comment: ReviewCommentPresentation):
     comment.diff.trim().length === 0 &&
     /^PR #\d+$/u.test(comment.filePath)
   );
+}
+
+/** An issue the user dragged in, not a comment about a file. */
+export function isIssueReferenceContext(comment: ReviewCommentPresentation): boolean {
+  return comment.sectionId.startsWith("issue:") && comment.diff.trim().length === 0;
 }
 
 function pullRequestContextNumber(comment: ReviewCommentPresentation): number | null {

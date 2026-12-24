@@ -22,6 +22,7 @@ import { readThreadShell, readThreadSubagent, useProject } from "~/state/entitie
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { useEnvironmentQuery } from "~/state/query";
 import { environmentThreadShells } from "~/state/threads";
+import { referenceDragProps } from "./chat/referenceDrag";
 import { SubagentProviderIcon } from "./chat/SubagentProviderIcon";
 import { ContextChip, ContextChipLabel } from "./ContextChip";
 import { ProjectFavicon } from "./ProjectFavicon";
@@ -116,12 +117,15 @@ export function ThreadContextChip(props: {
                       }),
                   });
                 }}
-                draggable={false}
+                // In the composer the chip is text being edited, which the editor drags itself.
+                {...(props.copyMarkdown === undefined
+                  ? { draggable: false }
+                  : referenceDragProps({ type: "thread", ...threadRef, title }))}
               />
             }
             aria-label={gt`Thread, ${{ title }}`}
             data-markdown-copy={props.copyMarkdown}
-            className="no-underline"
+            className="select-text no-underline"
           >
             {isSubagent ? (
               <SubagentProviderIcon

@@ -5,6 +5,7 @@ import type { MessageResolver } from "~/i18n/messages";
 import { useNativeFileDrag } from "../../useNativeFileDrag";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { documentChipKindForFileName } from "~/pierre-icons";
+import { IssueGlyph } from "../issue/issuePresentation";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { ReadOnlySourcePreview } from "../files/AttachmentFilePreview";
 import { useRightPanelStore } from "~/rightPanelStore";
@@ -54,6 +55,7 @@ import {
 import {
   isPullRequestSummaryContext,
   previewAnnotationTargetText,
+  isIssueReferenceContext,
   pullRequestContextDisplayState,
   pullRequestContextKindLabel,
   reviewCommentContextLabel,
@@ -144,8 +146,10 @@ function UserMessageMentionChip(props: {
 }) {
   const gt = useGT();
   const ctx = use(TimelineRowCtx);
-  const nativeDrag = useNativeFileDrag(ctx.activeThreadEnvironmentId, () =>
-    resolvePathLinkTarget(props.record.path, ctx.workspaceRoot ?? ""),
+  const nativeDrag = useNativeFileDrag(
+    ctx.activeThreadEnvironmentId,
+    () => resolvePathLinkTarget(props.record.path, ctx.workspaceRoot ?? ""),
+    props.record.path,
   );
   return (
     <SharedTooltipTrigger
@@ -566,9 +570,11 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
         const label = reviewCommentContextLabel(record, context.m);
         const kindLabel = isPullRequest
           ? pullRequestContextKindLabel(record, context.m)
-          : isFileQuote
-            ? context.m(msg("File excerpt"))
-            : context.m(msg("Review comment"));
+          : isIssueReferenceContext(record)
+            ? context.m(msg("Issue"))
+            : isFileQuote
+              ? context.m(msg("File excerpt"))
+              : context.m(msg("Review comment"));
         const pullRequestState = pullRequestContextDisplayState(record) ?? "unknown";
         if (isPullRequest && record.pullRequest !== undefined) {
           return (
@@ -606,7 +612,15 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
             copyMarkdown={context.copyMarkdown}
             accessibleLabel={accessibleLabel}
             kind={isPullRequest ? PULL_REQUEST_CHIP_KINDS[pullRequestState] : "review-comment"}
-            icon={isPullRequest ? <PullRequestGlyph.pullRequest /> : <MessageCircleIcon />}
+            icon={
+              isPullRequest ? (
+                <PullRequestGlyph.pullRequest />
+              ) : isIssueReferenceContext(record) ? (
+                <IssueGlyph.issue />
+              ) : (
+                <MessageCircleIcon />
+              )
+            }
             label={label}
             onPreload={preloadUserMessageReviewCommentCard}
           >

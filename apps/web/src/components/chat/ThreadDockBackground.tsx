@@ -231,7 +231,9 @@ function WaitingSubagentRow({
       aria-label={gt`Open subagent: ${{ title: agent.title || name }}`}
       {...(threadId === null
         ? {}
-        : trigger((intent) => onOpenThread(threadId, agent.environmentId, intent)))}
+        : trigger((intent) => onOpenThread(threadId, agent.environmentId, intent), {
+            reference: { environmentId: agent.environmentId, threadId, title: agent.title || name },
+          }))}
     >
       <SubagentProviderIcon
         environmentId={agent.environmentId}

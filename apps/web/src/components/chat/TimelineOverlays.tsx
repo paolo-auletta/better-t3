@@ -1,8 +1,8 @@
 import { T, part, plural, useGT } from "gt-react";
-import { ChevronDownIcon, MessagesSquareIcon, PaperclipIcon } from "lucide-react";
+import { AtSignIcon, ChevronDownIcon, MessagesSquareIcon, PaperclipIcon } from "lucide-react";
 
 import { Button } from "../ui/button";
-import { useThreadContextDragCount } from "./threadContextDrag";
+import { useIsReferenceDrag, useThreadContextDragCount } from "./threadContextDrag";
 
 export function WorkspaceFileDropOverlay() {
   return (
@@ -21,10 +21,11 @@ export function WorkspaceFileDropOverlay() {
   );
 }
 
-/** Shows while a sidebar thread is dragged over the chat, which marks itself `data-thread-context-over`. */
+/** Shows while a sidebar thread or any other reference is dragged over the chat, which marks itself `data-thread-context-over`. */
 export function ThreadContextDropOverlay() {
   const gt = useGT();
   const count = useThreadContextDragCount();
+  const isReference = useIsReferenceDrag();
   if (count === 0) return null;
   return (
     <div
@@ -35,14 +36,20 @@ export function ThreadContextDropOverlay() {
         role="status"
         className="flex items-center gap-2 rounded-full border border-primary/25 bg-background/95 px-4 py-2.5 text-sm font-medium text-foreground shadow-lg"
       >
-        <MessagesSquareIcon className="size-4 text-primary" aria-hidden="true" />
-        {gt`${plural(
-          { count },
-          {
-            one: part`Drop chat to attach`,
-            other: part`Drop ${{ count }} chats to attach`,
-          },
-        )}`}
+        {isReference ? (
+          <AtSignIcon className="size-4 text-primary" aria-hidden="true" />
+        ) : (
+          <MessagesSquareIcon className="size-4 text-primary" aria-hidden="true" />
+        )}
+        {isReference
+          ? gt`Drop to add to your message`
+          : gt`${plural(
+              { count },
+              {
+                one: part`Drop chat to attach`,
+                other: part`Drop ${{ count }} chats to attach`,
+              },
+            )}`}
       </div>
     </div>
   );

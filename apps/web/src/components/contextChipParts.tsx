@@ -12,6 +12,7 @@ import { ContextChip, ContextChipLabel, type ContextChipKind } from "./ContextCh
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "./ui/popover";
 import { PullRequestLinkPreview } from "./pullRequest/PullRequestLinkPreview";
 import { usePullRequestPreviewTarget } from "~/lib/openPullRequestLink";
+import { referenceDragProps } from "./chat/referenceDrag";
 import { preloadPullRequestDetailPanel } from "./chat/rightPanelSurfacePreload";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
@@ -118,6 +119,10 @@ export function PullRequestChip(props: {
       onFocus={preloadPullRequestDetailPanel}
       onClick={(event) => props.onOpen(event, props.metadata.url)}
       onAuxClick={(event) => props.onOpen(event, props.metadata.url)}
+      // In the composer the chip is text being edited, which the editor drags itself.
+      {...(props.copyMarkdown === undefined
+        ? {}
+        : referenceDragProps({ type: "pull-request", pullRequest: props.metadata }))}
     >
       <StateIcon />
       <ContextChipLabel>{props.label}</ContextChipLabel>

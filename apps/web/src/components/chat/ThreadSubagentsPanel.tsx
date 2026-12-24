@@ -459,7 +459,18 @@ function RemoteSubagentRow(props: {
             </span>
           ) : null
         }
-        triggerProps={opener ? trigger(opener.open, { panel: opener.mode === "linked" }) : null}
+        triggerProps={
+          opener
+            ? trigger(opener.open, {
+                panel: opener.mode === "linked",
+                reference: {
+                  environmentId: remoteChild.environmentId,
+                  threadId: remoteChild.threadId,
+                  title,
+                },
+              })
+            : null
+        }
         tooltip={
           <TooltipPopup side="left">
             <span className="block font-medium">{title}</span>
@@ -567,8 +578,12 @@ function SubagentRowItem(props: {
     stopTarget?.kind === "workflow"
       ? stopTarget.input.subagentId
       : (childThreadId ?? subagent?.id ?? row.key);
-  const openTrigger = (id: ThreadId | null) =>
-    id !== null ? trigger((intent) => ctx.openSideThread(id, intent)) : null;
+  const openTrigger = (id: ThreadId | null, name: string) =>
+    id !== null
+      ? trigger((intent) => ctx.openSideThread(id, intent), {
+          reference: { environmentId: ctx.threadRef.environmentId, threadId: id, title: name },
+        })
+      : null;
 
   const renderWorkflowMembers = (members: ReadonlyArray<RuntimeSubagent>) => (
     <div role="list">
@@ -627,7 +642,7 @@ function SubagentRowItem(props: {
                     </span>
                   ) : null
                 }
-                triggerProps={openTrigger(memberThreadId)}
+                triggerProps={openTrigger(memberThreadId, member.title)}
                 tooltip={
                   providerInstanceId ? (
                     <ThreadHoverCardPopup side="left">
@@ -733,7 +748,7 @@ function SubagentRowItem(props: {
             </>
           ) : null
         }
-        triggerProps={openTrigger(childThreadId)}
+        triggerProps={openTrigger(childThreadId, title)}
         tooltip={
           subagent && providerInstanceId ? (
             <ThreadHoverCardPopup side="left">

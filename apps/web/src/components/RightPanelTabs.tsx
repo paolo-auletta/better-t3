@@ -73,6 +73,7 @@ import {
   useState,
 } from "react";
 
+import { type DraggedReference, followPointerReferenceDrag } from "./chat/referenceDrag";
 import { isElectron } from "~/env";
 import type { DesktopPreviewOverlay } from "~/previewStateStore";
 import { linkedThreadTitle } from "~/linkedThreadSurface";
@@ -997,6 +998,7 @@ function SortableTabList(props: {
   selectedIds: readonly string[];
   onClearSelection: () => void;
   onMove: RightPanelTabsProps["onMoveSurfaces"];
+  referenceOf: (surface: RightPanelSurface) => DraggedReference | null;
   children: ReactNode;
 }) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
@@ -1014,7 +1016,12 @@ function SortableTabList(props: {
     surfaceIds.findIndex((id) => id === selectedIds[0]),
     selectedIds.length,
   );
+  // A tab dragged out of the strip and onto a chat refers to what it shows.
+  const finishReferenceDrag = useRef<ReturnType<typeof followPointerReferenceDrag> | null>(null);
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    const dropped = finishReferenceDrag.current?.(false);
+    finishReferenceDrag.current = null;
+    if (dropped) return;
     if (!mounted.current || !over) return;
     const activeId = String(active.id);
     const targetId = String(over.id);
@@ -1026,8 +1033,17 @@ function SortableTabList(props: {
       sensors={sensors}
       collisionDetection={closestCenter}
       modifiers={TAB_DRAG_MODIFIERS}
-      onDragStart={({ active }) => {
+      onDragStart={({ active, activatorEvent }) => {
+        const surface = props.surfaces.find((candidate) => candidate.id === active.id);
+        const reference = surface ? props.referenceOf(surface) : null;
+        finishReferenceDrag.current?.(true);
+        finishReferenceDrag.current =
+          reference === null ? null : followPointerReferenceDrag(activatorEvent, reference);
         if (mounted.current && !selectedIds.includes(String(active.id))) props.onClearSelection();
+      }}
+      onDragCancel={() => {
+        finishReferenceDrag.current?.(true);
+        finishReferenceDrag.current = null;
       }}
       onDragEnd={handleDragEnd}
     >
@@ -1771,6 +1787,28 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     };
   };
 
+  const referenceOfSurface = (surface: RightPanelSurface): DraggedReference | null => {
+    const { environmentId } = props;
+    const title = surfaceTitle(surface, props.previewSessions, props.terminalLabelsById, messages);
+    switch (surface.kind) {
+      case "thread": {
+        if (environmentId === null) return null;
+        const { threadId } = surface;
+        const shell = readThreadShell(scopeThreadRef(environmentId, threadId));
+        return { type: "thread", environmentId, threadId, title: shell?.title || title };
+      }
+      case "pull-request":
+      case "issue":
+        return surface.url === undefined ? null : { type: "link", url: surface.url, title };
+      case "file":
+        return surface.attachment
+          ? null
+          : { type: "file", environmentId, path: surface.relativePath };
+      default:
+        return null;
+    }
+  };
+
   return (
     <PreviewPanelShell
       workspaceArea
@@ -1840,6 +1878,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                 selectedIds={selectedIds}
                 onClearSelection={clearSelection}
                 onMove={props.onMoveSurfaces}
+                referenceOf={referenceOfSurface}
               >
                 {props.surfaces.map((surface) => {
                   const previewTabId = previewTabIdOf(surface, props.previewSessions);

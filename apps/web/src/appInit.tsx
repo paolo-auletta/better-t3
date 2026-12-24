@@ -75,6 +75,7 @@ import { environmentShell } from "./state/shell";
 import { startWorkspaceFocus } from "./lib/workspaceFocus";
 import { startI18n, whenLocaleReady } from "./i18n/runtime";
 import { guardDomAgainstPageTranslation } from "./lib/pageTranslationGuard";
+import { startReferenceDrag } from "./components/chat/referenceDrag";
 import { registerOpenFavoriteEditorCommand } from "./components/chat/OpenInPickerShortcut";
 import {
   environmentThreadShells,
@@ -366,6 +367,7 @@ export function startAppServices(): AppRouter {
   installIdleThreadPages();
   startMainAppLocationTracking(router);
   startWorkspaceFocus(router);
+  startReferenceDrag(document);
   startThreadVisitedMigration(appAtomRegistry);
   startSshPasswordPromptQueue();
 

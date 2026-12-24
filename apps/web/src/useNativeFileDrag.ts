@@ -9,11 +9,14 @@ import type { DragEvent } from "react";
 
 import { hostEnvironmentIdAtom } from "./state/primaryEnvironment";
 import { useEnvironmentScope } from "./state/session";
+import { referenceDragProps, rememberDraggedFile } from "./components/chat/referenceDrag";
 import { toastManager } from "./components/ui/toast";
 
 export function useNativeFileDrag(
   environmentId: EnvironmentId | null | undefined,
   resolvePath: () => string | Promise<string>,
+  /** Set where dropping the file on a chat should refer to it, so not in the composer itself. */
+  referencePath?: string,
 ) {
   const m = useMessages();
   const hostEnvironmentId = useAtomValue(hostEnvironmentIdAtom);
@@ -26,6 +29,13 @@ export function useNativeFileDrag(
     canOperate;
   return {
     draggable: enabled || undefined,
+    ...(referencePath === undefined
+      ? {}
+      : referenceDragProps({
+          type: "file",
+          environmentId: environmentId ?? null,
+          path: referencePath,
+        })),
     onDragStart: (event: DragEvent<HTMLElement>) => {
       if (!enabled) return;
       // Electron replaces the HTML drag with a native file drag.
@@ -38,6 +48,7 @@ export function useNativeFileDrag(
         if (released) return;
         const started = await window.desktopBridge?.startFileDrag({ environmentId, path });
         if (!started) throw new Error(m(msg("The file is unavailable on this computer.")));
+        if (referencePath !== undefined) rememberDraggedFile(environmentId, path);
       })().catch((error: unknown) => {
         if (released) return;
         toastManager.add({

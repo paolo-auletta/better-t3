@@ -140,10 +140,8 @@ import {
 import { DEFAULT_COMPOSER_PLACEHOLDER } from "../../composerPlaceholder";
 import { deriveComposerSendState, getAntigravitySendBlockReason } from "../ChatView.logic";
 import { threadHasStarted } from "../../lib/chatThreadActions";
-import {
-  dataTransferHasComposerMention,
-  makeComposerMentionDragHandlers,
-} from "./composerMentionDrag";
+import { workspaceRelativeFilePath } from "@t3tools/shared/path";
+import { type DraggedReference, useReferenceDrop } from "./referenceDrag";
 import { serializeComposerImages } from "./composerImagePersistence";
 import {
   isInsideCollapsedComposerControls,
@@ -264,7 +262,7 @@ import {
 } from "~/lib/composerContextRecords";
 import { rememberCopiedComposerAttachments } from "~/lib/copiedComposerAttachments";
 import { useThreadContextDrop, threadContextDropTargetProps } from "./threadContextDrag";
-import { droppedThreadContextRecord } from "./threadContextDrop.logic";
+import { droppedThreadContextRecord, type ThreadContextDropRef } from "./threadContextDrop.logic";
 import { readThreadShell } from "~/state/entities";
 import { useLinkedEnvironments } from "~/state/peerLinks";
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
@@ -293,7 +291,10 @@ import { FileLinkOpenerContext } from "../files/fileLinkOpener";
 import { openFileLinkFromChat } from "../files/FilePreviewDialog";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { resolveComposerMenuActiveItemId } from "./composerMenuHighlight";
-import { buildPullRequestReferenceContext } from "../pullRequest/pullRequestDetail.logic";
+import {
+  buildLinkReferenceContext,
+  buildPullRequestReferenceContext,
+} from "../pullRequest/pullRequestDetail.logic";
 import { getComposerPromptInjectionState, getComposerReasoningStep } from "./composerProviderState";
 import { readPromptUltrathink } from "./TraitsPicker";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
@@ -424,6 +425,7 @@ export interface ChatComposerHandle {
   focusAtEnd: () => void;
   focusAt: (cursor: number) => void;
   addDroppedFiles: (files: File[]) => void;
+  addDroppedReference: (reference: DraggedReference) => void;
   readonly acceptsNewAttachments: boolean;
   /**
    * Stages files only when this composer belongs to `threadRef`: null for another thread, else
@@ -1466,7 +1468,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const [composerHighlightedSearchKey, setComposerHighlightedSearchKey] = useState<string | null>(
     null,
   );
-  const [isDragOverComposer, setIsDragOverComposer] = useState(false);
   const [isComposerPrimaryActionsCompact, setIsComposerPrimaryActionsCompact] = useState(false);
   const [isComposerModelPickerOpen, setIsComposerModelPickerOpen] = useState(false);
   const isMobileViewport = useMediaQuery("max-sm");
@@ -2038,7 +2039,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     );
     setComposerCursor(cursor);
     resetComposerTrigger(trigger);
-    setIsDragOverComposer(false);
   }
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- observes composer form resizes to switch the footer and primary actions between compact layouts
@@ -4372,31 +4372,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     return setContextInsertionHandler(composerDraftTarget, insertContextReferencesAtCaretStable);
   }, [composerDraftTarget, insertContextReferencesAtCaretStable, setContextInsertionHandler]);
 
-  // Capture drops before the editor; mention handlers own native propagation and moves.
-  const composerMentionDragHandlers = makeComposerMentionDragHandlers({
-    insertMentionAtEnd: (text) =>
-      insertComposerTextAtEndStable(text, { ensureLeadingBoundary: true }),
-    insertPullRequestAtEnd: (pullRequest) => {
-      const comment = buildPullRequestReferenceContext(pullRequest);
-      const inserted = insertComposerTextAtEndStable(
-        `${formatInlineContextReference(reviewCommentContextReference(comment))} `,
-        { ensureLeadingBoundary: true },
-      );
-      if (inserted) {
-        addComposerDraftReviewComment(composerDraftTarget, comment, { appendReference: false });
-      }
-      return inserted;
-    },
-    setDragActive: setIsDragOverComposer,
-    onInsertRejected: () => {
-      toastManager.add({
-        type: "error",
-        title: gt`Unable to add to chat`,
-        description: gt`The composer is busy; try again once it is ready.`,
-      });
-    },
-  });
-
   const attachDroppedThreadFile = useEffectEvent(
     async (file: File) => (await stageComposerAttachments([file])).staged > 0,
   );
@@ -4462,7 +4437,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     },
   );
 
-  useThreadContextDrop(composerFormRef, environmentId, attachmentTargetKey, (refs, isActive) => {
+  const addDroppedThreads = (
+    refs: ReadonlyArray<ThreadContextDropRef>,
+    isActive: () => boolean,
+  ) => {
     if (speechInput.freezesEditor) return;
     const records = refs.flatMap((ref) => {
       // The agent reads a linked machine's thread itself, like the `@` picker's; any other
@@ -4510,26 +4488,60 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     } else {
       addComposerDraftThreadContexts(composerDraftTarget, records);
     }
-  });
-
-  const onComposerMentionDragLeaveCapture = (event: React.DragEvent<HTMLFormElement>) => {
-    if (!dataTransferHasComposerMention(event.dataTransfer.types)) return;
-    event.stopPropagation();
-    const nextTarget = event.relatedTarget;
-    if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) return;
-    setIsDragOverComposer(false);
   };
+  useThreadContextDrop(composerFormRef, environmentId, attachmentTargetKey, addDroppedThreads);
 
-  // Escape can cancel without dragleave; clear highlights on bubbling dragend.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window dragend listener clears the drop highlight when a drag is cancelled without dragleave
-  useEffect(() => {
-    if (!isDragOverComposer) return;
-    const onWindowDragEnd = () => {
-      setIsDragOverComposer(false);
-    };
-    window.addEventListener("dragend", onWindowDragEnd);
-    return () => window.removeEventListener("dragend", onWindowDragEnd);
-  }, [isDragOverComposer]);
+  const addDroppedReviewComment = (comment: ReviewCommentContext): boolean => {
+    const inserted = insertComposerTextAtEndStable(
+      `${formatInlineContextReference(reviewCommentContextReference(comment))} `,
+      { ensureLeadingBoundary: true },
+    );
+    if (inserted) {
+      addComposerDraftReviewComment(composerDraftTarget, comment, { appendReference: false });
+    }
+    return inserted;
+  };
+  const addDroppedMention = (text: string) =>
+    insertComposerTextAtEndStable(`${text} `, { ensureLeadingBoundary: true });
+  const addDroppedReference = (reference: DraggedReference) => {
+    if (reference.type === "thread") {
+      addDroppedThreads([reference], () => attachmentTargetKeyRef.current === attachmentTargetKey);
+      return;
+    }
+    if (
+      reference.type === "file" &&
+      reference.environmentId !== null &&
+      reference.environmentId !== environmentId
+    ) {
+      toastManager.add({
+        type: "error",
+        title: gt`Unable to add to chat`,
+        description: gt`That file is on another machine.`,
+      });
+      return;
+    }
+    const added =
+      reference.type === "pull-request"
+        ? addDroppedReviewComment(buildPullRequestReferenceContext(reference.pullRequest))
+        : reference.type === "link"
+          ? addDroppedReviewComment(buildLinkReferenceContext(reference))
+          : addDroppedMention(
+              reference.type === "mention"
+                ? reference.text
+                : serializeComposerFileLink(
+                    workspaceRelativeFilePath(reference.path, gitCwd) ?? reference.path,
+                  ),
+            );
+    if (added) return;
+    toastManager.add({
+      type: "error",
+      title: gt`Unable to add to chat`,
+      description: gt`The composer is busy; try again once it is ready.`,
+    });
+  };
+  useReferenceDrop(composerFormRef, addDroppedReference);
+  const addDroppedReferenceStable = useStableCallback(addDroppedReference);
+
   const handleInterruptPrimaryAction = () => {
     void onInterrupt();
   };
@@ -4612,6 +4624,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         composerEditorRef.current?.focusAt(cursor);
       },
       addDroppedFiles: addComposerAttachmentsAndFocus,
+      addDroppedReference: addDroppedReferenceStable,
       acceptsNewAttachments: !speechInput.freezesEditor,
       attachFilesToThread: (threadRef, files, options) => {
         if (!composerBelongsToThread(threadRef)) return null;
@@ -5112,22 +5125,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         }
         scheduleComposerCollapseCheck();
       }}
-      onDragEnterCapture={(event) => {
-        if (isInsideRestingComposerControlScope(event.target)) return;
-        composerMentionDragHandlers.onDragEnter(event);
-      }}
-      onDragOverCapture={(event) => {
-        if (isInsideRestingComposerControlScope(event.target)) return;
-        composerMentionDragHandlers.onDragOver(event);
-      }}
-      onDragLeaveCapture={(event) => {
-        if (isInsideRestingComposerControlScope(event.target)) return;
-        onComposerMentionDragLeaveCapture(event);
-      }}
-      onDropCapture={(event) => {
-        if (isInsideRestingComposerControlScope(event.target)) return;
-        composerMentionDragHandlers.onDrop(event);
-      }}
       className="mx-auto w-full min-w-0 max-w-(--chat-content-max-width)"
       data-chat-composer-form="true"
       {...threadContextDropTargetProps()}
@@ -5170,7 +5167,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             className={cn(
               "rounded-2xl transition-[background-color] duration-200",
               "in-data-[thread-context-over]:bg-accent/45 in-data-[thread-context-over]:ring-1 in-data-[thread-context-over]:ring-inset in-data-[thread-context-over]:ring-primary/70",
-              isDragOverComposer ? "bg-accent/45 ring-1 ring-inset ring-primary/70" : null,
               projectSelectionRequired ? "opacity-75" : null,
               composerProviderState.composerSurfaceClassName,
             )}

@@ -2,6 +2,7 @@ import { SubagentIcon } from "~/icons/lucideReplacement";
 import { useAtomValue } from "@effect/atom-react";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
+import { referenceDragProps } from "./referenceDrag";
 import { ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { ThreadDetailsSideChatRow } from "./ThreadDetailsSideChatRow";
@@ -376,7 +377,16 @@ function RemoteSubagentRow(props: {
               size="sm"
               variant="ghost"
               part="row"
-              {...(opener ? trigger(opener.open, { panel: opener.mode === "linked" }) : {})}
+              {...(opener
+                ? trigger(opener.open, {
+                    panel: opener.mode === "linked",
+                    reference: {
+                      environmentId: remoteChild.environmentId,
+                      threadId: remoteChild.threadId,
+                      title,
+                    },
+                  })
+                : {})}
             />
           }
         >
@@ -993,10 +1003,14 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
     const project = projects.find((project) => project.id === childThread?.projectId);
     const isSideChat = node?.thread?.lineage.sideChat === true && !isParent;
     const hint = relationshipHint(edge, props.threadId, isSideChat, m);
+    const reference = { environmentId: props.environmentId, threadId, title: threadTitle };
     const openProps =
       isSideChat || (isSubagent && !isParent)
-        ? trigger((intent) => openSideThreadRow(threadId, intent))
-        : { onClick: () => openThread(threadId) };
+        ? trigger((intent) => openSideThreadRow(threadId, intent), { reference })
+        : {
+            onClick: () => openThread(threadId),
+            ...referenceDragProps({ type: "thread", ...reference }),
+          };
     if (isSideChat) {
       return (
         <ThreadDetailsSideChatRow
@@ -1094,6 +1108,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
     if (workflowGroup && agent) {
       return (
         <ThreadLineageWorkflowRow
+          environmentId={props.environmentId}
           key={threadId}
           group={workflowGroup}
           providerInstanceId={agent.providerInstanceId}

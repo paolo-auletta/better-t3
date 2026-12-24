@@ -76,6 +76,7 @@ import {
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
+import { type DraggedReference, referenceDragProps } from "./referenceDrag";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { textDirection } from "~/textDirection";
 import {
@@ -551,6 +552,23 @@ export function ThreadDetailsPrRow({
       </SharedTooltipTrigger>
     ) : null;
 
+  const dragged: DraggedReference | null =
+    detail !== null
+      ? {
+          type: "pull-request",
+          pullRequest: {
+            number: detail.number,
+            title: detail.title,
+            url: detail.url,
+            headBranch: detail.headBranch,
+            baseBranch: detail.baseBranch,
+            state: detail.state,
+            isDraft: detail.isDraft,
+          },
+        }
+      : pr === null
+        ? null
+        : { type: "link", url: pr.url, title: `#${number} ${pr.title}` };
   const openRow = (text: string, part: "row" | "primary" | "title") => (
     <SharedTooltipTrigger
       {...rowTooltip}
@@ -565,6 +583,7 @@ export function ThreadDetailsPrRow({
           onFocus={preloadPullRequestDetailPanel}
           onClick={onOpen}
           onAuxClick={onOpen}
+          {...(dragged === null ? {} : referenceDragProps(dragged))}
         />
       }
     >

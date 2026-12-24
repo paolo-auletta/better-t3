@@ -35,6 +35,7 @@ import {
   THREAD_DETAILS_PANEL_ITEM_META_CLASS,
 } from "./threadDetailsPanelStyles";
 import { preloadIssueDetailPanel } from "./rightPanelSurfacePreload";
+import { referenceDragProps } from "./referenceDrag";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 function LinkedIssueRow({
@@ -63,6 +64,7 @@ function LinkedIssueRow({
   const Icon = state?.Icon ?? IssueGlyph.issue;
   const title = detail?.title ?? link.title;
   const anchorProps = {
+    ...referenceDragProps({ type: "link", url: link.url, title }),
     href: link.url,
     target: "_blank",
     rel: "noopener noreferrer",

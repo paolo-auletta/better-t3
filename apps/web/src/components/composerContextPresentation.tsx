@@ -33,6 +33,7 @@ import {
   type AttachmentUploadState,
 } from "~/lib/attachmentUploadState";
 import { useAttachmentUploadProgress } from "~/hooks/useAttachmentUploadProgress";
+import { IssueGlyph } from "~/components/issue/issuePresentation";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import {
   fileContextReference,
@@ -40,6 +41,7 @@ import {
   isPullRequestSummaryContext,
   previewAnnotationContextId,
   previewAnnotationContextLabel,
+  isIssueReferenceContext,
   pullRequestContextDisplayState,
   pullRequestContextKindLabel,
   reviewCommentContextId,
@@ -384,11 +386,14 @@ function ReviewCommentContextChip(props: {
 }) {
   const messages = useMessages();
   const isFileQuote = !props.isPullRequest && isFileQuoteReviewComment(props.record);
+  const isIssue = isIssueReferenceContext(props.record);
   return (
     <ContextChip
       icon={
         props.isPullRequest ? (
           <PullRequestGlyph.pullRequest />
+        ) : isIssue ? (
+          <IssueGlyph.issue />
         ) : isFileQuote ? (
           <QuoteIcon />
         ) : (
@@ -399,9 +404,11 @@ function ReviewCommentContextChip(props: {
       kindLabel={
         props.isPullRequest
           ? pullRequestContextKindLabel(props.record, messages)
-          : isFileQuote
-            ? msg("File excerpt")
-            : msg("Review comment")
+          : isIssue
+            ? msg("Issue")
+            : isFileQuote
+              ? msg("File excerpt")
+              : msg("Review comment")
       }
       details={<ComposerReviewCommentDetails comment={props.record} />}
       detailsMode={props.detailsMode}
