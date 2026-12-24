@@ -1617,10 +1617,9 @@ export const BookOpenIcon = solidIcon("lucide-book-open", pierreBookOpen);
 export const BookmarkIcon = solidIcon("lucide-bookmark", pierreBookmark, {
   filled: pierreBookmarkFill,
 });
-/** Not one of Lucide's: one agent with another behind it. */
+/** Not one of Lucide's: agents working side by side. */
 export const SubagentIcon = lineIcon("t3-subagent", [
-  ["circle", { cx: "5.5", cy: "8", r: "4.5" }],
-  ["path", { d: "M9 3.75a4.5 4.5 0 1 1 0 8.5" }],
+  ["path", { d: "M1.75 3.5h8.5M5.75 8h8.5M1.75 12.5h6.5" }],
 ]);
 export const BotIcon = solidIcon("lucide-bot", pierreAgent);
 export { BotIcon as Bot };
