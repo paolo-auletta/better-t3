@@ -90,11 +90,23 @@
 [data-activity="inner"]:has([data-dock-speech]) > [data-dock-face]:has([data-thread-status]) {
   display: none;
 }
+/* Open, the pill fits its whole label and Stop, and is never narrower than it was closed. */
 [data-thread-status][data-expanded] {
-  width: min(308px, 100cqi);
+  --open-width: 308px;
+  width: max-content;
+  min-width: min(max(var(--open-width), var(--closed-width, 0px)), 100cqi);
+  max-width: 100cqi;
 }
 [data-thread-status][data-expanded="wide"] {
-  width: min(352px, 100cqi);
+  --open-width: 352px;
+}
+/* Beside Stop, the label lines up with the rows above it. */
+[data-thread-status][data-expanded] [data-activity="main"]:not(:only-child) {
+  justify-content: start;
+}
+/* A long command or title in the details is cut off instead of widening the pill. */
+[data-thread-status] > [data-activity="details"] {
+  contain: inline-size;
 }
 [data-dock-card][data-open] {
   width: min(464px, 100cqi);

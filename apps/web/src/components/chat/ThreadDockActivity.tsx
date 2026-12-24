@@ -10,7 +10,7 @@ import type { EnvironmentId, RunId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT, useMessages } from "gt-react";
 import { CheckIcon, CircleAlertIcon, FileDiffIcon, TerminalIcon } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from "react";
 
 import { tickTextContent } from "~/lib/tickTextContent";
 import { useQuietThreadVisibleTurnItemsValue } from "../../state/entities";
@@ -108,6 +108,7 @@ export function ThreadDockActivityFace({
   const m = useMessages();
   const ref = useRef<HTMLDivElement>(null);
   const [toggled, setToggled] = useState(false);
+  const [closedWidth, setClosedWidth] = useState(0);
   const trigger = useSideThreadTrigger();
   const { agents, changes } = activity;
   const windowsHost = useAtomValue(
@@ -191,6 +192,7 @@ export function ThreadDockActivityFace({
             : ""
           : undefined
       }
+      style={{ "--closed-width": `${closedWidth}px` } as CSSProperties}
     >
       {open ? (
         <div data-activity="details">
@@ -303,7 +305,10 @@ export function ThreadDockActivityFace({
           data-activity="main"
           disabled={!detail}
           aria-expanded={detail ? open : undefined}
-          onClick={() => setToggled(!open)}
+          onClick={() => {
+            if (!open) setClosedWidth(ref.current?.offsetWidth ?? 0);
+            setToggled(!open);
+          }}
         >
           {!done ? (
             <TraceSignal
