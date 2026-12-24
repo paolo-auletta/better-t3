@@ -54,7 +54,7 @@ fi
 cat >"$HOME/.local/bin/t3-frontend" <<EOF
 #!/bin/bash
 # Switches T3 Code between your fork and the standard frontend. No argument toggles.
-#   t3-frontend [toggle|custom|standard|maria|status]
+#   t3-frontend [toggle|custom|standard|status]
 exec $(printf %q "$NODE_BIN") $(printf %q "$SWITCH") "\${1:-toggle}"
 EOF
 chmod 755 "$HOME/.local/bin/t3-frontend"

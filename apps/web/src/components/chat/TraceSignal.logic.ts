@@ -1,7 +1,15 @@
 import type { WorkEntryIconName } from "@t3tools/client-runtime/work-log/entry-icon";
 import type { WorkLogPresentationEntry } from "@t3tools/client-runtime/work-log/presentation";
 
-export type TracePattern = "think" | "look" | "work" | "wait" | "command" | "group";
+export type TracePattern =
+  | "think"
+  | "look"
+  | "work"
+  | "wait"
+  | "command"
+  | "group"
+  | "stop"
+  | "done";
 
 export function tracePattern(icon: WorkEntryIconName): TracePattern {
   switch (icon) {

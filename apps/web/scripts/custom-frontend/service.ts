@@ -1,7 +1,7 @@
 // oxlint-disable effecttsgo/node-builtin-import -- A tiny always-on Node service run by launchd, outside the Effect runtime.
 /**
  * Serves the sidebar's GitHub calendar (GET /github-contributions.json) and the frontend switch
- * (GET /frontend, POST /frontend/{toggle[/standard|/maria],custom,standard,maria}) to the desktop app's pages only.
+ * (GET /frontend, POST /frontend/{toggle,custom,standard}) to the desktop app's pages only.
  */
 import * as NodeHttp from "node:http";
 
@@ -74,14 +74,11 @@ const server = NodeHttp.createServer((req, res) => {
   }
   const action =
     req.method === "POST"
-      ? /^\/frontend\/(toggle(?:\/(?:standard|maria))?|custom|standard|maria)$/.exec(
-          path ?? "",
-        )?.[1]
+      ? /^\/frontend\/(toggle|custom|standard)$/.exec(path ?? "")?.[1]
       : undefined;
   if (action) {
     try {
-      const [verb, other] = action.split("/") as [string, ("standard" | "maria")?];
-      const mode = verb === "toggle" ? toggle(other) : use(verb as FrontendMode);
+      const mode = action === "toggle" ? toggle() : use(action as FrontendMode);
       json(200, JSON.stringify({ mode }));
     } catch (error) {
       console.warn(`[frontend] ${String(error)}`);

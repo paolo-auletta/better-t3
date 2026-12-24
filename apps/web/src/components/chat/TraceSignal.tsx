@@ -5,7 +5,7 @@ import { busyLight, type TracePattern } from "./TraceSignal.logic";
 // `live` is each cell's phase in a cycle, in reading order; null leaves a quiet cell.
 // `rest` marks the cells that stay lit once the work is done.
 const patterns: Record<
-  Exclude<TracePattern, "command"> | "stop" | "busy",
+  Exclude<TracePattern, "command"> | "busy",
   { live: ReadonlyArray<number | null>; rest: ReadonlyArray<0 | 1> }
 > = {
   think: { live: [0, 1, 2, 7, null, 3, 6, 5, 4], rest: [1, 0, 1, 0, 1, 0, 1, 0, 1] },
@@ -13,6 +13,8 @@ const patterns: Record<
   work: { live: [6, 6, 6, 3, 3, 3, 0, 0, 0], rest: [0, 1, 0, 1, 1, 1, 0, 1, 0] },
   group: { live: [], rest: [1, 0, 0, 1, 1, 0, 1, 1, 1] },
   stop: { live: [], rest: [0, 0, 0, 1, 1, 1, 0, 0, 0] },
+  // A check mark.
+  done: { live: [], rest: [0, 0, 1, 1, 0, 1, 0, 1, 0] },
   // Its light comes from busyLight; this is how it stands without motion.
   busy: { live: [], rest: [0, 1, 0, 1, 1, 1, 0, 1, 0] },
   wait: { live: [5, 3, 5, 3, 0, 3, 5, 3, 5], rest: [0, 0, 0, 0, 1, 0, 0, 0, 0] },
@@ -80,7 +82,7 @@ export function TraceSignal({
   live = false,
   className,
 }: {
-  pattern: TracePattern | "stop" | "busy";
+  pattern: TracePattern | "busy";
   live?: boolean;
   className?: string | undefined;
 }) {

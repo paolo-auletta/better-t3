@@ -1,14 +1,15 @@
 import { isIndefiniteSnooze, snoozeWakeLabel } from "@t3tools/client-runtime/state/thread-settled";
 import { useGT, useMessages } from "gt-react";
-import { AlarmClockIcon, CheckCircle2Icon } from "lucide-react";
-import type { ReactNode } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
-import { InlineButton } from "../ui/button";
+import { Button } from "../ui/button";
+import { TraceSignal } from "./TraceSignal";
+import type { TracePattern } from "./TraceSignal.logic";
 
+/** The thread's state after its last message, in the size and columns of a work row. */
 export function ThreadStatusLine(props: {
-  readonly icon: ReactNode;
+  readonly pattern: TracePattern;
   readonly label: string;
   readonly actionLabel: string;
   readonly actionDisabled?: boolean;
@@ -19,14 +20,21 @@ export function ThreadStatusLine(props: {
   return (
     <div
       data-chat-thread-status-line="true"
-      className="mx-auto flex w-full min-w-0 max-w-(--chat-content-max-width) items-center gap-1.5 px-1 pb-2 text-muted-foreground text-xs [&_svg]:size-3.5 [&_svg]:shrink-0"
+      className="mx-auto flex w-full min-w-0 max-w-(--chat-content-max-width) items-center gap-1.5 ps-0.5 pb-2 text-sm leading-6 text-secondary-label"
     >
-      {props.icon}
+      <span aria-hidden className="flex w-4.5 shrink-0">
+        <TraceSignal pattern={props.pattern} />
+      </span>
       <span className="min-w-0 truncate">{props.label}</span>
-      <span aria-hidden="true">·</span>
-      <InlineButton disabled={props.actionDisabled} onClick={props.onAction}>
+      <Button
+        className="ms-auto"
+        size="xs"
+        variant="ghost-muted"
+        disabled={props.actionDisabled}
+        onClick={props.onAction}
+      >
         {props.actionLabel}
-      </InlineButton>
+      </Button>
     </div>
   );
 }
@@ -50,7 +58,7 @@ export function SnoozedThreadStatusLine(props: {
       : null;
   return (
     <ThreadStatusLine
-      icon={<AlarmClockIcon />}
+      pattern="wait"
       label={
         snoozeWake
           ? gt`Snoozed, ${{ remaining: snoozeWake }} left`
@@ -76,7 +84,7 @@ export function SettledThreadStatusLine(props: {
   const nowMs = Date.parse(`${nowMinute}:00.000Z`);
   return (
     <ThreadStatusLine
-      icon={<CheckCircle2Icon />}
+      pattern="done"
       label={
         props.settledAt
           ? gt`Settled ${{ time: formatRelativeTimeLabel(props.settledAt, messages, nowMs) }}`

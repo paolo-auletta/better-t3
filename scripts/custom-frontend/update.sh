@@ -48,7 +48,7 @@ version=$(defaults read "$APP/Contents/Info" CFBundleShortVersionString 2>/dev/n
 tag="v$version"
 installed="$STATE/frontend"
 case "$(cat "$STATE/mode" 2>/dev/null)" in
-  standard | maria) installed="$STATE/builds/custom" ;;
+  standard) installed="$STATE/builds/custom" ;;
 esac
 if [ "$FORCE" = 0 ] && [ "$(cut -d' ' -f1 "$STATE/built" 2>/dev/null)" = "$tag" ] &&
   [ -f "$installed/index.html" ]; then exit 0; fi
