@@ -274,10 +274,6 @@ button[data-activity="main"]::before {
 button[data-activity="main"]:enabled:hover::before {
   opacity: 1;
 }
-/* A closing frame has no bar yet to fill. */
-[data-activity="frame"]:has(> [data-dock-ghost]) button[data-activity="main"]::before {
-  opacity: 0;
-}
 button[data-activity="main"]:enabled,
 [data-activity="arrow"],
 [data-activity="row"]:not(:disabled) {
