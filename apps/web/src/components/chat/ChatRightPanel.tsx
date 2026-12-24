@@ -13,6 +13,7 @@ type ChatRightPanelProps = Omit<
   | "previewSessions"
   | "desktopByTabId"
   | "previewRuntimeTabId"
+  | "panelThreadRef"
   | "widthStorageKey"
 > & {
   readonly threadRef: ScopedThreadRef;
@@ -52,6 +53,7 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
     return (
       <RightPanelTabs
         {...tabs}
+        panelThreadRef={threadRef}
         mode="inline"
         maximized={maximized}
         inlineSize={inlineSize}
@@ -69,6 +71,7 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
     >
       <RightPanelTabs
         {...tabs}
+        panelThreadRef={threadRef}
         mode="sheet"
         inlineSize={inlineSize}
         layoutControls={layoutControls}

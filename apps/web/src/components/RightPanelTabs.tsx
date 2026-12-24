@@ -13,7 +13,7 @@ import {
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
 import { Atom } from "effect/reactivity";
-import { useProjects, useServerConfigs } from "~/state/entities";
+import { readThreadShell, useProjects, useServerConfigs } from "~/state/entities";
 import { environmentThreadShells } from "~/state/threads";
 import type {
   ContextMenuItem,
@@ -24,6 +24,7 @@ import type {
   PullRequestState,
   ResolvedKeybindingsConfig,
   ThreadId,
+  ScopedThreadRef,
 } from "@t3tools/contracts";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabelsCopy";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
@@ -89,6 +90,7 @@ import {
 } from "~/keybindings";
 import { readLocalApi } from "~/localApi";
 import { useStableCallback } from "~/hooks/useStableCallback";
+import { useSideChatTabActions } from "~/components/chat/useSideChatTabActions";
 import { Button } from "~/components/ui/button";
 import { AndroidIcon, AppleIcon } from "~/components/Icons";
 import { Kbd } from "~/components/ui/kbd";
@@ -152,6 +154,8 @@ export interface RightPanelTabsProps {
   selectionScope?: string | null;
   surfaces: readonly RightPanelSurface[];
   environmentId: EnvironmentId | null;
+  /** The thread the panel belongs to, which its side chat tabs can be added to. */
+  panelThreadRef?: ScopedThreadRef | undefined;
   activeSurfaceId: string | null;
   pendingSurfaceIds: ReadonlySet<string>;
   previewSessions: Readonly<Record<string, PreviewSessionSnapshot>>;
@@ -258,6 +262,8 @@ const SURFACE_UNAVAILABLE_HINTS = {
 } as const;
 
 type TabContextMenuAction =
+  | "add-to-chat"
+  | "delete-side-chat"
   | "open-in-main-view"
   | "keep-open"
   | "rename"
@@ -820,6 +826,8 @@ function sideChatTabState(shell: EnvironmentThreadShell | null) {
 const NO_THREAD_SHELL = Atom.make<EnvironmentThreadShell | null>(null);
 const selectIsSubagentTab = (shell: EnvironmentThreadShell | null) =>
   shell !== null && shell.lineage.sideChat !== true;
+const selectIsSideChatTab = (shell: EnvironmentThreadShell | null) =>
+  shell?.lineage.sideChat === true;
 const selectSideChatTabTitle = (shell: EnvironmentThreadShell | null) =>
   shell === null
     ? null
@@ -1104,6 +1112,7 @@ function RightPanelTab(
   const sideChatTitle = useAtomValue(sideChatShellAtom, selectSideChatTabTitle);
   const title = sideChatTitle ?? props.title;
   const sideChatState = useAtomValue(sideChatShellAtom, sideChatTabState);
+  const isSideChat = useAtomValue(sideChatShellAtom, selectIsSideChatTab);
   const subagentsTabState =
     surface.kind !== "subagents" ||
     props.subagentsStatus === null ||
@@ -1253,7 +1262,9 @@ function RightPanelTab(
       ref={setNodeRef}
       style={{ transform: translation, transition }}
       className={cn(
-        "cursor-pointer group/tab relative isolate flex h-6 max-w-36 shrink-0 items-center gap-0.5 rounded-md pr-2 pl-1.5 text-xs",
+        "cursor-pointer group/tab relative isolate flex h-6 shrink-0 items-center gap-1 rounded-md pr-2 pl-1.5 text-xs",
+        // The open side chat has no other title, so its tab shows more of it.
+        props.active && isSideChat ? "max-w-60" : "max-w-36",
         props.ownsDesktopTitleBar && "[-webkit-app-region:no-drag]",
         props.active
           ? "bg-accent text-foreground"
@@ -1278,6 +1289,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const messages = useMessages();
   const focusedSurface = props.surfaces.find((surface) => surface.id === props.activeSurfaceId);
   const ownsDesktopTitleBar = isElectron && props.mode === "inline";
+  const sideChatActions = useSideChatTabActions(props.environmentId);
   const browserProfiles = useBrowserDefaults().profiles;
   const { resolvedTheme } = useTheme();
   const tabListRef = useRef<HTMLDivElement>(null);
@@ -1502,7 +1514,22 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     const surfaceIndex = props.surfaces.findIndex((entry) => entry.id === surface.id);
     if (surfaceIndex < 0) return;
 
+    const { panelThreadRef } = props;
+    const threadShell =
+      surface.kind === "thread" && panelThreadRef
+        ? readThreadShell(scopeThreadRef(panelThreadRef.environmentId, surface.threadId))
+        : null;
+    const sideChatShell = threadShell?.lineage.sideChat === true ? threadShell : null;
+
     const items: ContextMenuItem<TabContextMenuAction>[] = [];
+    if (sideChatShell) {
+      items.push({
+        id: "add-to-chat",
+        label: gt`Add to chat`,
+        // Closing an unused side chat deletes it, which would leave the link unreadable.
+        disabled: sideChatShell.latestUserMessageAt === null,
+      });
+    }
     if ((surface.kind === "thread" || surface.kind === "linked-thread") && props.onOpenInMainView) {
       items.push({ id: "open-in-main-view", label: gt`Open in main view` });
     }
@@ -1554,6 +1581,15 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         disabled: props.surfaces.length === 0,
       },
     );
+    if (sideChatShell) {
+      items.push({
+        id: "delete-side-chat",
+        label: gt`Delete side chat`,
+        destructive: true,
+        separatorBefore: true,
+        disabled: !sideChatActions.canDelete,
+      });
+    }
 
     const action = await api.contextMenu.show(
       items,
@@ -1561,6 +1597,16 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       contextMenuSourceOf(event),
     );
     switch (action) {
+      case "add-to-chat":
+        if (surface.kind === "thread" && panelThreadRef) {
+          sideChatActions.addToChat(panelThreadRef, surface);
+        }
+        break;
+      case "delete-side-chat":
+        if (surface.kind === "thread" && panelThreadRef) {
+          await sideChatActions.deleteSideChat(panelThreadRef, surface);
+        }
+        break;
       case "open-in-main-view":
         if (surface.kind === "thread" || surface.kind === "linked-thread") {
           props.onOpenInMainView?.(surface);
