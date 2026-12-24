@@ -20,6 +20,7 @@ import { InlineButton } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
 import { AgentElapsed } from "./AgentElapsed";
+import { useCloseOnOutsidePress } from "./StatusDockCard";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { liveWorkEntryLabel } from "./MessagesTimeline.logic";
 import { type ThreadDockStep, threadDockStep } from "./ThreadDockActivity.logic";
@@ -145,21 +146,7 @@ export function ThreadDockActivityFace({
     (activity.working && agents.length > 0) ||
     (done && agents.length > 0);
   const open = toggled && detail;
-  const closeOnOutsidePress = useEffectEvent((event: PointerEvent) => {
-    const target = event.target;
-    if (!(target instanceof Element)) return;
-    if (ref.current?.closest('[data-activity="frame"]')?.contains(target)) return;
-    // Its own tooltips render in portals.
-    if (target.closest("[data-base-ui-portal]")) return;
-    setToggled(false);
-  });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listens for presses outside the open panel
-  useEffect(() => {
-    const ownerDocument = ref.current?.ownerDocument;
-    if (!open || !ownerDocument) return;
-    ownerDocument.addEventListener("pointerdown", closeOnOutsidePress, true);
-    return () => ownerDocument.removeEventListener("pointerdown", closeOnOutsidePress, true);
-  }, [open]);
+  useCloseOnOutsidePress(ref, open, () => setToggled(false));
 
   const runAgents = activity.working || done ? agents : [];
   const openThread = activity.onOpenThread;
@@ -181,6 +168,10 @@ export function ThreadDockActivityFace({
       : agents.length === 1
         ? gt`1 agent`
         : gt`${{ count: agents.length }} agents`;
+  const stop = open && waiting && !activity.working ? activity.background : null;
+  const stopLabel = stop?.stopping
+    ? gt`Stopping...`
+    : gt({ context: "verb, stops background work" })`Stop`;
   return (
     <div
       ref={ref}
@@ -300,6 +291,12 @@ export function ThreadDockActivityFace({
         </div>
       ) : null}
       <div data-activity="summary">
+        {/* As wide as Stop, so the label stays centered while the pill opens around it. */}
+        {stop ? (
+          <span aria-hidden className="invisible shrink-0 ps-3">
+            {stopLabel}
+          </span>
+        ) : null}
         <button
           type="button"
           data-activity="main"
@@ -361,16 +358,10 @@ export function ThreadDockActivityFace({
             />
           ) : null}
         </button>
-        {open && waiting && !activity.working && activity.background ? (
+        {stop ? (
           <span className="flex shrink-0 items-center pe-3">
-            <InlineButton
-              tone="muted"
-              disabled={activity.background.stopDisabled}
-              onClick={activity.background.onStop}
-            >
-              {activity.background.stopping
-                ? gt`Stopping...`
-                : gt({ context: "verb, stops background work" })`Stop`}
+            <InlineButton tone="muted" disabled={stop.stopDisabled} onClick={stop.onStop}>
+              {stopLabel}
             </InlineButton>
           </span>
         ) : null}

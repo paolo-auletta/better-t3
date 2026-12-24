@@ -90,7 +90,7 @@ export function ThreadStatusDock({
   environmentId: EnvironmentId;
   threadRef: ScopedThreadRef | null;
   questionHostRef: Ref<HTMLDivElement>;
-  /** Where the composer puts its own news: notices first, dictation closest to the editor. */
+  /** Where the composer puts its own news, which takes turns with the rest in the one pill. */
   noticeHostRef: Ref<HTMLDivElement>;
   speechHostRef: Ref<HTMLDivElement>;
   /** Out of the layout, for the centered composer of an empty chat, which must not move. */
@@ -250,6 +250,7 @@ export function ThreadStatusDock({
             <div data-dock-face="">
               <DockFace leaving={!visible && !faded}>{content}</DockFace>
             </div>
+            <div ref={noticeHostRef} data-dock-notice-host="" />
             <div ref={speechHostRef} />
           </div>
           <button
@@ -264,7 +265,6 @@ export function ThreadStatusDock({
           </button>
         </div>
       </div>
-      <div ref={noticeHostRef} className="flex flex-col gap-1.5 not-empty:pb-2" />
     </div>
   );
 }

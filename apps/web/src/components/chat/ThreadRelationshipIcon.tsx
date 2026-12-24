@@ -75,6 +75,12 @@ export function ThreadRelationshipIcon({
     ? providerEntries.find((candidate) => candidate.instanceId === provider?.instanceId)
     : undefined;
   const showInstanceBadge = entry !== undefined && shouldShowInstanceBadge(entry, providerEntries);
+  const dot =
+    status !== null && ["running", "in_progress", "pending", "waiting"].includes(status)
+      ? "bg-info"
+      : status === "failed" || status === "error"
+        ? "bg-destructive"
+        : null;
   return (
     <span className="relative inline-flex h-4 min-w-4 shrink-0 items-center justify-center">
       {driver ? (
@@ -92,23 +98,17 @@ export function ThreadRelationshipIcon({
       ) : (
         <FallbackIcon className={iconClassName} />
       )}
-      <span
-        className={cn(
-          "absolute left-3 size-2 rounded-full border-2 border-card",
-          anyInstanceBadge ? "-top-1" : "-bottom-1",
-          status === "running" ||
-            status === "in_progress" ||
-            status === "pending" ||
-            status === "waiting"
-            ? "bg-info"
-            : status === "failed" || status === "error"
-              ? "bg-destructive"
-              : status === "completed"
-                ? "bg-success"
-                : "bg-muted-foreground/45",
-        )}
-        aria-hidden="true"
-      />
+      {/* Only what is at work or went wrong is marked; the rest is simply there. */}
+      {dot ? (
+        <span
+          className={cn(
+            "absolute left-3 size-2 rounded-full border-2 border-card",
+            anyInstanceBadge ? "-top-1" : "-bottom-1",
+            dot,
+          )}
+          aria-hidden="true"
+        />
+      ) : null}
     </span>
   );
 }

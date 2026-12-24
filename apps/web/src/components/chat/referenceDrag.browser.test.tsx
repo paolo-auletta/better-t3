@@ -1,15 +1,20 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useRef } from "react";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../../test/render";
 import {
   type DraggedReference,
+  followPointerFileDrag,
   referenceDragProps,
   startReferenceDrag,
   useReferenceDrop,
 } from "./referenceDrag";
-import { threadContextDropTargetProps, threadContextDropZoneProps } from "./threadContextDrag";
+import {
+  threadContextDropTargetProps,
+  threadContextDropZoneProps,
+  useThreadContextDragGhost,
+} from "./threadContextDrag";
 
 const THREAD: DraggedReference = {
   type: "thread",
@@ -68,4 +73,53 @@ it("adds a dragged chat or issue to the message, dropped anywhere on the chat", 
     { type: "link", url: "https://github.com/acme/app/issues/12", title: "Crash on start" },
   ]);
   expect(find("[data-zone]").hasAttribute("data-thread-context-over")).toBe(false);
+});
+
+it("carries a file as the app's chip until the pointer leaves the window", async () => {
+  function Chip() {
+    return <output>{useThreadContextDragGhost()?.title}</output>;
+  }
+  const received: Array<DraggedReference> = [];
+  const onLeave = vi.fn();
+  await using screen = await render(
+    <>
+      <Chat received={received} />
+      <Chip />
+    </>,
+  );
+  const file = {
+    type: "file",
+    environmentId: EnvironmentId.make("environment-local"),
+    path: "docs/plan.md",
+  } as const;
+  const over = screen.container.querySelector("[data-over]")!;
+  const { left, top } = over.getBoundingClientRect();
+  const point = (type: string, x: number) =>
+    over.dispatchEvent(
+      new PointerEvent(type, { bubbles: true, clientX: x, clientY: top + 2, buttons: 1 }),
+    );
+  const start = () =>
+    screen.container
+      .querySelector("[data-source=page]")!
+      .addEventListener("dragstart", (event) => followPointerFileDrag(event, file, true, onLeave), {
+        once: true,
+      });
+  const chip = screen.getByRole("status");
+
+  start();
+  fire(screen.container.querySelector("[data-source=page]")!, "dragstart", new DataTransfer());
+  point("pointermove", left + 2);
+  await expect.element(chip).toHaveTextContent("plan.md");
+  point("pointerup", left + 2);
+  expect(received).toEqual([file]);
+  expect(onLeave).not.toHaveBeenCalled();
+
+  start();
+  fire(screen.container.querySelector("[data-source=page]")!, "dragstart", new DataTransfer());
+  point("pointermove", left + 2);
+  point("pointermove", -5);
+  expect(onLeave).toHaveBeenCalledOnce();
+  await expect.element(chip).toHaveTextContent("");
+  point("pointerup", left + 2);
+  expect(received).toHaveLength(1);
 });

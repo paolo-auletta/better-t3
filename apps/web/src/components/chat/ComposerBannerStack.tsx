@@ -1,12 +1,13 @@
 import { useGT } from "gt-react";
-import { InfoIcon } from "lucide-react";
+import { ChevronDownIcon, InfoIcon } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { ComposerBanner, type ComposerBannerVariant } from "./ComposerBanner";
 import { cn } from "~/lib/utils";
-import { DOCK_SURFACE_CLASS } from "./StatusDockCard";
+import { HELD_COMPOSER_SEND_BANNER_ID } from "./ComposerHeldSendBanner";
+import { DOCK_SURFACE_CLASS, useCloseOnOutsidePress } from "./StatusDockCard";
 import { observeResize } from "~/lib/observeResize";
 
 /**
@@ -26,6 +27,10 @@ export interface ComposerBannerStackItem {
   readonly actions?: ReactNode;
   readonly dismissLabel?: string;
   readonly onDismiss?: () => void;
+  /** Drawn instead of the icon, text and actions, such as the read-aloud controls. */
+  readonly face?: ReactNode;
+  /** A standing fact, which never takes the pill from what the thread is doing. */
+  readonly passive?: boolean;
 }
 
 const GROUPS = ["environment", "attention"] as const;
@@ -33,18 +38,19 @@ const GROUPS = ["environment", "attention"] as const;
 const FADE_IN =
   "transition-opacity duration-150 ease-out starting:opacity-0 motion-reduce:transition-none";
 
+const inGroupOrder = (items: ReadonlyArray<ComposerBannerStackItem>) =>
+  GROUPS.flatMap((group) => items.filter((item) => (item.group ?? "attention") === group));
+
 /**
- * Notices about sending from this composer, each a pill like the one that says what the thread is
- * doing, centered one under the other.
+ * Notices where there is no status pill, such as an empty chat or a read-only one, each in a pill
+ * of its own.
  */
 export function ComposerBannerStack({
   items,
 }: {
   readonly items: ReadonlyArray<ComposerBannerStackItem>;
 }) {
-  return GROUPS.flatMap((group) =>
-    items.filter((item) => (item.group ?? "attention") === group),
-  ).map((item) => (
+  return inGroupOrder(items).map((item) => (
     <div key={item.id} data-composer-banner-stack="true" className={cn("flex", FADE_IN)}>
       <NoticePill item={item} />
     </div>
@@ -165,73 +171,175 @@ const NOTICE_ICON_COLOR = {
   error: "text-destructive",
 } satisfies Record<ComposerBannerVariant, string>;
 
-/** A notice in the pill the thread's own status uses, which grows for one that lists more below. */
-function NoticePill({ item }: { readonly item: ComposerBannerStackItem }) {
+/** A notice's icon and text, which give way before its actions do. */
+function NoticeLabel({ item }: { readonly item: ComposerBannerStackItem }) {
   const gt = useGT();
-  const hasActions = Boolean(item.actions) || item.onDismiss !== undefined;
+  return (
+    <>
+      <span
+        aria-hidden
+        className={cn(
+          "flex shrink-0 items-center [&>svg]:size-3.5",
+          NOTICE_ICON_COLOR[item.variant],
+        )}
+      >
+        {item.icon}
+      </span>
+      <NoticeText
+        detailsLabel={
+          typeof item.title === "string"
+            ? gt`Show full title: ${{ title: item.title }}`
+            : gt`Show title details`
+        }
+        className="min-w-0 truncate font-medium"
+      >
+        {item.title}
+      </NoticeText>
+      {item.description ? (
+        <NoticeText
+          detailsLabel={
+            typeof item.title === "string"
+              ? gt`Show details: ${{ title: item.title }}`
+              : gt`Show notice details`
+          }
+          // Gives way before the title does.
+          className="min-w-0 shrink-[99] truncate font-normal text-muted-foreground max-sm:sr-only"
+        >
+          {item.description}
+        </NoticeText>
+      ) : null}
+    </>
+  );
+}
+
+function NoticeActions({ item }: { readonly item: ComposerBannerStackItem }) {
+  const gt = useGT();
+  if (!item.actions && item.onDismiss === undefined) return null;
+  return (
+    <span className="flex shrink-0 items-center gap-1 pe-1">
+      {item.actions}
+      {item.onDismiss ? (
+        <ComposerBanner.Dismiss
+          className="rounded-full"
+          aria-label={item.dismissLabel ?? gt`Dismiss warning`}
+          onClick={item.onDismiss}
+        />
+      ) : null}
+    </span>
+  );
+}
+
+const isAlert = (item: ComposerBannerStackItem) =>
+  item.variant === "error" || item.variant === "warning";
+
+/** A notice with everything it offers, on one line and over whatever it lists. */
+function NoticeRow({ item }: { readonly item: ComposerBannerStackItem }) {
+  if (item.face) return <div className="flex h-8 items-center justify-center">{item.face}</div>;
+  return (
+    <div role={isAlert(item) ? "alert" : undefined}>
+      <div className="flex min-h-8 items-center gap-2">
+        <span className="flex min-w-0 flex-1 items-center gap-2 px-3.5">
+          <NoticeLabel item={item} />
+        </span>
+        <NoticeActions item={item} />
+      </div>
+      {item.children ? <NoticeBody>{item.children}</NoticeBody> : null}
+    </div>
+  );
+}
+
+function NoticeBody({ children }: { readonly children: ReactNode }) {
+  return (
+    <ComposerBanner.Children className="px-2 pb-2 text-xs/4">{children}</ComposerBanner.Children>
+  );
+}
+
+/** A notice where there is no status pill to take, in a pill of its own. */
+function NoticePill({ item }: { readonly item: ComposerBannerStackItem }) {
   return (
     <div
-      role={item.variant === "error" || item.variant === "warning" ? "alert" : undefined}
       data-dock-notice=""
       data-slot="composer-banner"
       data-variant={item.variant}
       data-chat-composer-collapsed-controls="true"
-      className={cn(
-        DOCK_SURFACE_CLASS,
-        "w-fit rounded-2xl [--composer-banner-corner-top:var(--control-radius)] [--composer-banner-icon-column:--spacing(6)]",
-      )}
+      className={cn(DOCK_SURFACE_CLASS, NOTICE_CLASS, "w-fit rounded-2xl")}
     >
-      <div className={cn("flex min-h-8 items-center gap-2 ps-3.5", hasActions ? "pe-1" : "pe-3.5")}>
-        <span
-          aria-hidden
-          className={cn(
-            "flex shrink-0 items-center [&>svg]:size-3.5",
-            NOTICE_ICON_COLOR[item.variant],
-          )}
-        >
-          {item.icon}
-        </span>
-        <NoticeText
-          detailsLabel={
-            typeof item.title === "string"
-              ? gt`Show full title: ${{ title: item.title }}`
-              : gt`Show title details`
-          }
-          className="min-w-0 truncate font-medium"
-        >
-          {item.title}
-        </NoticeText>
-        {item.description ? (
-          <NoticeText
-            detailsLabel={
-              typeof item.title === "string"
-                ? gt`Show details: ${{ title: item.title }}`
-                : gt`Show notice details`
-            }
-            // Gives way before the title does.
-            className="min-w-0 shrink-[99] truncate text-muted-foreground max-sm:sr-only"
-          >
-            {item.description}
-          </NoticeText>
-        ) : null}
-        {hasActions ? (
-          <span className="flex shrink-0 items-center gap-1">
-            {item.actions}
-            {item.onDismiss ? (
-              <ComposerBanner.Dismiss
-                className="rounded-full"
-                aria-label={item.dismissLabel ?? gt`Dismiss warning`}
-                onClick={item.onDismiss}
-              />
-            ) : null}
-          </span>
-        ) : null}
-      </div>
-      {item.children ? (
-        <ComposerBanner.Children className="px-2 pb-2 text-xs/4">
-          {item.children}
-        </ComposerBanner.Children>
+      <NoticeRow item={item} />
+    </div>
+  );
+}
+
+const NOTICE_CLASS =
+  "[--composer-banner-corner-top:var(--control-radius)] [--composer-banner-icon-column:--spacing(6)]";
+
+/** A held message first, then read aloud, then what went wrong, then the rest. */
+function noticeRank(item: ComposerBannerStackItem): number {
+  if (item.id === HELD_COMPOSER_SEND_BANNER_ID) return 0;
+  if (item.face) return 1;
+  if (item.variant === "error") return 2;
+  if (item.variant === "warning") return 3;
+  return item.passive ? 5 : 4;
+}
+
+/**
+ * The composer's notices inside the status pill, in the order refurnish settles them. One holds
+ * the pill at a time; the others, and what the thread is doing, wait in the panel it opens. The
+ * dock's styles place it around what else the pill holds.
+ */
+export function DockNotices({ items }: { readonly items: ReadonlyArray<ComposerBannerStackItem> }) {
+  const gt = useGT();
+  const ref = useRef<HTMLDivElement>(null);
+  const [toggled, setToggled] = useState<{ id: string; open: boolean } | null>(null);
+  const [face, ...others] = inGroupOrder(items).toSorted((a, b) => noticeRank(a) - noticeRank(b));
+  const id = face?.id ?? "";
+  // One that lists something was asked for, such as the usage limits, so it starts open.
+  const open = toggled?.id === id ? toggled.open : Boolean(face?.children);
+  useCloseOnOutsidePress(ref, open, () => setToggled({ id, open: false }));
+  if (!face) return null;
+  return (
+    <div
+      ref={ref}
+      data-dock-notices=""
+      data-open={open ? "" : undefined}
+      data-passive={face.passive ? "" : undefined}
+      data-slot="composer-banner"
+      data-chat-composer-collapsed-controls="true"
+      className={NOTICE_CLASS}
+    >
+      {open && (others.length > 0 || face.children) ? (
+        <div data-dock-behind="">
+          {others.map((item) => (
+            <NoticeRow key={item.id} item={item} />
+          ))}
+          {face.children ? <NoticeBody>{face.children}</NoticeBody> : null}
+        </div>
       ) : null}
+      <div
+        key={id}
+        data-activity="summary"
+        data-variant={face.variant}
+        role={isAlert(face) ? "alert" : undefined}
+      >
+        {face.face ?? (
+          <>
+            <span data-activity="main">
+              <NoticeLabel item={face} />
+            </span>
+            <NoticeActions item={face} />
+          </>
+        )}
+        <button
+          type="button"
+          data-activity="toggle"
+          data-more={others.length > 0 || face.children ? "" : undefined}
+          aria-expanded={open}
+          aria-label={open ? gt`Hide details` : gt`Show details`}
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={() => setToggled({ id, open: !open })}
+        >
+          <ChevronDownIcon aria-hidden className={open ? undefined : "rotate-180"} />
+        </button>
+      </div>
     </div>
   );
 }

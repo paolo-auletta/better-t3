@@ -9,14 +9,23 @@ import type { DragEvent } from "react";
 
 import { hostEnvironmentIdAtom } from "./state/primaryEnvironment";
 import { useEnvironmentScope } from "./state/session";
-import { referenceDragProps, rememberDraggedFile } from "./components/chat/referenceDrag";
+import {
+  followPointerFileDrag,
+  referenceDragProps,
+  rememberDraggedFile,
+} from "./components/chat/referenceDrag";
 import { toastManager } from "./components/ui/toast";
 
+/**
+ * Drags a file as the app's own chip while the pointer is in the window, and as the real file from
+ * where it leaves, so it can be dropped in Finder or another app.
+ */
 export function useNativeFileDrag(
   environmentId: EnvironmentId | null | undefined,
   resolvePath: () => string | Promise<string>,
-  /** Set where dropping the file on a chat should refer to it, so not in the composer itself. */
-  referencePath?: string,
+  shownPath: string,
+  /** Off in the composer itself, whose message already names the file. */
+  droppable = true,
 ) {
   const m = useMessages();
   const hostEnvironmentId = useAtomValue(hostEnvironmentIdAtom);
@@ -27,44 +36,38 @@ export function useNativeFileDrag(
     environmentId != null &&
     environmentId === hostEnvironmentId &&
     canOperate;
+
+  const startNativeDrag = async (environmentId: EnvironmentId) => {
+    try {
+      const { path } = splitFilePathPosition(await resolvePath());
+      const started = await window.desktopBridge?.startFileDrag({ environmentId, path });
+      if (!started) throw new Error(m(msg("The file is unavailable on this computer.")));
+      if (droppable) rememberDraggedFile(environmentId, path);
+    } catch (error) {
+      toastManager.add({
+        type: "error",
+        title: m(msg("Unable to drag file")),
+        description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
+      });
+    }
+  };
+
   return {
     draggable: enabled || undefined,
-    ...(referencePath === undefined
-      ? {}
-      : referenceDragProps({
-          type: "file",
-          environmentId: environmentId ?? null,
-          path: referencePath,
-        })),
+    ...(droppable
+      ? referenceDragProps({ type: "file", environmentId: environmentId ?? null, path: shownPath })
+      : {}),
     onDragStart: (event: DragEvent<HTMLElement>) => {
       if (!enabled) return;
-      // Electron replaces the HTML drag with a native file drag.
+      // The pointer carries the chip, since a drag the browser runs cannot turn into the real file.
       event.preventDefault();
       event.stopPropagation();
-      // With the HTML drag gone, the press would select text until the system's drag takes over.
-      const view = event.currentTarget.ownerDocument;
-      const press = new AbortController();
-      const endPress = () => press.abort();
-      const { signal } = press;
-      view.addEventListener("selectstart", (start) => start.preventDefault(), { signal });
-      view.addEventListener("pointerup", endPress, { signal });
-      view.addEventListener("pointerdown", endPress, { signal });
-      let released = false;
-      window.addEventListener("pointerup", () => (released = true), { once: true });
-      void (async () => {
-        const { path } = splitFilePathPosition(await resolvePath());
-        if (released) return;
-        const started = await window.desktopBridge?.startFileDrag({ environmentId, path });
-        if (!started) throw new Error(m(msg("The file is unavailable on this computer.")));
-        if (referencePath !== undefined) rememberDraggedFile(environmentId, path);
-      })().catch((error: unknown) => {
-        if (released) return;
-        toastManager.add({
-          type: "error",
-          title: m(msg("Unable to drag file")),
-          description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
-        });
-      });
+      followPointerFileDrag(
+        event.nativeEvent,
+        { type: "file", environmentId, path: shownPath },
+        droppable,
+        () => void startNativeDrag(environmentId),
+      );
     },
   };
 }

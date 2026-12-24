@@ -11,29 +11,20 @@ import {
   returnToReadAloud,
   subscribeReadAloudAway,
 } from "../../speech/readAloudHighlight";
+import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { StatusDockPill } from "./StatusDockCard";
 import { VoiceWaveform } from "./VoiceInputPill";
 
-/** The pill above the composer while a reply is read: what it is doing, how loud, how fast. */
-export function ReadAloudBar() {
+/** Whether a reply is read, which pauses for any video or audio the page starts. */
+export function useReadAloudShown(): boolean {
   const view = useOwnerWindow();
-  const gt = useGT();
-  const speedFormat = new Intl.NumberFormat(useFormattingLocale());
-  const state = useSyncExternalStore(
-    readAloudController.subscribe,
-    readAloudController.getSnapshot,
-  );
-  const away = useSyncExternalStore(subscribeReadAloudAway, readAloudAway);
-  const settings = useClientSettings((value) => value.readAloud);
-  const shown =
-    state.status === "loading" || state.status === "playing" || state.status === "paused";
-  const [level, setLevel] = useState(0);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Follows the playing audio's loudness, which only the player reports.
-  useEffect(() => (shown ? readAloudController.subscribeLevel(setLevel) : undefined), [shown]);
+  const shown = useSyncExternalStore(readAloudController.subscribe, () => {
+    const { status } = readAloudController.getSnapshot();
+    return status === "loading" || status === "playing" || status === "paused";
+  });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Holds a document listener that pauses reading when a page video or audio starts.
   useEffect(() => {
     if (!shown) return;
@@ -43,14 +34,29 @@ export function ReadAloudBar() {
     view.document.addEventListener("play", pauseForMedia, true);
     return () => view.document.removeEventListener("play", pauseForMedia, true);
   }, [shown, view]);
-  if (!shown) return null;
+  return shown;
+}
+
+/** The status pill while a reply is read: what it is doing, how loud, how fast. */
+function ReadAloudBar() {
+  const gt = useGT();
+  const speedFormat = new Intl.NumberFormat(useFormattingLocale());
+  const state = useSyncExternalStore(
+    readAloudController.subscribe,
+    readAloudController.getSnapshot,
+  );
+  const away = useSyncExternalStore(subscribeReadAloudAway, readAloudAway);
+  const settings = useClientSettings((value) => value.readAloud);
+  const [level, setLevel] = useState(0);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Follows the playing audio's loudness, which only the player reports.
+  useEffect(() => readAloudController.subscribeLevel(setLevel), []);
   const paused = state.status === "paused";
   const toggle = paused ? gt`Resume reading` : gt`Pause reading`;
   return (
-    <StatusDockPill
+    <div
       role="toolbar"
       aria-label={gt`Read aloud`}
-      className="gap-1.5 px-1 transition-opacity duration-150 ease-out starting:opacity-0 motion-reduce:transition-none"
+      className="flex h-full min-w-0 items-center gap-1.5 px-1 select-none"
     >
       <BarButton
         label={toggle}
@@ -104,7 +110,7 @@ export function ReadAloudBar() {
       <BarButton label={gt`Stop reading`} onClick={() => readAloudController.stop()}>
         <SquareIcon className="fill-current" />
       </BarButton>
-    </StatusDockPill>
+    </div>
   );
 }
 
@@ -132,3 +138,12 @@ function BarButton(props: {
     </Tooltip>
   );
 }
+
+/** Reading aloud takes turns in the status pill as any notice does. */
+export const READ_ALOUD_NOTICE: ComposerBannerStackItem = {
+  id: "read-aloud",
+  variant: "default",
+  icon: null,
+  title: null,
+  face: <ReadAloudBar />,
+};

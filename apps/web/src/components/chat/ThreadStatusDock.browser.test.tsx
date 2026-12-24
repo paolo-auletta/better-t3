@@ -8,6 +8,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 
 import { render } from "../../../test/render";
+import { type ComposerBannerStackItem, DockNotices } from "./ComposerBannerStack";
 import { ComposerSpeechStatus } from "./ComposerSpeechButton";
 import { ThreadStatusDock } from "./ThreadStatusDock";
 
@@ -227,4 +228,80 @@ it("the pill names what the agent waits on and opens each subagent and command",
   );
   await expect.element(screen.getByRole("button", { name: /^Waiting on make ci/ })).toBeVisible();
   await expect.element(screen.getByText(command)).toBeVisible();
+});
+
+it("a notice takes the pill, with what the agent waits on behind it and its label in place", async () => {
+  const onDismiss = vi.fn();
+  const branch: ComposerBannerStackItem = {
+    id: "branch",
+    variant: "info",
+    icon: null,
+    title: "Branch changed from main",
+    dismissLabel: "Dismiss",
+    onDismiss,
+  };
+  function NoticeDock({ items }: { items: ReadonlyArray<ComposerBannerStackItem> }) {
+    const [host, setHost] = useState<HTMLDivElement | null>(null);
+    return (
+      <div className="flex h-100 w-150 items-end">
+        <div className="w-full">
+          <ThreadStatusDock
+            environmentId={EnvironmentId.make("local")}
+            threadRef={null}
+            questionHostRef={() => {}}
+            noticeHostRef={setHost}
+            speechHostRef={() => {}}
+            hasQuestion={false}
+            approvals={[]}
+            respondingRequestIds={[]}
+            canOperateThread
+            onRespondToApproval={async () => {}}
+            onOpenThread={() => {}}
+            activity={{
+              ...WORKING,
+              working: false,
+              background: {
+                environmentId: EnvironmentId.make("local"),
+                threadId: ThreadId.make("parent"),
+                tasks: [
+                  { taskId: "git", kind: "command", command: "git status", awaited: true },
+                ] as never,
+                turnItems: [],
+                runIsLive: false,
+                stopDisabled: false,
+                stopping: false,
+                onStop: () => {},
+                onOpenThread: () => {},
+              },
+            }}
+            scroll={null}
+          />
+          {host ? createPortal(<DockNotices items={items} />, host) : null}
+        </div>
+      </div>
+    );
+  }
+  const center = (element: Element) => {
+    const { left, width } = element.getBoundingClientRect();
+    return left + width / 2;
+  };
+  await using screen = await render(<NoticeDock items={[branch]} />);
+  const frame = screen.container.querySelector<HTMLElement>('[data-activity="frame"]')!;
+  const waiting = screen.getByText("Waiting on git");
+  await expect.element(screen.getByText("Branch changed from main")).toBeVisible();
+  await expect.element(waiting).not.toBeVisible();
+  await expect.poll(() => frame.offsetHeight).toBe(32);
+  await screen.getByRole("button", { name: "Show details" }).click();
+  await expect.element(waiting).toBeVisible();
+  await screen.getByRole("button", { name: "Dismiss" }).click();
+  expect(onDismiss).toHaveBeenCalledOnce();
+
+  await screen.rerender(<NoticeDock items={[]} />);
+  await expect.element(waiting).toBeVisible();
+  await expect.poll(() => frame.offsetHeight).toBe(32);
+  const main = screen.getByRole("button", { name: /^Waiting on git/ });
+  const closed = center(waiting.element());
+  await main.click();
+  await expect.element(screen.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
+  expect(Math.abs(center(waiting.element()) - closed)).toBeLessThan(1);
 });

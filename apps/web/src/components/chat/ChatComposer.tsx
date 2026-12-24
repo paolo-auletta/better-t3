@@ -176,10 +176,10 @@ import {
   useRetainedContextPayloads,
 } from "./composerContextUndo";
 import { ComposerBanner } from "./ComposerBanner";
-import { ReadAloudBar } from "./ReadAloudBar";
+import { READ_ALOUD_NOTICE, useReadAloudShown } from "./ReadAloudBar";
 import { composerMainSurfaceClassName } from "./ComposerSurface";
 import { CollapsedComposerPromptPreview } from "./CollapsedComposerPromptPreview";
-import { ComposerBannerStack, type ComposerBannerStackItem } from "./ComposerBannerStack";
+import { DockNotices, type ComposerBannerStackItem } from "./ComposerBannerStack";
 import {
   attachmentsToReleaseOnUploadCapabilityLoss,
   classifyComposerAttachmentFile,
@@ -3561,6 +3561,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     holdsNoAttachedContext &&
     parseCodexFeedbackCommand(composerSendState.trimmedPrompt) !== null;
   const draftRunsLocally = commandRunsLocally || feedbackRunsLocally;
+  const readAloudShown = useReadAloudShown();
   const replyBannerItems: readonly ComposerBannerStackItem[] = replyTo
     ? [
         {
@@ -5131,10 +5132,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       {props.speechHost ? createPortal(speechStatus, props.speechHost) : null}
       {props.noticeHost
         ? createPortal(
-            <>
-              <ComposerBannerStack items={shelfItems} />
-              <ReadAloudBar />
-            </>,
+            <DockNotices
+              items={readAloudShown ? [...shelfItems, READ_ALOUD_NOTICE] : shelfItems}
+            />,
             props.noticeHost,
           )
         : null}

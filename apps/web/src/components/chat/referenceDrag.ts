@@ -178,17 +178,7 @@ export function startReferenceDrag(view: Document): () => void {
   const onDragOver = (event: DragEvent) => {
     const { dataTransfer } = event;
     if (dataTransfer === null || !isElementOfAnyWindow(event.target)) return;
-    if (!carriesReference(dataTransfer)) {
-      // The desktop app drags the real file, whose drop the chat takes as any other file.
-      if (fileInFlight === null || !dataTransfer.types.includes("Files")) return;
-      dragging = true;
-      // Clear of the file's own icon, which the system centers on the pointer.
-      showThreadContextDragGhost(
-        { x: event.clientX + 8, y: event.clientY + 8 },
-        { ...dragLabel(fileInFlight), view },
-      );
-      return;
-    }
+    if (!carriesReference(dataTransfer)) return;
     dragging = true;
     const found = findThreadContextDropTarget(event.target);
     overThreadContextTarget(
@@ -233,11 +223,13 @@ export function startReferenceDrag(view: Document): () => void {
 
 /**
  * The same drop for a control the pointer already drags, such as a panel tab. Call it when the drag
- * starts; the function it returns ends it and says whether a chat took the reference.
+ * starts; the function it returns ends it and says whether a chat took the reference. One that is
+ * not `droppable` only shows what is dragged.
  */
 export function followPointerReferenceDrag(
   event: Event,
   reference: DraggedReference,
+  droppable = true,
 ): (cancelled: boolean) => boolean {
   const view = eventDocument(event);
   const label = { ...dragLabel(reference), view };
@@ -249,9 +241,9 @@ export function followPointerReferenceDrag(
   const onMove = (move: PointerEvent) => {
     point = { x: move.clientX, y: move.clientY };
     const over = view.elementFromPoint(point.x, point.y);
-    if (over !== null && findThreadContextDropTarget(over).target !== null) {
+    if (droppable && over !== null && findThreadContextDropTarget(over).target !== null) {
       moveThreadContextDrag(point, label);
-    } else if (strip !== null && !strip.contains(over)) {
+    } else if (strip === null || !strip.contains(over)) {
       showThreadContextDragGhost(point, label);
     } else {
       endThreadContextDrag();
@@ -262,8 +254,57 @@ export function followPointerReferenceDrag(
     view.removeEventListener("pointermove", onMove);
     endThreadContextDrag();
     const over = point === null ? null : view.elementFromPoint(point.x, point.y);
-    return !cancelled && over !== null && dropReference(over, reference);
+    return droppable && !cancelled && over !== null && dropReference(over, reference);
   };
+}
+
+/**
+ * Carries a file as the app's chip while the pointer is in the window, and calls `onLeave` where it
+ * goes out, from where the desktop app drags the real file.
+ */
+export function followPointerFileDrag(
+  event: Event,
+  reference: Extract<DraggedReference, { type: "file" }>,
+  droppable: boolean,
+  onLeave: () => void,
+) {
+  const view = eventDocument(event);
+  const drag = followPointerReferenceDrag(event, reference, droppable);
+  const listening = new AbortController();
+  const options = { capture: true, signal: listening.signal };
+  const end = (cancelled: boolean) => {
+    listening.abort();
+    drag(cancelled);
+  };
+  const onMove = (move: PointerEvent) => {
+    const { innerWidth, innerHeight } = view.defaultView ?? window;
+    const { clientX: x, clientY: y } = move;
+    if (x >= 0 && y >= 0 && x < innerWidth && y < innerHeight) return;
+    end(true);
+    onLeave();
+  };
+  const onUp = () => {
+    end(false);
+    // The press ends on what it started on, or around it, which is not a click.
+    const stopClick = (click: MouseEvent) => {
+      click.preventDefault();
+      click.stopPropagation();
+    };
+    view.addEventListener("click", stopClick, { capture: true, once: true });
+    window.setTimeout(() => view.removeEventListener("click", stopClick, true));
+  };
+  const onKey = (key: KeyboardEvent) => {
+    if (key.key !== "Escape") return;
+    key.preventDefault();
+    key.stopPropagation();
+    end(true);
+  };
+  // With no drag of the browser's own, the press would select text.
+  view.addEventListener("selectstart", (start) => start.preventDefault(), options);
+  view.addEventListener("pointermove", onMove, options);
+  view.addEventListener("pointerup", onUp, options);
+  view.addEventListener("pointercancel", () => end(true), options);
+  view.addEventListener("keydown", onKey, options);
 }
 
 export function useReferenceDrop(
@@ -281,8 +322,8 @@ export function useReferenceDrop(
   }, [targetRef]);
 }
 
-// The desktop app drags a file as the real one, so a drop back into the app arrives as any other
-// file would. Remembering what left lets that drop be the reference it started as.
+// A file dragged out of the window becomes the real one, so a drop back into the app arrives as any
+// other file would. Remembering what left lets that drop be the reference it started as.
 let fileInFlight: Extract<DraggedReference, { type: "file" }> | null = null;
 
 export function rememberDraggedFile(environmentId: EnvironmentId, path: string) {

@@ -6,7 +6,7 @@
    A box, not padding: the timeline follows this height through a content-box resize observer. */
 [data-chat-composer-overlay]:not(.inset-0):is(
     :has([data-activity="frame"][data-paired]),
-    :has([data-activity="frame"] [data-dock-speech])
+    :has([data-activity="frame"] :is([data-dock-speech], [data-dock-notices]))
   )::before {
   content: "";
   display: block;
@@ -58,7 +58,7 @@
     height 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
     border-radius 220ms ease;
 }
-[data-activity="frame"]:not([data-visible], :has([data-dock-speech])) {
+[data-activity="frame"]:not([data-visible], :has([data-dock-speech], [data-dock-notices])) {
   pointer-events: none;
   opacity: 0;
   transform: translateY(3px) scale(0.94);
@@ -72,7 +72,11 @@
     transform: translateY(3px) scale(0.94);
   }
 }
-[data-activity="frame"]:has([data-activity="details"], [data-dock-card][data-open]) {
+[data-activity="frame"]:has(
+  [data-activity="details"],
+  [data-dock-card][data-open],
+  [data-dock-notices][data-open]
+) {
   border-radius: 18px;
   box-shadow:
     inset 0 0 0 1px color-mix(in srgb, var(--foreground) 7%, transparent),
@@ -87,8 +91,80 @@
   max-width: 100cqi;
 }
 /* Dictation takes the pill from what the thread is doing, never from what waits for an answer. */
-[data-activity="inner"]:has([data-dock-speech]) > [data-dock-face]:has([data-thread-status]) {
+[data-activity="inner"]:has([data-dock-speech])
+  > :is([data-dock-face]:has([data-thread-status]), [data-dock-notice-host]) {
   display: none;
+}
+/* So does a notice, until its panel opens over it. A standing fact only sits above it, as every
+   notice does above a card. */
+[data-activity="inner"]:has([data-dock-notices]:not([data-open], [data-passive]))
+  > [data-dock-face]:has([data-thread-status]),
+[data-activity="inner"]:has([data-dock-notices])
+  > [data-dock-face]:has([data-thread-status="scroll"]) {
+  display: none;
+}
+[data-activity="inner"]:has([data-dock-notices]) {
+  display: flex;
+  flex-direction: column;
+}
+[data-activity="inner"]:is(
+    :has([data-dock-card]),
+    :has([data-dock-notices][data-passive]):has(
+      [data-thread-status]:not([data-thread-status="scroll"])
+    )
+  )
+  > [data-dock-notice-host]:not(:empty) {
+  order: -1;
+  border-bottom: 1px solid color-mix(in srgb, var(--foreground) 9%, transparent);
+}
+[data-dock-notices][data-open] {
+  min-width: min(308px, 100cqi);
+}
+[data-activity="inner"]:has([data-dock-notices][data-open]:not([data-passive])) {
+  & > [data-dock-face]:has([data-thread-status]) {
+    border-bottom: 1px solid color-mix(in srgb, var(--foreground) 9%, transparent);
+    & [data-activity="main"] {
+      justify-content: start;
+    }
+  }
+}
+[data-dock-behind] {
+  max-height: min(24rem, 45dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-bottom: 1px solid color-mix(in srgb, var(--foreground) 9%, transparent);
+}
+/* Opens what waits behind a notice, so it shows only while something does. */
+[data-activity="toggle"] {
+  display: none;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-inline-end: 4px;
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  &:hover {
+    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+    color: var(--foreground);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+  & svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+[data-activity="toggle"][data-more],
+[data-activity="inner"]:has(
+    > [data-dock-face] [data-thread-status]:not([data-thread-status="scroll"])
+  )
+  [data-dock-notices]:not([data-passive])
+  [data-activity="toggle"] {
+  display: grid;
 }
 /* Open, the pill fits its whole label and Stop, and is never narrower than it was closed. */
 [data-thread-status][data-expanded] {
@@ -99,10 +175,6 @@
 }
 [data-thread-status][data-expanded="wide"] {
   --open-width: 352px;
-}
-/* Beside Stop, the label lines up with the rows above it. */
-[data-thread-status][data-expanded] [data-activity="main"]:not(:only-child) {
-  justify-content: start;
 }
 /* A long command or title in the details is cut off instead of widening the pill. */
 [data-thread-status] > [data-activity="details"] {
@@ -131,7 +203,10 @@
   font-weight: 500;
 }
 /* While the scroll arrow shows, equal space on both sides keeps the label moving with the frame. */
-[data-activity="frame"][data-scroll]:is([data-paired], :has([data-dock-speech]))
+[data-activity="frame"][data-scroll]:is(
+    [data-paired],
+    :has([data-dock-speech], [data-dock-notices])
+  )
   [data-activity="summary"] {
   --arrow-half: 15.5px;
   &::before,
@@ -186,7 +261,8 @@ button[data-activity="main"]:enabled,
     visibility 160ms;
 }
 [data-activity="frame"]:not([data-scroll]) > [data-activity="arrow"],
-[data-activity="frame"]:not([data-paired], :has([data-dock-speech])) > [data-activity="arrow"] {
+[data-activity="frame"]:not([data-paired], :has([data-dock-speech], [data-dock-notices]))
+  > [data-activity="arrow"] {
   pointer-events: none;
   visibility: hidden;
   opacity: 0;

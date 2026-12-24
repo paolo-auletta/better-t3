@@ -372,8 +372,9 @@ it("shows a queued follow-up to a linked-environment thread in that thread's one
       showSideChats
     />,
   );
-  await expect.element(screen.getByText("Lineage, 1 running")).toBeVisible();
-  // Previous agents stays collapsed, so every visible row is in the active group.
+  await expect
+    .element(screen.getByRole("button", { name: /Subagents, 1 running/ }))
+    .toHaveAttribute("aria-expanded", "true");
   expect(screen.getByRole("button", { name: /Remote work/ }).all()).toHaveLength(1);
 });
 
