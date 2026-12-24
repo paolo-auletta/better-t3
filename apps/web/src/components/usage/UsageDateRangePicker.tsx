@@ -1,8 +1,5 @@
-import {
-  UsageDay,
-  type ResolvedKeybindingsConfig,
-  type UsageSummaryInput,
-} from "@t3tools/contracts";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
+import { UsageDay, type UsageSummaryInput } from "@t3tools/contracts/usage";
 import { formatDayShort, makeWindow } from "@t3tools/shared/usageFormat";
 import { CalendarDaysIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { T, useGT, useLocale, useMessages } from "gt-react";

@@ -2,7 +2,7 @@ import type { FeedbackRequestItem } from "@t3tools/client-runtime/feedback-reque
 import type { HandoffRequestItem } from "@t3tools/client-runtime/handoff-request";
 import type { LinkRequestItem } from "@t3tools/client-runtime/link-request";
 import type { SecretRequestItem } from "@t3tools/client-runtime/secret-request";
-import type { OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 
 export type PendingRequestItem =
   | SecretRequestItem

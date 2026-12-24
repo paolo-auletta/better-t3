@@ -6,11 +6,9 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { isSubagentShellActive } from "@t3tools/client-runtime/state/thread-subagents";
-import {
-  AuthOrchestrationOperateScope,
-  type EnvironmentId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import { useGT, useMessages } from "gt-react";
 

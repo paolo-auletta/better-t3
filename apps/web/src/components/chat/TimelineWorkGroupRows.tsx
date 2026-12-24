@@ -1,7 +1,7 @@
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
 import { workEntryDisplayIndicatesToolFailure } from "../../session-logic";
 import { WorkLogButton, WorkLogList, WorkLogRow } from "./WorkLog";
-import type { WorktreeSetupSnapshot } from "@t3tools/contracts";
+import type { WorktreeSetupSnapshot } from "@t3tools/contracts/worktreeSetup";
 import {
   resolveViewedImageAsset,
   workEntriesViewedImagePaths,

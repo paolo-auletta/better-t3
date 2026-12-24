@@ -1,5 +1,5 @@
 import { TraceSignal } from "./TraceSignal";
-import { pipe } from "effect/Function";
+import * as Function from "effect/Function";
 import {
   secretRequestAnswerInput,
   secretRequestDisplay,
@@ -20,13 +20,11 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthProvidersManageScope,
-  type EnvironmentId,
-  type OrchestrationV2ProjectedTurnItem,
-  type SecretProviderId,
-  type ServerSettings,
-} from "@t3tools/contracts";
+import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
+import type { SecretProviderId } from "@t3tools/contracts/secretReference";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import { useAtomValue } from "@effect/atom-react";
 import { hasFeatureFlag } from "@t3tools/client-runtime/state/server";
 import { T, useGT, useMessages } from "gt-react";
@@ -214,7 +212,7 @@ function PendingSecretRequestForm(props: {
     }
     setValues(typed);
     if (!isAtomCommandInterrupted(result)) {
-      pipe(
+      Function.pipe(
         squashAtomCommandFailure(result),
         (failure) => secretRequestFailureMessage(failure, messages),
         setError,

@@ -7,7 +7,7 @@ import {
   resolveThreadListRowStatus,
 } from "@t3tools/client-runtime/state/thread-status";
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { part, plural, useGT } from "gt-react";
 import { useState } from "react";
 

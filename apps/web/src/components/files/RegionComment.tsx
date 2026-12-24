@@ -1,12 +1,8 @@
 import { Scan } from "lucide-react";
 import { nextFileCommentId } from "./fileCommentAnnotations";
-import type {
-  EnvironmentId,
-  ProjectId,
-  PreviewAnnotationPayload,
-  PreviewAnnotationRect,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { PreviewAnnotationPayload, PreviewAnnotationRect } from "@t3tools/contracts/ipc";
 import { useRef, useState, type PointerEvent } from "react";
 import { useGT } from "gt-react";
 import {

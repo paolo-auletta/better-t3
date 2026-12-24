@@ -1,6 +1,6 @@
 import { TraceSignal } from "./TraceSignal";
 import { T, msg, useMessages } from "gt-react";
-import { pipe } from "effect/Function";
+import * as Function from "effect/Function";
 import {
   feedbackCardPreview,
   feedbackConversationHint,
@@ -15,11 +15,9 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type {
-  AgentFeedbackPreview,
-  EnvironmentId,
-  OrchestrationV2ProjectedTurnItem,
-} from "@t3tools/contracts";
+import type { AgentFeedbackPreview } from "@t3tools/contracts/agentFeedback";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import { ChevronDownIcon, MessageSquareIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import { useRef, useState } from "react";
@@ -106,7 +104,7 @@ function PendingFeedbackRequest(props: {
       setSubmitting(false);
     });
     if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
-    pipe(
+    Function.pipe(
       squashAtomCommandFailure(result),
       (failure) => feedbackRequestFailureMessage(failure, m),
       setError,

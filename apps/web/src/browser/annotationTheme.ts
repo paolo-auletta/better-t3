@@ -1,4 +1,4 @@
-import type { DesktopPreviewAnnotationTheme } from "@t3tools/contracts";
+import type { DesktopPreviewAnnotationTheme } from "@t3tools/contracts/ipc";
 import { parseThemeColor, themeContrastRatio, themeOklchToRgb } from "@t3tools/shared/themeColors";
 
 const readVariable = (styles: CSSStyleDeclaration, name: string, fallback: string): string =>

@@ -1,5 +1,6 @@
 import { type ProviderInstanceEntry } from "../../providerInstances";
-import type { ModelSelection, ServerProvider } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { formatModelSelectionEffort } from "@t3tools/client-runtime/state/thread-execution";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { useMessages } from "gt-react";

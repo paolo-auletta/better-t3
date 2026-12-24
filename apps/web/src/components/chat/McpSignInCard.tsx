@@ -1,5 +1,5 @@
 import { TraceSignal } from "./TraceSignal";
-import type { EnvironmentId, ProviderThreadId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ProviderThreadId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useAtomValue } from "@effect/atom-react";
 import { T, useGT, useMessages } from "gt-react";
 

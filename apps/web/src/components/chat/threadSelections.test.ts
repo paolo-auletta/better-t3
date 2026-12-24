@@ -1,4 +1,4 @@
-import { TurnItemId } from "@t3tools/contracts";
+import { TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { expect, it } from "vite-plus/test";
 
 import { lastErrorHasRow } from "./threadSelections";

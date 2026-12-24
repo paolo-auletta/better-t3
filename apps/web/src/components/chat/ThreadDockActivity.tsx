@@ -6,7 +6,8 @@ import type { TurnChanges } from "@t3tools/client-runtime/state/thread-repositor
 import type { ThreadSubagentsOverview } from "@t3tools/client-runtime/state/thread-subagents";
 import { commandDisplayText } from "@t3tools/client-runtime/work-log/command-label";
 import { workEntryIconName } from "@t3tools/client-runtime/work-log/entry-icon";
-import type { EnvironmentId, RunId, ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentId, RunId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT, useMessages } from "gt-react";
 import { CheckIcon, CircleAlertIcon, FileDiffIcon, TerminalIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";

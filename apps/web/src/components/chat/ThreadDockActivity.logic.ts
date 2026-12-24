@@ -5,7 +5,7 @@ import type { ThreadSubagentsOverview } from "@t3tools/client-runtime/state/thre
 import { isCompleteTurnItemRow } from "@t3tools/client-runtime/state/threads";
 import { turnItemIsWorkspacePreparation } from "@t3tools/client-runtime/state/turn-item-presentation";
 import { latestRunningWork } from "@t3tools/client-runtime/work-log/presentation";
-import type { RunId } from "@t3tools/contracts";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
 import { projectedWorkEntry, workLogEntryIsToolLike, type WorkLogEntry } from "../../session-logic";
 
 /** What the thread's run has changed and has delegated. */
