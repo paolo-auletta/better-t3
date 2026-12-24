@@ -801,6 +801,24 @@ describe("composerDraftStore thread contexts", () => {
 
   beforeEach(resetComposerDraftStore);
 
+  it("names a thread again after its mention was deleted, or where the caret is", () => {
+    const store = useComposerDraftStore.getState();
+    store.addThreadContexts(threadRef, [attached]);
+    store.setPrompt(threadRef, "");
+    store.addThreadContexts(threadRef, [attached]);
+    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.prompt).toContain(attached.contextId);
+
+    const inserted: Array<string> = [];
+    const stop = store.setContextInsertionHandler(threadRef, (references) => {
+      inserted.push(...references.map((reference) => reference.contextId));
+      return true;
+    });
+    store.addThreadContexts(threadRef, [attached]);
+    stop?.();
+    expect(inserted).toEqual([attached.contextId]);
+    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.threadContexts).toEqual([attached]);
+  });
+
   it("attaches once per thread, appends one chip, and survives persistence", () => {
     const store = useComposerDraftStore.getState();
     store.setPrompt(threadRef, "Compare with");

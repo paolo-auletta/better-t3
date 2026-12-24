@@ -5,6 +5,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 import { act, render } from "../../../test/render";
 import {
+  listDragGhost,
   THREAD_CONTEXT_DROP_EVENT,
   dropThreadContext,
   endThreadContextDrag,
@@ -12,6 +13,7 @@ import {
   threadContextDropTargetProps,
   threadContextDropZoneProps,
   useThreadContextDrop,
+  useThreadContextDragGhost,
 } from "./threadContextDrag";
 
 const ENVIRONMENT_ID = "environment-local" as EnvironmentId;
@@ -104,5 +106,26 @@ describe("thread context drop zones", () => {
     expect(zone.hasAttribute("data-thread-context-over")).toBe(false);
     expect(dropThreadContext(point, [dropped])).toBe(false);
     endThreadContextDrag();
+  });
+});
+
+describe("list drag ghost", () => {
+  function Ghost() {
+    return <p data-ghost>{useThreadContextDragGhost()?.title ?? "none"}</p>;
+  }
+  it("shows only while the lifted row is not under the pointer", async () => {
+    await using screen = await render(<Ghost />);
+    const move = (under: boolean) =>
+      listDragGhost.move(
+        { x: 5, y: 5 },
+        () => under,
+        () => ({ title: "Thread", count: 1 }),
+      );
+    const shown = () => screen.container.querySelector("[data-ghost]")!.textContent;
+    await act(() => move(false));
+    await expect.poll(shown).toBe("Thread");
+    await act(() => move(true));
+    expect(shown()).toBe("none");
+    listDragGhost.stop();
   });
 });

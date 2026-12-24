@@ -41,6 +41,14 @@ export function useNativeFileDrag(
       // Electron replaces the HTML drag with a native file drag.
       event.preventDefault();
       event.stopPropagation();
+      // With the HTML drag gone, the press would select text until the system's drag takes over.
+      const view = event.currentTarget.ownerDocument;
+      const press = new AbortController();
+      const endPress = () => press.abort();
+      const { signal } = press;
+      view.addEventListener("selectstart", (start) => start.preventDefault(), { signal });
+      view.addEventListener("pointerup", endPress, { signal });
+      view.addEventListener("pointerdown", endPress, { signal });
       let released = false;
       window.addEventListener("pointerup", () => (released = true), { once: true });
       void (async () => {

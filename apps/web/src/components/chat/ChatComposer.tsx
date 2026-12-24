@@ -4452,8 +4452,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         );
         return [];
       }
-      const record = droppedThreadContextRecord(ref, readThreadShell(ref));
-      return record ? [record] : [];
+      return [droppedThreadContextRecord(ref, readThreadShell(ref), gt`Thread`)];
     });
     if (records.length === 0) return;
     if (questionAttachmentTarget !== null) {

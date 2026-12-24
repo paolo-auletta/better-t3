@@ -37,6 +37,9 @@ const DROP_TARGET_ATTRIBUTE = "data-thread-context-drop";
 const DROP_ZONE_ATTRIBUTE = "data-thread-context-zone";
 const DROP_OVER_ATTRIBUTE = "data-thread-context-over";
 
+/** What a drag carries, which picks the icon beside its title. */
+export type DragKind = "thread" | "pull-request" | "issue" | "file";
+
 export interface ThreadContextDragGhost {
   readonly x: number;
   readonly y: number;
@@ -44,9 +47,15 @@ export interface ThreadContextDragGhost {
   readonly count: number;
   /** Any reference, not a chat from the sidebar. */
   readonly reference?: boolean;
+  /** A chat unless set. */
+  readonly kind?: DragKind;
+  /** The window the pointer is in, when it is a pop-out. */
+  readonly view?: Document;
 }
 
-/** A drag the browser draws itself, so only the drop overlay shows. */
+export type ThreadContextDragLabel = Omit<ThreadContextDragGhost, "x" | "y">;
+
+/** A drag whose title is not known, such as one from another window of the app. */
 const NATIVE_DRAG: ThreadContextDragGhost = { x: 0, y: 0, title: "", count: 1, reference: true };
 
 let ghost: ThreadContextDragGhost | null = null;
@@ -112,8 +121,8 @@ export function findThreadContextDropTarget(element: Element | null): ThreadCont
   return { target, zone: target && zone?.contains(target) ? zone : null };
 }
 
-const findDropTarget = (point: { x: number; y: number }) =>
-  findThreadContextDropTarget(document.elementFromPoint(point.x, point.y));
+const findDropTarget = (point: { x: number; y: number }, view: Document = document) =>
+  findThreadContextDropTarget(view.elementFromPoint(point.x, point.y));
 
 function markOver(current: HTMLElement | null, next: HTMLElement | null): HTMLElement | null {
   if (next !== current) {
@@ -125,19 +134,32 @@ function markOver(current: HTMLElement | null, next: HTMLElement | null): HTMLEl
 
 export function moveThreadContextDrag(
   point: { x: number; y: number },
-  label: Pick<ThreadContextDragGhost, "title" | "count" | "reference">,
+  label: ThreadContextDragLabel,
 ) {
-  const { target, zone } = findDropTarget(point);
+  const { target, zone } = findDropTarget(point, label.view);
   overTarget = markOver(overTarget, target);
   overZone = markOver(overZone, zone);
   setGhost({ x: point.x, y: point.y, ...label });
 }
 
+/** Shows what is dragged where a drop would not add it to a chat. */
+export function showThreadContextDragGhost(
+  point: { x: number; y: number },
+  label: ThreadContextDragLabel,
+) {
+  overTarget = markOver(overTarget, null);
+  overZone = markOver(overZone, null);
+  setGhost({ x: point.x, y: point.y, ...label });
+}
+
 /** Marks where a drag the browser runs would drop. */
-export function overThreadContextTarget(place: ThreadContextDropPlace) {
+export function overThreadContextTarget(
+  place: ThreadContextDropPlace,
+  shown: ThreadContextDragGhost | null,
+) {
   overTarget = markOver(overTarget, place.target);
   overZone = markOver(overZone, place.zone);
-  setGhost(NATIVE_DRAG);
+  setGhost(shown ?? NATIVE_DRAG);
 }
 
 export function endThreadContextDrag() {
@@ -145,6 +167,39 @@ export function endThreadContextDrag() {
   overZone = markOver(overZone, null);
   setGhost(null);
 }
+
+/**
+ * Inside a list the lifted row follows the pointer itself, except where it cannot go. This stands
+ * in for it there. The row moves a moment after the pointer, so the ghost waits before it appears.
+ */
+export const listDragGhost = (() => {
+  type Point = { x: number; y: number };
+  let latest: (() => void) | null = null;
+  let timer: number | undefined;
+  let shown = false;
+  const stop = () => {
+    window.clearTimeout(timer);
+    timer = undefined;
+    latest = null;
+    shown = false;
+  };
+  return {
+    stop,
+    move(point: Point, rowIsUnder: (point: Point) => boolean, label: () => ThreadContextDragLabel) {
+      latest = () => {
+        shown = !rowIsUnder(point);
+        if (shown) showThreadContextDragGhost(point, label());
+        else endThreadContextDrag();
+      };
+      if (shown) return latest();
+      endThreadContextDrag();
+      timer ??= window.setTimeout(() => {
+        timer = undefined;
+        latest?.();
+      }, 60);
+    },
+  };
+})();
 
 export function dropThreadContext(
   point: { x: number; y: number },

@@ -172,19 +172,20 @@ function NoticePill({ item }: { readonly item: ComposerBannerStackItem }) {
   return (
     <div
       role={item.variant === "error" || item.variant === "warning" ? "alert" : undefined}
+      data-dock-notice=""
       data-slot="composer-banner"
       data-variant={item.variant}
       data-chat-composer-collapsed-controls="true"
       className={cn(
         DOCK_SURFACE_CLASS,
-        "w-fit rounded-2xl text-sm [--composer-banner-corner-top:var(--control-radius)] [--composer-banner-icon-column:--spacing(6)]",
+        "w-fit rounded-2xl [--composer-banner-corner-top:var(--control-radius)] [--composer-banner-icon-column:--spacing(6)]",
       )}
     >
       <div className={cn("flex min-h-8 items-center gap-2 ps-3.5", hasActions ? "pe-1" : "pe-3.5")}>
         <span
           aria-hidden
           className={cn(
-            "flex shrink-0 items-center [&>svg]:size-4",
+            "flex shrink-0 items-center [&>svg]:size-3.5",
             NOTICE_ICON_COLOR[item.variant],
           )}
         >
@@ -196,7 +197,7 @@ function NoticePill({ item }: { readonly item: ComposerBannerStackItem }) {
               ? gt`Show full title: ${{ title: item.title }}`
               : gt`Show title details`
           }
-          className="min-w-0 truncate"
+          className="min-w-0 truncate font-medium"
         >
           {item.title}
         </NoticeText>

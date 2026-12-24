@@ -10,10 +10,13 @@ import { eventDocument, isElementOfAnyWindow } from "~/lib/ownerWindow";
 
 import { COMPOSER_MENTION_DRAG_TYPE } from "./composerMentionDrag";
 import {
+  type DragKind,
   endThreadContextDrag,
   findThreadContextDropTarget,
   moveThreadContextDrag,
   overThreadContextTarget,
+  showThreadContextDragGhost,
+  type ThreadContextDragLabel,
 } from "./threadContextDrag";
 
 /** Something the app names that a message can refer to, as a drag carries it. */
@@ -63,6 +66,12 @@ export function referenceFromUrl(url: string, title: string): DraggedReference |
     : null;
 }
 
+/** The names of the files the file tree wrote as links. */
+const mentionTitle = (text: string) =>
+  [...text.matchAll(/\[((?:\\.|[^\]\\])*)\]\(/g)]
+    .map(([, name]) => name!.replace(/\\(.)/g, "$1"))
+    .join(", ") || text;
+
 export function referenceTitle(reference: DraggedReference): string {
   switch (reference.type) {
     case "thread":
@@ -74,7 +83,7 @@ export function referenceTitle(reference: DraggedReference): string {
     case "file":
       return reference.path.slice(reference.path.lastIndexOf("/") + 1) || reference.path;
     case "mention":
-      return "";
+      return mentionTitle(reference.text);
   }
 }
 
@@ -85,28 +94,36 @@ function referenceOfElement(element: Element): DraggedReference | null {
   return href === null ? null : referenceFromUrl(href, element.textContent.trim());
 }
 
-/** A chip like the one the drop leaves, instead of a faded copy of the whole row. */
-function setDragChip(event: DragEvent, element: Element, title: string) {
-  const owner = element.ownerDocument;
-  const chip = owner.createElement("div");
-  chip.className =
-    "fixed -left-[999px] top-0 flex max-w-72 items-center gap-2 rounded-lg border bg-popover px-3 py-2 text-sm text-foreground shadow-lg";
-  const icon = element.querySelector("svg, img")?.cloneNode(true) as Element | undefined;
-  icon?.setAttribute("class", "size-4 shrink-0 text-secondary-label");
-  const label = owner.createElement("span");
-  label.className = "truncate";
-  label.textContent = title;
-  chip.append(...(icon ? [icon] : []), label);
-  owner.body.append(chip);
-  event.dataTransfer?.setDragImage(chip, -12, -12);
-  // The browser takes its picture when this event ends.
-  setTimeout(() => chip.remove());
+function dragKind(reference: DraggedReference): DragKind {
+  switch (reference.type) {
+    case "thread":
+    case "pull-request":
+      return reference.type;
+    case "link":
+      return sourceControlClients.parseChangeRequestUrl(reference.url) === null
+        ? "issue"
+        : "pull-request";
+    case "file":
+    case "mention":
+      return "file";
+  }
 }
 
-const carriesReference = (transfer: DataTransfer | null): transfer is DataTransfer =>
-  transfer !== null &&
-  (transfer.types.includes(REFERENCE_DRAG_TYPE) ||
-    transfer.types.includes(COMPOSER_MENTION_DRAG_TYPE));
+const dragLabel = (reference: DraggedReference): ThreadContextDragLabel => ({
+  title: referenceTitle(reference),
+  count: 1,
+  reference: true,
+  kind: dragKind(reference),
+});
+
+// A drag can only be read when it starts and when it drops, so what it shows on the way is kept.
+let nativeDragLabel: ThreadContextDragLabel | null = null;
+
+const EMPTY_IMAGE = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+
+const carriesReference = (transfer: DataTransfer) =>
+  transfer.types.includes(REFERENCE_DRAG_TYPE) ||
+  transfer.types.includes(COMPOSER_MENTION_DRAG_TYPE);
 
 function readReference(transfer: DataTransfer): DraggedReference | null {
   const written = transfer.getData(REFERENCE_DRAG_TYPE);
@@ -128,6 +145,9 @@ export function dropReference(element: Element, reference: DraggedReference): bo
  */
 export function startReferenceDrag(view: Document): () => void {
   let dragging = false;
+  // The app draws the chip itself, so every drag looks the same; the browser's own picture is empty.
+  const emptyImage = view.createElement("img");
+  emptyImage.src = EMPTY_IMAGE;
   const end = () => {
     if (!dragging) return;
     dragging = false;
@@ -135,38 +155,62 @@ export function startReferenceDrag(view: Document): () => void {
   };
   const onDragStart = (event: DragEvent) => {
     end();
+    nativeDragLabel = null;
     if (event.defaultPrevented || !event.dataTransfer || !isElementOfAnyWindow(event.target)) {
+      return;
+    }
+    const mention = event.dataTransfer.getData(COMPOSER_MENTION_DRAG_TYPE);
+    if (mention) {
+      nativeDragLabel = dragLabel({ type: "mention", text: mention });
+      event.dataTransfer.setDragImage(emptyImage, 0, 0);
       return;
     }
     const element = event.target.closest(`[${REFERENCE_ATTRIBUTE}], a[href]`);
     const reference = element === null ? null : referenceOfElement(element);
-    if (element === null || reference === null) return;
+    if (reference === null) return;
     event.dataTransfer.setData(REFERENCE_DRAG_TYPE, encodeReference(reference));
-    const title = referenceTitle(reference);
     if (!event.dataTransfer.types.includes("text/uri-list")) {
-      event.dataTransfer.setData("text/plain", title);
+      event.dataTransfer.setData("text/plain", referenceTitle(reference));
     }
-    setDragChip(event, element, title);
+    nativeDragLabel = dragLabel(reference);
+    event.dataTransfer.setDragImage(emptyImage, 0, 0);
   };
   const onDragOver = (event: DragEvent) => {
-    if (!carriesReference(event.dataTransfer) || !isElementOfAnyWindow(event.target)) return;
+    const { dataTransfer } = event;
+    if (dataTransfer === null || !isElementOfAnyWindow(event.target)) return;
+    if (!carriesReference(dataTransfer)) {
+      // The desktop app drags the real file, whose drop the chat takes as any other file.
+      if (fileInFlight === null || !dataTransfer.types.includes("Files")) return;
+      dragging = true;
+      // Clear of the file's own icon, which the system centers on the pointer.
+      showThreadContextDragGhost(
+        { x: event.clientX + 8, y: event.clientY + 8 },
+        { ...dragLabel(fileInFlight), view },
+      );
+      return;
+    }
     dragging = true;
     const found = findThreadContextDropTarget(event.target);
-    overThreadContextTarget(found);
+    overThreadContextTarget(
+      found,
+      nativeDragLabel && { ...nativeDragLabel, x: event.clientX, y: event.clientY, view },
+    );
     if (found.target === null) return;
     // The composer's editor and the chat's file drop would each take it too.
     event.preventDefault();
     event.stopPropagation();
     // The file tree only allows a move.
-    event.dataTransfer.dropEffect = event.dataTransfer.effectAllowed === "move" ? "move" : "copy";
+    dataTransfer.dropEffect = dataTransfer.effectAllowed === "move" ? "move" : "copy";
   };
   const onDragLeave = (event: DragEvent) => {
     if (event.relatedTarget === null) end();
   };
   const onDrop = (event: DragEvent) => {
-    if (!carriesReference(event.dataTransfer) || !isElementOfAnyWindow(event.target)) return;
-    const reference = readReference(event.dataTransfer);
     end();
+    const { dataTransfer } = event;
+    if (dataTransfer === null || !carriesReference(dataTransfer)) return;
+    if (!isElementOfAnyWindow(event.target)) return;
+    const reference = readReference(dataTransfer);
     if (findThreadContextDropTarget(event.target).target === null) return;
     event.preventDefault();
     event.stopPropagation();
@@ -196,12 +240,19 @@ export function followPointerReferenceDrag(
   reference: DraggedReference,
 ): (cancelled: boolean) => boolean {
   const view = eventDocument(event);
+  const label = { ...dragLabel(reference), view };
+  // Inside its strip the tab itself follows the pointer.
+  const strip = isElementOfAnyWindow(event.target)
+    ? event.target.closest("[data-right-panel-tab-list]")
+    : null;
   let point: { x: number; y: number } | null = null;
   const onMove = (move: PointerEvent) => {
     point = { x: move.clientX, y: move.clientY };
     const over = view.elementFromPoint(point.x, point.y);
     if (over !== null && findThreadContextDropTarget(over).target !== null) {
-      moveThreadContextDrag(point, { title: referenceTitle(reference), count: 1, reference: true });
+      moveThreadContextDrag(point, label);
+    } else if (strip !== null && !strip.contains(over)) {
+      showThreadContextDragGhost(point, label);
     } else {
       endThreadContextDrag();
     }
@@ -236,10 +287,15 @@ let fileInFlight: Extract<DraggedReference, { type: "file" }> | null = null;
 
 export function rememberDraggedFile(environmentId: EnvironmentId, path: string) {
   fileInFlight = { type: "file", environmentId, path };
-  window.addEventListener("pointerdown", () => (fileInFlight = null), {
-    capture: true,
-    once: true,
-  });
+  // The pointer only moves with no button held once that drag is over, wherever it ended.
+  const forget = new AbortController();
+  const onPointer = (event: PointerEvent) => {
+    if (event.type === "pointermove" && event.buttons !== 0) return;
+    fileInFlight = null;
+    forget.abort();
+  };
+  window.addEventListener("pointerdown", onPointer, { capture: true, signal: forget.signal });
+  window.addEventListener("pointermove", onPointer, { capture: true, signal: forget.signal });
 }
 
 /** The app's own file these dropped files are, or null when they come from outside. */

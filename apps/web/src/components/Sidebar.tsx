@@ -10,6 +10,7 @@ import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import {
   dropThreadContext,
   endThreadContextDrag,
+  listDragGhost,
   moveThreadContextDrag as moveThreadContextDragGhost,
 } from "./chat/threadContextDrag";
 import { discardComposerDraft } from "../lib/discardComposerDraft";
@@ -2135,6 +2136,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     contextDragKeyRef.current = null;
     const scroll = dragScrollRef.current;
     dragScrollRef.current = null;
+    listDragGhost.stop();
     endThreadContextDrag();
     showFolderMoveTarget(null);
     if (started) {
@@ -2218,6 +2220,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     scroll.outside = true;
     if (scroll.viewport.scrollTop !== scroll.top) scroll.viewport.scrollTop = scroll.top;
   };
+  const contextDragLabel = () => {
+    const dragKey = contextDragKeyRef.current ?? "";
+    const threadRef = parseScopedThreadKey(dragKey);
+    const title =
+      groupDragThreads(dragKey)[0]?.group?.name ||
+      (threadRef && readThreadShell(threadRef)?.title.trim()) ||
+      gt`Thread`;
+    return { title, count: contextDragThreads().length };
+  };
+  const draggedRowIsUnder = (point: { x: number; y: number }) => {
+    const key = CSS.escape(contextDragKeyRef.current ?? "");
+    const bounds = threadListRef.current
+      ?.querySelector(`[data-thread-item="${key}"], [data-sidebar-row="${key}"]`)
+      ?.getBoundingClientRect();
+    return bounds !== undefined && point.y > bounds.top - 8 && point.y < bounds.bottom + 8;
+  };
   const moveThreadContextDrag = (point: { x: number; y: number }) => {
     // Search results cannot reorder, so their context preview starts inside the list.
     const contextDrag = searchResultsListRef.current !== null || pointerOutsideThreadList(point);
@@ -2239,24 +2257,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         scroll.viewport.scrollTop = scroll.top + scroll.labelHeight;
       }
       if (folderMove === null) {
-        endThreadContextDrag();
+        listDragGhost.move(point, draggedRowIsUnder, contextDragLabel);
         return false;
       }
+      listDragGhost.stop();
       moveThreadContextDragGhost(point, {
         title: folderMove.thread.title.trim() || gt`Thread`,
         count: 1,
       });
       return true;
     }
+    listDragGhost.stop();
     restoreDragScroll();
-    const threads = contextDragThreads();
-    const dragKey = contextDragKeyRef.current ?? "";
-    const threadRef = parseScopedThreadKey(dragKey);
-    const title =
-      groupDragThreads(dragKey)[0]?.group?.name ||
-      (threadRef && readThreadShell(threadRef)?.title.trim()) ||
-      gt`Thread`;
-    moveThreadContextDragGhost(point, { title, count: threads.length });
+    moveThreadContextDragGhost(point, contextDragLabel());
     return true;
   };
   const dropThreadContextDrag = (point: { x: number; y: number }) => {

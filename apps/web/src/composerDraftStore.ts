@@ -4563,14 +4563,12 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
         addThreadContexts: (threadRef, records, options) => {
           const threadKey = resolveComposerDraftKey(get(), threadRef);
           if (!threadKey) return;
-          const existingIds = new Set(
-            (get().draftsByThreadKey[threadKey]?.threadContexts ?? []).map(
-              (record) => record.contextId,
-            ),
-          );
+          // A thread the draft already carries is still named again: its mention may be deleted,
+          // or wanted a second time.
+          const incomingIds = new Set<string>();
           const incoming = records.filter((record) => {
-            if (existingIds.has(record.contextId)) return false;
-            existingIds.add(record.contextId);
+            if (incomingIds.has(record.contextId)) return false;
+            incomingIds.add(record.contextId);
             return true;
           });
           if (incoming.length === 0) return;
@@ -4583,19 +4581,17 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             const existing = state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
             const known = new Set(existing.threadContexts.map((record) => record.contextId));
             const accepted = incoming.filter((record) => !known.has(record.contextId));
-            if (accepted.length === 0) return state;
+            const prompt =
+              placedAtCaret || options?.appendReference === false
+                ? existing.prompt
+                : ensureInlineContextReferences(existing.prompt, references);
+            if (accepted.length === 0 && prompt === existing.prompt) return state;
             return {
               draftsByThreadKey: {
                 ...state.draftsByThreadKey,
                 [threadKey]: {
                   ...existing,
-                  prompt:
-                    placedAtCaret || options?.appendReference === false
-                      ? existing.prompt
-                      : ensureInlineContextReferences(
-                          existing.prompt,
-                          accepted.map(threadContextReference),
-                        ),
+                  prompt,
                   threadContexts: [...existing.threadContexts, ...accepted],
                 },
               },
