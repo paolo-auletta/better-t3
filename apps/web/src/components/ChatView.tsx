@@ -123,6 +123,7 @@ import {
   selectCompactionRows,
   selectConversationRows,
   selectHasDeferredTurnWork,
+  selectHasLiveSubagents,
   selectPendingBackgroundTasks,
   selectPendingHandoffSource,
   selectPendingRequests,
@@ -1855,10 +1856,12 @@ export default function ChatView(props: ChatViewProps) {
     selectPendingBackgroundTasks,
   );
   const pendingBackgroundTasks = shellBackgroundTasks ?? projectedBackgroundTasks;
+  const hasLiveSubagents = useThreadStructureValue(routeThreadDetailRef, selectHasLiveSubagents);
   // The background work line shows each task's own item, so it follows the items while it shows.
   const backgroundWorkTurnItems =
-    useQuietThreadProjection(pendingBackgroundTasks.length > 0 ? routeThreadDetailRef : null)
-      ?.projection.turnItems ?? EMPTY_TURN_ITEMS;
+    useQuietThreadProjection(
+      pendingBackgroundTasks.length > 0 || hasLiveSubagents ? routeThreadDetailRef : null,
+    )?.projection.turnItems ?? EMPTY_TURN_ITEMS;
   const activeWorkStartedAt =
     deriveActiveWorkStartedAt(activeActivityRun, activeRuntime, localDispatchStartedAt) ??
     runlessWorkStartedAt;

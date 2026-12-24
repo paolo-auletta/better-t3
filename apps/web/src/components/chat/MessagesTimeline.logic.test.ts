@@ -655,10 +655,12 @@ describe("deriveMessagesTimelineRows", () => {
       "steer",
       `turn-fold:${segmentKey}`,
       "final",
-      "late-subagent",
     ]);
     expect(collapsed[1]).toMatchObject({ label: "Worked for 30s" });
-    expect(collapsed[3]).toMatchObject({ label: "Continued for 20s", createdAt: time(10) });
+    expect(collapsed[3]).toMatchObject({
+      label: "Continued for 20s, 1 subagent",
+      createdAt: time(10),
+    });
 
     expect(rows(new Set([segmentKey])).map((row) => row.id)).toEqual([
       "prompt",
@@ -2964,11 +2966,9 @@ describe("linked timeline resources", () => {
         });
         expect(rows.some((row) => row.id === "b")).toBe(false);
       } else {
-        expect(rows.find((row) => row.id === "a")).toBeDefined();
-        expect(rows.find((row) => row.id === "b")).toBeUndefined();
+        // The thread's last line names the subagents while they work.
+        expect(rows.filter((row) => row.kind === "event")).toEqual([]);
       }
-      expect(rows.find((row) => row.id === "c")).toBeDefined();
-      expect(rows.find((row) => row.id === "d")).toBeDefined();
       const visibleTools = rows.flatMap((row) =>
         row.kind === "work" || row.kind === "work-live"
           ? row.groupedEntries.map((entry) => entry.id)
@@ -3072,9 +3072,6 @@ describe("linked timeline resources", () => {
     });
     expect(rows.find((row) => row.kind === "thinking")).toMatchObject({
       label: "Waiting on 2 subagents",
-    });
-    expect(rows.find((row) => row.kind === "working")).toMatchObject({
-      agents: { running: 2 },
     });
   });
 
@@ -3192,9 +3189,8 @@ it.each([true])(
     const ids = rows.map((row) => row.id);
     expect(ids).toContain("turn-fold:initial");
     expect(ids).not.toContain("launch-tools");
-    expect(ids).toContain("turn-fold:wake-a");
-    expect(ids.indexOf("notification-a")).toBeLessThan(ids.indexOf("turn-fold:wake-a"));
-    expect(ids.indexOf("turn-fold:wake-a")).toBeLessThan(ids.indexOf("ack-a"));
+    expect(ids).not.toContain("launched");
+    expect(ids).toContain("ack-a");
     const boundary = isWorking ? "working-indicator-row" : "turn-fold:wake-b";
     expect(ids).toContain(boundary);
     expect(ids.indexOf("notification-b")).toBeLessThan(ids.indexOf(boundary));
@@ -3285,20 +3281,18 @@ it.each([false, true])(
     const rows = present();
     const ids = rows.map((row) => row.id);
     expect(ids.filter((id) => id.startsWith("turn-fold:"))).toEqual(["turn-fold:initial"]);
-    expect(ids).toContain("monitor-notice");
     for (const hidden of ["launch-tools", "launched", "wake-a", "read-a"]) {
       expect(ids).not.toContain(hidden);
     }
     if (isWorking) {
       // The wake still answering stays itemized; the reply before it stays in view.
       expect(ids).toContain("ack-a");
-      expect(ids).toContain("wake-b");
     } else {
       expect(ids).not.toContain("ack-a");
       expect(ids).not.toContain("wake-b");
       expect(ids).toContain("summary");
       expect(rows.find((row) => row.id === "turn-fold:initial")).toMatchObject({
-        label: "Worked for 14s",
+        label: "Worked for 14s, 2 updates, 2 subagents",
       });
       const intervening = answer("question", "other", 30);
       const separated = present([
@@ -3389,7 +3383,7 @@ describe("background command wakes", () => {
   it("shows one answer for the prompt that launched them", () => {
     const rows = present([...history, message("done", "wake-b", 45)], "wake-b");
     expect(rows.map((row) => row.id)).toEqual(["prompt", "turn-fold:initial", "done"]);
-    expect(rows[1]).toMatchObject({ label: "Worked for 15s" });
+    expect(rows[1]).toMatchObject({ label: "Worked for 15s, 2 updates" });
   });
 
   it("keeps one fold and no finished reply while a wake is working", () => {
@@ -3415,7 +3409,7 @@ describe("background command wakes", () => {
       "wake-b",
     ).map((row) => row.id);
     expect(later).toContain("reply");
-    expect(later).toContain("turn-fold:wake-b");
+    expect(later).toContain("done");
 
     const failed = present(
       [
@@ -3484,7 +3478,8 @@ it("keeps a long answer visible when a delegated task wakes the thread after it"
         "summary",
         "initial",
         5,
-        "### What changes for US tenants\n\n- Calling hours now have a default window.\n- Launches refuse to start without a valid timezone.\n- Sports drops the old regional copy.",
+        "### What changes for US tenants\n\n- Calling hours now have a default window.\n- Launches refuse to start without a valid timezone.\n- Sports drops the old regional copy.\n- " +
+          "Every campaign keeps its own window. ".repeat(8),
       ),
       work("review", "wake", 20, true),
       work("check-size", "wake", 21),
@@ -4336,25 +4331,10 @@ describe("live subagents after their parent turn settles", () => {
       supportsConversationRollback: false,
     });
 
-  it.each(["app_owned"] as const)(
-    "keeps a running %s child visible while the rest of the settled turn folds",
-    (origin) => {
-      const rows = rowsFor([child("child", 3, "running", origin)]);
-      expect(rows.map((row) => row.id)).toEqual([
-        "user",
-        `turn-fold:${runId}`,
-        "child",
-        "assistant",
-      ]);
-    },
-  );
-
-  it("keeps a launch batch visible while any member is still running", () => {
-    const rows = rowsFor([child("done", 3, "completed"), child("live", 4, "running")]);
-    expect(rows.map((row) => row.id)).toEqual(["user", `turn-fold:${runId}`, "done", "assistant"]);
-    expect(rows.find((row) => row.id === "done")).toMatchObject({
-      subagents: [{ item: { id: "done" } }, { item: { id: "live" } }],
-    });
+  it.each(["app_owned"] as const)("folds a running %s child with its settled turn", (origin) => {
+    const rows = rowsFor([child("child", 3, "running", origin)]);
+    expect(rows.map((row) => row.id)).toEqual(["user", `turn-fold:${runId}`, "assistant"]);
+    expect(rows[1]).toMatchObject({ label: "Worked for 8s, 1 subagent" });
   });
 });
 

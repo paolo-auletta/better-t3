@@ -31,6 +31,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 import type { ThreadNowItem } from "./ThreadNow";
 import { TraceSignal } from "./TraceSignal";
+import { deriveWaitingSubagents, WaitingSubagentNames } from "./WaitingSubagents";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export function extensionStatusBannerItem(
@@ -223,6 +224,7 @@ export function backgroundWorkNowItems(
 ): { readonly userAction: ThreadNowItem | null; readonly background: ThreadNowItem | null } {
   const forUser = input.tasks.filter((task) => task.needsUserAction === true);
   const background = input.tasks.filter((task) => task.needsUserAction !== true);
+  const waiting = waitingSubagentsNowItem({ ...input, tasks: background }, resolve);
   return {
     // One Stop interrupts the whole run, so it goes on one line only.
     userAction: backgroundWorkNowItem(
@@ -230,11 +232,9 @@ export function backgroundWorkNowItems(
       true,
       resolve,
     ),
-    background: backgroundWorkNowItem(
-      { ...input, tasks: background, showStop: true },
-      false,
-      resolve,
-    ),
+    background:
+      waiting ??
+      backgroundWorkNowItem({ ...input, tasks: background, showStop: true }, false, resolve),
   };
 }
 
@@ -246,12 +246,83 @@ interface BackgroundWorkNowInput {
   readonly locale: string | undefined;
   readonly stopDisabled: boolean;
   readonly stopping: boolean;
+  /** The agent is at work itself, so it waits on nothing and the composer has its Stop. */
+  readonly runIsLive?: boolean;
   readonly onStop: () => Promise<void>;
   readonly onOpenThread: (
     threadId: ThreadId,
     environmentId?: EnvironmentId,
     intent?: SideThreadOpenIntent,
   ) => void;
+}
+
+/** The subagents at work, each a way into its own thread. */
+function waitingSubagentsNowItem(
+  input: BackgroundWorkNowInput,
+  resolve: MessageResolver,
+): ThreadNowItem | null {
+  const { agents, tasks: subagentTasks } = deriveWaitingSubagents(
+    input.environmentId,
+    input.tasks,
+    input.turnItems,
+    input.runIsLive === true,
+  );
+  if (agents.length === 0) return null;
+  const otherTasks = input.tasks.filter((task) => task.kind !== "subagent");
+  const tasks = [...subagentTasks, ...otherTasks];
+  const startedAtMs = agents.reduce<number | null>(
+    (earliest, { startedAtMs: at }) =>
+      at === null ? earliest : earliest === null ? at : Math.min(earliest, at),
+    null,
+  );
+  const details = {
+    environmentId: input.environmentId,
+    threadId: input.threadId,
+    tasks,
+    turnItems: input.turnItems,
+    lineLabel: undefined,
+  };
+  return {
+    id: `background-work:${input.threadId}`,
+    icon: <TraceSignal pattern="wait" live />,
+    title: input.runIsLive ? (
+      <T context="followed by the names of subagents at work">Running</T>
+    ) : (
+      <T context="followed by the names of subagents at work">Waiting on</T>
+    ),
+    description: (
+      <WaitingSubagentNames
+        agents={agents}
+        otherTasks={otherTasks.length}
+        onOpenThread={input.onOpenThread}
+      />
+    ),
+    actions: (
+      <>
+        {startedAtMs === null ? null : (
+          <span
+            ref={tickLiveDuration(startedAtMs, resolve, input.locale)}
+            className="tabular-nums"
+          />
+        )}
+        {otherTasks.length > 0 ? <BackgroundWorkDetailsTrigger {...details} /> : null}
+        {input.runIsLive ? null : (
+          <InlineButton
+            tone="muted"
+            disabled={input.stopDisabled}
+            onClick={() => void input.onStop()}
+          >
+            {input.stopping ? (
+              <T>Stopping...</T>
+            ) : (
+              <T context="verb, stops background work">Stop</T>
+            )}
+          </InlineButton>
+        )}
+      </>
+    ),
+    details: <BackgroundWorkDetailsPanel {...details} onOpenThread={input.onOpenThread} />,
+  };
 }
 
 /** Drops the `cd <folder> &&` agents start commands with, which hides the command itself. */

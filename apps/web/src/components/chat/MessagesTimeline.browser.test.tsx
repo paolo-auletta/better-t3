@@ -783,64 +783,67 @@ describe("MessagesTimeline work rows", () => {
     },
   );
 
-  it("keeps the work disclosure per thread when a fork shares its agents", async () => {
+  it("opens earlier updates one by one, and keeps them per thread when a fork shares them", async () => {
     setup();
     using _threadAtom = vi
       .spyOn(environmentThreadDetails, "threadAtom")
       .mockReturnValue(Atom.make({ projection: { subagents: [] } }) as never);
-    const subagent = (id: string) =>
-      ({
-        id,
-        kind: "event",
-        createdAt: CREATED_AT,
-        projectedItem: v2Item("subagent", {
+    const run = (index: number) => RunId.make(`run-${index}`);
+    const reply = (index: number, text: string) =>
+      message(text, { role: "assistant", runId: run(index) }, `reply-${index}`);
+    const agents = ["a", "b", "c", "d"].map(
+      (id) =>
+        ({
           id,
-          status: "running",
-          subagentId: id,
-          origin: "app_owned",
-          driver: "codex",
-          providerInstanceId: "codex",
-          childThreadId: `${id}-thread`,
-          prompt: `Inspect ${id}`,
-          result: null,
-        }),
-      }) as Entry;
+          kind: "event",
+          createdAt: CREATED_AT,
+          projectedItem: v2Item("subagent", {
+            id,
+            runId: run(0),
+            status: "completed",
+            subagentId: id,
+            origin: "app_owned",
+            driver: "codex",
+            providerInstanceId: "codex",
+            childThreadId: `${id}-thread`,
+            prompt: `Inspect ${id}`,
+            result: null,
+          }),
+        }) as Entry,
+    );
+    const entries = [
+      message("Run the council"),
+      ...agents,
+      reply(0, "The council has started. Four reviewers are reading the change."),
+      reply(1, "Sol approved. The other three are still reading the change."),
+      reply(2, "All four reviewers approved, so the change is ready to merge."),
+    ];
     const props = baseProps();
     const parent = props.routeThreadKey;
-    const fork = `${parent}-fork`;
     const timeline = (routeThreadKey: string) => (
-      <MessagesTimeline
-        {...props}
-        routeThreadKey={routeThreadKey}
-        isWorking
-        runningRunId={RunId.make("run-1")}
-        timelineEntries={[
-          subagent("child-a"),
-          subagent("child-b"),
-          subagent("child-c"),
-          subagent("child-d"),
-        ]}
-      />
+      <MessagesTimeline {...props} routeThreadKey={routeThreadKey} timelineEntries={entries} />
     );
     await using screen = await renderElement(timeline(parent));
-    const work = screen.getByRole("button", { name: /Working/ });
+    expect(screen.text()).toContain("2 updates, 4 subagents");
+    expect(screen.text()).toContain("ready to merge");
+    expect(screen.text()).not.toContain("The council has started");
+    expect(screen.buttons("Open Subagent")).toHaveLength(0);
+
+    await click(screen.button(/^Worked for/));
+    expect(screen.text()).toContain("The council has started.");
+    expect(screen.text()).not.toContain("Four reviewers are reading");
+    await click(screen.button(/The council has started/));
     await vi.waitFor(() => expect(screen.buttons("Open Subagent")).toHaveLength(3));
+    expect(screen.text()).toContain("Four reviewers are reading");
+    expect(screen.text()).not.toContain("The other three are still");
     await screen.getByRole("button", { name: "Show 1 more" }).click();
     await vi.waitFor(() => expect(screen.buttons("Open Subagent")).toHaveLength(4));
-    await screen.getByRole("button", { name: "Show less" }).click();
-    await vi.waitFor(() => expect(screen.buttons("Open Subagent")).toHaveLength(3));
-    await work.click();
-    await expect.element(work).toHaveAttribute("aria-expanded", "false");
-    await vi.waitFor(() => {
-      expect(screen.text()).toContain("4 active agents");
-      expect(screen.buttons("Open Subagent")).toHaveLength(0);
-    });
 
-    await screen.rerender(timeline(fork));
-    await expect.element(work).toHaveAttribute("aria-expanded", "true");
-
+    await screen.rerender(timeline(`${parent}-fork`));
+    await vi.waitFor(() => expect(screen.buttons("Open Subagent")).toHaveLength(0));
+    expect(screen.text()).not.toContain("The council has started");
     await screen.rerender(timeline(parent));
-    await expect.element(work).toHaveAttribute("aria-expanded", "false");
+    await vi.waitFor(() => expect(screen.buttons("Open Subagent")).toHaveLength(4));
   });
 
   it("wraps fetched file reads and highlights more lines as they scroll into view", async () => {

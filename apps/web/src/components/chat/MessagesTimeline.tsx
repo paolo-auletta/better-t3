@@ -109,6 +109,7 @@ import {
   resolveTimelineMinimapHitStrip,
   TIMELINE_MINIMAP_TARGET_OFFSET,
   timelineTurnFoldRunIdsByEntryId,
+  timelineUpdateGroupIdForEntry,
   timelineRowHistoryEndOrdinal,
   liveAnswerPreview,
   type MessagesTimelineRow,
@@ -136,10 +137,13 @@ import {
 } from "./timelineRowContext";
 import { threadLinkOrigins } from "./MarkdownThreadLink";
 import { TimelineRowTimestamp } from "./TimelineRowParts";
+import { AwayWindowCtx, useArrivedWhileAway, useAwayWindow } from "./useAwayWindow";
+import { formatShortTimestamp } from "../../timestampFormat";
 import {
   WorkGroupSection,
   WorkingTimelineRow,
   WorkDisclosure,
+  DisclosureChevron,
   ThinkingTimelineRow,
   LiveWorkEntryTimelineRow,
   WorkGroupToggleTimelineRow,
@@ -675,20 +679,16 @@ const ConversationTimeline = memo(function ConversationTimeline({
     findActive && preferredToolCallVisibility === "zen" ? "hideAll" : preferredToolCallVisibility;
   const revealedMessageId = citationRequest?.citation.messageId ?? null;
   // Imported turns and post-steer work fold under synthetic keys, not the entries' run ids.
-  const findFoldRunIds = findActive
-    ? timelineTurnFoldRunIdsByEntryId(
-        {
-          timelineEntries,
-          latestRun,
-          runningRunId,
-          isWorking,
-          runlessWorkActive,
-          toolCallVisibility,
-          revealedMessageId,
-        },
-        m,
-      )
-    : null;
+  const foldInput = {
+    timelineEntries,
+    latestRun,
+    runningRunId,
+    isWorking,
+    runlessWorkActive,
+    toolCallVisibility,
+    revealedMessageId,
+  };
+  const findFoldRunIds = findActive ? timelineTurnFoldRunIdsByEntryId(foldInput, m) : null;
   const activeFindRunId =
     findActive && activeFindMatch ? findFoldRunIds?.get(activeFindMatch.entryId) : undefined;
   const [expandedFindRunId, setExpandedFindRunId] = useState<RunId | undefined>();
@@ -697,6 +697,20 @@ const ConversationTimeline = memo(function ConversationTimeline({
     if (activeFindRunId) {
       setRunFolds((folds) => expandRunFold(folds, activeFindRunId));
     }
+  }
+  const activeFindUpdate =
+    findActive && activeFindMatch
+      ? timelineUpdateGroupIdForEntry(foldInput, activeFindMatch.entryId)
+      : null;
+  const [expandedFindUpdate, setExpandedFindUpdate] = useState<string | null>(null);
+  if (expandedFindUpdate !== activeFindUpdate) {
+    setExpandedFindUpdate(activeFindUpdate);
+    if (activeFindUpdate) {
+      setExpandedWorkGroupIds((previous) => new Set(previous).add(activeFindUpdate));
+    }
+  }
+  if (activeFindUpdate && !paintedExpandedWorkGroupIds.has(activeFindUpdate)) {
+    paintedExpandedWorkGroupIds = new Set(paintedExpandedWorkGroupIds).add(activeFindUpdate);
   }
   // A cited response folded inside a turn opens its fold once per activation;
   // the user can fold it again. Only a citation that can still land opens one.
@@ -720,21 +734,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
         )
       : undefined;
   if (citationRequest && citedEntry) {
-    const citedRunId = (
-      findFoldRunIds ??
-      timelineTurnFoldRunIdsByEntryId(
-        {
-          timelineEntries,
-          latestRun,
-          runningRunId,
-          isWorking,
-          runlessWorkActive,
-          toolCallVisibility,
-          revealedMessageId,
-        },
-        m,
-      )
-    ).get(citedEntry.id);
+    const citedRunId = (findFoldRunIds ?? timelineTurnFoldRunIdsByEntryId(foldInput, m)).get(
+      citedEntry.id,
+    );
+    const citedUpdate = timelineUpdateGroupIdForEntry(foldInput, citedEntry.id);
+    if (citedUpdate) {
+      setExpandedWorkGroupIds((previous) => new Set(previous).add(citedUpdate));
+    }
     setCitationExpandedFor(citationRequest.key);
     if (citedRunId) {
       setRunFolds((folds) => expandRunFold(folds, citedRunId));
@@ -1566,6 +1572,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     latestRun?.startedAt != null
       ? worktreeSetup
       : null;
+  const awayWindow = useAwayWindow(routeThreadKey);
   const activityState: TimelineRowActivityState = {
     isWorking,
     isCompacting: compactionAwaitingRow,
@@ -1817,24 +1824,26 @@ const ConversationTimeline = memo(function ConversationTimeline({
       : null;
   const renderItem = ({ item, index }: { item: MessagesTimelineRow; index: number }) => (
     <TimelineRowCtx value={sharedState}>
-      {gapControls(item.id)}
-      <div
-        className="messages-timeline-row-frame"
-        onPlayCapture={(event) => onAudioPlaybackChange(item.id, event)}
-        onPauseCapture={(event) => onAudioPlaybackChange(item.id, event)}
-        onEndedCapture={(event) => onAudioPlaybackChange(item.id, event)}
-      >
+      <AwayWindowCtx value={awayWindow}>
+        {gapControls(item.id)}
         <div
-          ref={observeLaneWidth}
-          // An HTML preview can run wider than this lane, which stays the chat column's width.
-          className={cn("chat-content-lane", item.kind !== "html-render" && "overflow-x-clip")}
-          data-timeline-root="true"
+          className="messages-timeline-row-frame"
+          onPlayCapture={(event) => onAudioPlaybackChange(item.id, event)}
+          onPauseCapture={(event) => onAudioPlaybackChange(item.id, event)}
+          onEndedCapture={(event) => onAudioPlaybackChange(item.id, event)}
         >
-          <AudioPreviewUnmountContext value={onAudioUnmount}>
-            <TimelineRowContent row={item} contextPadding={contextRowPadding(rows, index)} />
-          </AudioPreviewUnmountContext>
+          <div
+            ref={observeLaneWidth}
+            // An HTML preview can run wider than this lane, which stays the chat column's width.
+            className={cn("chat-content-lane", item.kind !== "html-render" && "overflow-x-clip")}
+            data-timeline-root="true"
+          >
+            <AudioPreviewUnmountContext value={onAudioUnmount}>
+              <TimelineRowContent row={item} contextPadding={contextRowPadding(rows, index)} />
+            </AudioPreviewUnmountContext>
+          </div>
         </div>
-      </div>
+      </AwayWindowCtx>
     </TimelineRowCtx>
   );
   const listExtraData = {
@@ -2204,22 +2213,26 @@ const TimelineRowContent = memo(function TimelineRowContent({
           ? undefined
           : row.kind === "turn-fold" || row.kind === "working"
             ? "pb-1.5"
-            : row.kind === "message" && row.groupedWithNext
-              ? "pb-1"
-              : (row.kind === "message" &&
-                    row.message.role === "assistant" &&
-                    !row.showAssistantMeta) ||
-                  row.kind === "worktree-setup" ||
-                  row.kind === "context-compaction" ||
-                  row.kind === "event" ||
-                  row.kind === "attempt-fold" ||
-                  row.kind === "html-render" ||
-                  row.kind === "sent-message" ||
-                  row.kind === "home-widget" ||
-                  row.kind === "mcp-app" ||
-                  row.kind === "viewed-images"
-                ? "pb-2"
-                : "pb-4",
+            : row.kind === "update-line"
+              ? row.expanded
+                ? "pb-1.5"
+                : undefined
+              : row.kind === "message" && row.groupedWithNext
+                ? "pb-1"
+                : (row.kind === "message" &&
+                      row.message.role === "assistant" &&
+                      !row.showAssistantMeta) ||
+                    row.kind === "worktree-setup" ||
+                    row.kind === "context-compaction" ||
+                    row.kind === "event" ||
+                    row.kind === "attempt-fold" ||
+                    row.kind === "html-render" ||
+                    row.kind === "sent-message" ||
+                    row.kind === "home-widget" ||
+                    row.kind === "mcp-app" ||
+                    row.kind === "viewed-images"
+                  ? "pb-2"
+                  : "pb-4",
         contextPadding,
         (row.kind === "message" && row.message.role === "assistant") ||
           row.kind === "assistant-meta"
@@ -2258,6 +2271,7 @@ const TimelineRowContent = memo(function TimelineRowContent({
         </WorkLogBlock>
       ) : null}
       {row.kind === "turn-fold" ? <TurnFoldTimelineRow key={row.id} row={row} /> : null}
+      {row.kind === "update-line" ? <UpdateLineTimelineRow row={row} /> : null}
       {row.kind === "attempt-fold" ? <AttemptFoldTimelineRow row={row} /> : null}
       {row.kind === "context-compaction" ? <ContextCompactionTimelineRow row={row} /> : null}
       {row.kind === "message" && row.message.role === "user" ? <UserMessageRow row={row} /> : null}
@@ -2407,6 +2421,7 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
   const { loading, error, toggle } = useDeferredWorkLoading(row, () =>
     ctx.onToggleTurnFold(row.runId),
   );
+  const unseen = useArrivedWhileAway(row.latestUpdateAt);
 
   return (
     <div className="group/timeline-row border-b border-border/60 pb-2 pe-0.5 pt-1">
@@ -2415,9 +2430,13 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
           expanded={row.expanded}
           loading={loading}
           onToggle={toggle}
-          agents={row.agents}
           label={error ? `${row.label}, ${error}` : row.label}
         />
+        {unseen && !row.expanded ? (
+          <span className="text-xs font-medium text-foreground">
+            <T context="updates that arrived while the user was away">new</T>
+          </span>
+        ) : null}
         <TimelineRowTimestamp
           createdAt={row.createdAt}
           timestampFormat={ctx.timestampFormat}
@@ -2426,6 +2445,35 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
       </div>
       {loading ? <WorkHistorySkeleton /> : null}
     </div>
+  );
+}
+
+/** Reads like a log: when the update came, and what it said first. */
+function UpdateLineTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "update-line" }> }) {
+  const ctx = use(TimelineRowCtx);
+  return (
+    <button
+      type="button"
+      aria-expanded={row.expanded}
+      aria-label={row.expanded ? row.headline : undefined}
+      data-scroll-anchor-ignore
+      onClick={() => ctx.onToggleWorkGroup(row.groupId, row.id)}
+      className={cn(
+        "group/disclosure flex w-full min-w-0 cursor-pointer select-none items-baseline gap-2.5 rounded-md px-1 py-0.5 text-start text-sm leading-relaxed text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+        row.expanded && "text-foreground",
+      )}
+    >
+      <time dateTime={row.createdAt} className="shrink-0 text-xs tabular-nums opacity-70">
+        {formatShortTimestamp(row.createdAt, ctx.timestampFormat)}
+      </time>
+      {/* Opened, the reply itself follows and starts with these words. */}
+      {row.expanded ? null : (
+        <span className="min-w-0 truncate" dir="auto">
+          {row.headline}
+        </span>
+      )}
+      <DisclosureChevron expanded={row.expanded} />
+    </button>
   );
 }
 

@@ -12,7 +12,7 @@ import { useStableCallback } from "~/hooks/useStableCallback";
 import { observeResize } from "~/lib/observeResize";
 import { tickTextContent } from "~/lib/tickTextContent";
 import { failedToolIconClassName, TraceSignal } from "./TraceSignal";
-import { T, useGT, useMessages, plural, part } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { memo, use, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import ChatMarkdown from "../ChatMarkdown";
@@ -335,17 +335,13 @@ export function WorkDisclosure({
   expanded,
   loading,
   onToggle,
-  agents,
   label,
 }: {
   expanded: boolean;
   loading?: boolean;
   onToggle: () => void;
-  agents: Extract<TimelineRow, { kind: "turn-fold" }>["agents"];
   label: ReactNode;
 }) {
-  const gt = useGT();
-  const count = agents?.running ?? 0;
   return (
     <button
       type="button"
@@ -355,22 +351,13 @@ export function WorkDisclosure({
       aria-busy={loading}
       className="group/disclosure flex min-w-0 cursor-pointer select-none items-center gap-1 rounded-md px-1 text-sm leading-relaxed text-muted-foreground tabular-nums transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
     >
-      <span>
-        {label}
-        {!expanded && count > 0 ? (
-          <>
-            ,{" "}
-            {gt`${plural({ count }, { one: part`${{ count }} active agent`, other: part`${{ count }} active agents` })}`}
-          </>
-        ) : null}
-      </span>
+      <span>{label}</span>
       <DisclosureChevron expanded={expanded} />
     </button>
   );
 }
 
 export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "working" }> }) {
-  const { onToggleWorkGroup } = use(TimelineRowCtx);
   const { isCompacting, isPreparingWorktree, backgroundWorktreeSetup } =
     use(TimelineRowActivityCtx);
   const compacting = row.compacting === true || isCompacting;
@@ -389,25 +376,10 @@ export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
   ) : (
     <T>Working...</T>
   );
-  const agents = row.agents;
   return (
     <div className="border-b border-border/60 pb-2 pt-1 select-none">
-      <div
-        className={cn(
-          "flex min-w-0 gap-2 text-sm leading-relaxed text-muted-foreground tabular-nums",
-          agents ? "min-h-6 items-center" : "h-6 items-center px-1",
-        )}
-      >
-        {agents ? (
-          <WorkDisclosure
-            label={label}
-            expanded={agents.expanded}
-            agents={agents}
-            onToggle={() => onToggleWorkGroup(agents.groupId, row.id)}
-          />
-        ) : (
-          <span className="shrink-0 whitespace-nowrap">{label}</span>
-        )}
+      <div className="flex h-6 min-w-0 items-center gap-2 px-1 text-sm leading-relaxed text-muted-foreground tabular-nums">
+        <span className="shrink-0 whitespace-nowrap">{label}</span>
         {backgroundWorktreeSetup ? (
           <BackgroundWorktreeSetupChip snapshot={backgroundWorktreeSetup} />
         ) : null}
@@ -504,7 +476,7 @@ export function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
 }
 
 /** Shown on hover, on focus and while open, so closed rows read as plain text. */
-function DisclosureChevron({ expanded }: { expanded: boolean }) {
+export function DisclosureChevron({ expanded }: { expanded: boolean }) {
   const Chevron = expanded ? ChevronDownIcon : ChevronRightIcon;
   return (
     <Chevron

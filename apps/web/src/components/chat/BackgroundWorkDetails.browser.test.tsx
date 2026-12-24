@@ -35,8 +35,9 @@ import { render } from "../../../test/render";
 import { backgroundWorkNowItems } from "./ThreadActivityBanners";
 import { ThreadNow } from "./ThreadNow";
 
-it("offers to open a subagent running in a linked environment", async () => {
+it("names a subagent running in a linked environment as the way into it", async () => {
   const remoteItemId = TurnItemId.make("subagent-item-1");
+  const onOpenThread = vi.fn();
   await using screen = await render(
     <ThreadNow
       attention={null}
@@ -88,18 +89,18 @@ it("offers to open a subagent running in a linked environment", async () => {
           stopDisabled: false,
           stopping: false,
           onStop: async () => undefined,
-          onOpenThread: () => undefined,
+          onOpenThread,
         }).background
       }
     />,
   );
-  await screen.getByRole("button", { name: "Details", exact: true }).click();
-  const details = page.getByRole("region", { name: "Background work" });
-  await expect.element(details.getByRole("heading", { name: "Subagents" })).toBeVisible();
-  const agent = details.getByRole("button", { name: "Open subagent: Implement Anzen" });
-  await expect.element(agent.getByText("Running")).toBeVisible();
-  await screen.getByRole("button", { name: "Hide", exact: true }).click();
-  await expect.element(details).not.toBeInTheDocument();
+  const agent = screen.getByRole("button", { name: "Open subagent: Implement Anzen" });
+  await expect.element(agent).toHaveTextContent("Implement Anzen");
+  await agent.click();
+  expect(onOpenThread).toHaveBeenCalledWith("remote-child", "boat", "primary");
+  await expect
+    .element(screen.getByRole("button", { name: "Details", exact: true }))
+    .not.toBeInTheDocument();
 });
 
 it("offers Details for a task the line already shows only when the line is cut off", async () => {

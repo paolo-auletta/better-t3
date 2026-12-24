@@ -1,4 +1,7 @@
-import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
+import {
+  isOrchestrationV2WorkActive,
+  type OrchestrationV2ProjectedTurnItem,
+} from "@t3tools/contracts/orchestrationV2";
 import type {
   ThreadStructure,
   ThreadStructureVisibleTurnItem,
@@ -94,6 +97,11 @@ export const selectStopRequestedRunIds = (structure: ThreadStructure | null) =>
 
 export const selectPendingBackgroundTasks = (structure: ThreadStructure | null) =>
   deriveThreadPendingBackgroundTasks(structure);
+
+export const selectHasLiveSubagents = (structure: ThreadStructure | null) =>
+  structure?.turnItems.some(
+    (item) => item.type === "subagent" && isOrchestrationV2WorkActive(item.status),
+  ) ?? false;
 
 export const selectRetryableWorkspacePreparationRunIds = (structure: ThreadStructure | null) =>
   [...workspacePreparationRetryRunIds(structure?.runs ?? [], structure?.turnItems ?? [])].join(
