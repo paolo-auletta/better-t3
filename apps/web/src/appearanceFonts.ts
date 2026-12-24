@@ -10,12 +10,16 @@ import {
   MIN_PROMPT_FONT_SIZE,
 } from "@t3tools/contracts/settings";
 
+/** Bundled with the app, so every machine shows the same default font. */
+export const BUNDLED_FONT_FAMILY = "Geist Mono Variable";
+const BUNDLED_FONT_LABEL = "Geist Mono";
+
 export const DEFAULT_SANS_FONT_STACK =
-  '-apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif';
+  '"Geist Mono Variable", "Geist Mono", -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif';
 
 // Some engines map `ui-monospace` to a proportional font, so prefer concrete names.
 export const DEFAULT_CODE_FONT_STACK =
-  '"SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace';
+  '"Geist Mono Variable", "Geist Mono", "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace';
 
 export const TYPOGRAPHY_ADVANCED_STORAGE_KEY = "t3code:typography-advanced";
 
@@ -284,7 +288,8 @@ export function displayFontFamily(family: string): string {
     .trim()
     .toLowerCase();
   if (label === "sf pro") return appearanceFontStack(family, DEFAULT_SANS_FONT_STACK);
-  if (label === "sf mono") return DEFAULT_CODE_FONT_STACK;
+  if (label === "sf mono" || label === BUNDLED_FONT_LABEL.toLowerCase())
+    return DEFAULT_CODE_FONT_STACK;
   return cssFontFamilies(family) ?? "";
 }
 
@@ -301,7 +306,9 @@ export function resolveDefaultFamilyLabel(stack: string): string | null {
       if (resolved !== null) return resolved;
       continue;
     }
-    if (isFontFamilyAvailable(family)) return family;
+    if (isFontFamilyAvailable(family)) {
+      return family === BUNDLED_FONT_FAMILY ? BUNDLED_FONT_LABEL : family;
+    }
   }
   return null;
 }

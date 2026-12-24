@@ -14,7 +14,9 @@ import { useEnvironmentThemeDefinitions } from "../../hooks/useEnvironmentTheme"
 import { readThemeHalvesRaw } from "../../hooks/useTheme";
 import { cn } from "../../lib/utils";
 import { textDirection } from "../../textDirection";
+import { HORIZON_THEME } from "../../horizonTheme";
 import {
+  DEFAULT_THEME_ID,
   getThemeDefinition,
   singleAppearanceOf,
   getThemeModes,
@@ -57,6 +59,7 @@ import { ThemeWireframe } from "./ThemeWireframe";
 import { T, useGT, plural, part } from "gt-react";
 
 const MAINTAINER_THEMES: ReadonlyArray<ThemeDefinition> = [
+  HORIZON_THEME,
   T3_CHAT_THEME,
   GROVE_THEME,
   OCEAN_THEME,
@@ -626,7 +629,7 @@ export function ThemeLibrary({
     // Read raw halves before persistTheme clears them; themeHalves omits published themes not yet streamed
     // in.
     const storedHalves = readThemeHalvesRaw();
-    if (removesBase && !persistTheme(appearanceMode === "system" ? "system" : appearanceMode)) {
+    if (removesBase && !persistTheme(DEFAULT_THEME_ID)) {
       return;
     }
     for (const appearance of ["light", "dark"] as const) {

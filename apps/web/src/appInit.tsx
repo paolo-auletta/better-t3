@@ -11,7 +11,11 @@ import { scratchProjectDefaultLabel } from "@t3tools/client-runtime/state/scratc
 import { getMessages, msg, onLocaleChange } from "gt-react";
 
 import { applyAppearanceContrast } from "./appearanceContrast";
-import { applyAppearanceFontVariables, TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "./appearanceFonts";
+import {
+  applyAppearanceFontVariables,
+  BUNDLED_FONT_FAMILY,
+  TYPOGRAPHY_ADVANCED_STORAGE_KEY,
+} from "./appearanceFonts";
 import { startElectronBrowserHost } from "./browser/ElectronBrowserHost";
 import { startBrowserProfileReporting } from "./browser/BrowserProfileReporter";
 import { startPreviewTitleRecording } from "./browserHistoryStore";
@@ -140,6 +144,14 @@ function startClientAppearance(): void {
     }
   };
   subscribeClientSettings(apply);
+  // List markers are measured in the interface font, so measure again once the bundled one is in.
+  void document.fonts.load(`1em "${BUNDLED_FONT_FAMILY}"`).then(
+    () => {
+      applied = null;
+      apply();
+    },
+    () => {},
+  );
   subscribeLocalStorageKey(TYPOGRAPHY_ADVANCED_STORAGE_KEY, apply);
   apply();
 }
