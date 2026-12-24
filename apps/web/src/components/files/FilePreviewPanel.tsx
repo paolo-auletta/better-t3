@@ -1,3 +1,4 @@
+import { SURFACE_SUBHEADER_CLASS } from "~/components/surfaceSubheader";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type FileTabMode, useRightPanelStore } from "~/rightPanelStore";
 import {
@@ -18,6 +19,7 @@ import { Button } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
 import {
   type AssetResource,
+  AuthOrchestrationOperateScope,
   AuthPreviewOperateScope,
   type EditorId,
   type EnvironmentId,
@@ -63,7 +65,7 @@ import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
 import { matchesKeybindingShortcut } from "@t3tools/shared/keybindings";
 import { formatShortcutLabel } from "~/keybindings";
 import { useRegionShortcut } from "./regionShortcut";
-import { RegionComment } from "./RegionComment";
+import { RegionComment, type SendAnnotation } from "./RegionComment";
 import { MessageSquarePlusIcon, FolderTree, Globe2, WrapTextIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
 import {
@@ -147,7 +149,6 @@ import { clearFileEditorNativeSelection, installFileEditorDismissal } from "./fi
 import {
   FILE_LINK_REVEAL_ATTRIBUTE,
   FILE_LINK_REVEAL_UNSAFE_CSS,
-  FILE_SURFACE_SUBHEADER_CLASS,
   FileSurfaceAction,
   FileSurfaceFailure,
   FileSurfaceLoading,
@@ -209,6 +210,8 @@ interface FilePreviewPanelProps {
    */
   keptDocumentPaths?: ReadonlyArray<string> | undefined;
   onAttachFile?: AttachPreviewFile | undefined;
+  /** Sends an image comment at once; without it the comment only joins the composer. */
+  onSendAnnotation?: SendAnnotation | undefined;
   threadRef: ScopedThreadRef;
   /** Shown over the chat to read one file: Markdown opens rendered and the explorer closed. */
   dialog?: boolean;
@@ -1579,6 +1582,7 @@ function FilePreviewPanelContent({
   attachment,
   keptDocumentPaths,
   onAttachFile,
+  onSendAnnotation,
   threadRef,
   dialog = false,
   composerDraftTarget,
@@ -1622,6 +1626,7 @@ function FilePreviewPanelContent({
   const defaultWordWrap = useClientSettings((settings) => settings.wordWrap);
   const [wordWrapOverride, setWordWrapOverride] = useState<boolean | null>(null);
   const wordWrap = wordWrapOverride ?? defaultWordWrap;
+  const canSendAnnotation = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const canOperatePreview = useEnvironmentScope(environmentId, AuthPreviewOperateScope);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const hostEnvironmentId = useAtomValue(hostEnvironmentIdAtom);
@@ -2024,7 +2029,7 @@ function FilePreviewPanelContent({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
       {showsHeader ? (
-        <div className={FILE_SURFACE_SUBHEADER_CLASS} data-surface-subheader>
+        <div className={SURFACE_SUBHEADER_CLASS} data-surface-subheader>
           <ScrollArea
             radius="none"
             ref={breadcrumbRef}
@@ -2046,23 +2051,14 @@ function FilePreviewPanelContent({
               />
             </div>
           </ScrollArea>
-          {absolutePath &&
-          (environmentId === primaryEnvironmentId ||
-            environmentId === hostEnvironmentId ||
-            remoteOpenState.mode !== "local-exec") ? (
-            <OpenInPicker
-              environmentId={environmentId}
-              openFavoriteEditorShortcutLabel={shortcutLabelForCommand(
-                keybindings,
-                "editor.openFavorite",
-              )}
-              availableEditors={availableEditors}
-              enableShortcut={openInShortcutEnabled}
-              openInCwd={absolutePath}
-              openInCwdIsFile={file.isFile}
-              compact
-              fileManagerAction={fileManagerAction}
-            />
+          {canComment ? (
+            <FileSurfaceAction
+              label={gt`Comment on a region (${{ key: formatShortcutLabel(shortcut) }})`}
+              pressed={commentPath === previewPath}
+              onPress={toggleComment}
+            >
+              <MessageSquarePlusIcon className="size-3.5" />
+            </FileSurfaceAction>
           ) : null}
           {showsRawText ? (
             <FileSurfaceAction
@@ -2120,15 +2116,13 @@ function FilePreviewPanelContent({
               copyContents={copyLargeText}
             />
           ) : null}
-          {canComment ? (
-            <FileSurfaceAction
-              label={gt`Comment on a region · ${{ key: formatShortcutLabel(shortcut) }}`}
-              pressed={commentPath === previewPath}
-              onPress={toggleComment}
-            >
-              <MessageSquarePlusIcon className="size-3.5" />
+          {handleSave ? (
+            <FileSurfaceAction label={gt`Save file`} onPress={handleSave}>
+              <DownloadIcon className="size-3.5" />
             </FileSurfaceAction>
           ) : null}
+          {/* Document previews render their actions here instead of a second header row. */}
+          <div ref={setDocumentActionsSlot} className="contents" />
           {canOpenInBrowser ? (
             <FileSurfaceAction
               label={gt`Open file in preview browser`}
@@ -2137,13 +2131,24 @@ function FilePreviewPanelContent({
               <Globe2 className="size-3.5" />
             </FileSurfaceAction>
           ) : null}
-          {handleSave ? (
-            <FileSurfaceAction label={gt`Save file`} onPress={handleSave}>
-              <DownloadIcon className="size-3.5" />
-            </FileSurfaceAction>
+          {absolutePath &&
+          (environmentId === primaryEnvironmentId ||
+            environmentId === hostEnvironmentId ||
+            remoteOpenState.mode !== "local-exec") ? (
+            <OpenInPicker
+              environmentId={environmentId}
+              openFavoriteEditorShortcutLabel={shortcutLabelForCommand(
+                keybindings,
+                "editor.openFavorite",
+              )}
+              availableEditors={availableEditors}
+              enableShortcut={openInShortcutEnabled}
+              openInCwd={absolutePath}
+              openInCwdIsFile={file.isFile}
+              compact
+              fileManagerAction={fileManagerAction}
+            />
           ) : null}
-          {/* Document previews render their actions here instead of a second header row. */}
-          <div ref={setDocumentActionsSlot} className="contents" />
           {!isHostFile && previewPath !== null ? (
             <FileSurfaceAction
               label={explorerOpen ? gt`Hide file explorer` : gt`Show file explorer`}
@@ -2234,6 +2239,7 @@ function FilePreviewPanelContent({
               key={previewPath}
               path={attachment?.name ?? absolutePath ?? previewPath}
               target={composerDraftTarget}
+              onSend={canSendAnnotation ? onSendAnnotation : undefined}
               close={() => setCommentPath(null)}
             />
           ) : null}

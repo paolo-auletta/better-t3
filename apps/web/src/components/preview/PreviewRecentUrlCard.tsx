@@ -39,7 +39,7 @@ export function PreviewRecentUrlCard({ threadRef, entry, onOpen, onRemove }: Pro
             {entry.title ?? label}
           </span>
           <span className="truncate text-xs text-muted-foreground">
-            {entry.title ? `${label} · ` : ""}
+            {entry.title ? `${label}, ` : ""}
             {visitedAt}
           </span>
         </div>

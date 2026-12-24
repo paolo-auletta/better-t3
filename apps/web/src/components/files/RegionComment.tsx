@@ -9,15 +9,24 @@ import type {
 } from "@t3tools/contracts";
 import { useRef, useState, type PointerEvent } from "react";
 import { useGT } from "gt-react";
-import { type DraftId, useComposerDraftStore } from "~/composerDraftStore";
+import {
+  type ComposerImageAttachment,
+  type DraftId,
+  useComposerDraftStore,
+} from "~/composerDraftStore";
 import { capturePreviewAnnotationScreenshot } from "~/lib/previewAnnotation";
 import { readComposerImageBytes } from "../chat/composerAttachmentFiles";
 
 import { AssistantCitationCommentEditor } from "../chat/AssistantCitationCommentEditor";
+import { Kbd } from "../ui/kbd";
 import { Popover, PopoverPopup } from "../ui/popover";
 
 const ink = "rgba(25,25,25,.75)";
 type Point = { x: number; y: number };
+export type SendAnnotation = (
+  annotation: PreviewAnnotationPayload,
+  image: ComposerImageAttachment | null,
+) => void;
 
 function capture(root: HTMLElement, box: PreviewAnnotationRect) {
   const panel = root.getBoundingClientRect();
@@ -116,12 +125,15 @@ export function RegionComment({
   projectId,
   path,
   target,
+  onSend,
   close,
 }: {
   environmentId: EnvironmentId;
   projectId?: ProjectId | undefined;
   path: string;
   target: ScopedThreadRef | DraftId;
+  /** Sends the comment as its own message; left out where nothing can be sent. */
+  onSend?: SendAnnotation | undefined;
   close: () => void;
 }) {
   const gt = useGT();
@@ -158,7 +170,7 @@ export function RegionComment({
     setBusy(false);
     setError(true);
   }
-  async function add(text: string) {
+  async function add(text: string, send = false) {
     if (!pick || busy) return;
     setBusy(true);
     const id = pick.id;
@@ -175,25 +187,25 @@ export function RegionComment({
       screenshot: pick.screenshot,
     };
     const store = useComposerDraftStore.getState();
+    let image: ComposerImageAttachment | null = null;
     try {
       const result = capturePreviewAnnotationScreenshot(annotation);
       if (result.status === "captured") {
         const file = result.file;
         await readComposerImageBytes(file);
-        if (
-          !store.addImage(target, {
-            id,
-            type: "image",
-            file,
-            name: file.name,
-            mimeType: file.type,
-            sizeBytes: file.size,
-            previewUrl: pick.screenshot!.dataUrl,
-          })
-        )
-          return rejected();
+        image = {
+          id,
+          type: "image",
+          file,
+          name: file.name,
+          mimeType: file.type,
+          sizeBytes: file.size,
+          previewUrl: pick.screenshot!.dataUrl,
+        };
+        if (!store.addImage(target, image)) return rejected();
       } else if (result.status === "failed") return rejected();
       store.addPreviewAnnotation(target, annotation);
+      if (send) onSend?.(annotation, image);
       close();
     } catch {
       rejected();
@@ -247,13 +259,13 @@ export function RegionComment({
       {box && (
         <div
           ref={anchor}
-          className="pointer-events-none absolute rounded-sm"
+          className="pointer-events-none absolute rounded-md"
           style={{
             left: box.x,
             top: box.y,
             width: box.width,
             height: box.height,
-            boxShadow: `0 0 0 1px ${ink}, 0 0 0 2px #ffffff90, 0 0 0 9999px rgb(0 0 0 / 14%)`,
+            boxShadow: `0 0 0 1px ${ink}, 0 0 0 2px #ffffff90, 0 0 0 9999px rgb(0 0 0 / 18%)`,
           }}
         />
       )}
@@ -277,6 +289,14 @@ export function RegionComment({
                 void add(text);
                 return true;
               }}
+              {...(onSend
+                ? {
+                    onSubmitAndSend: (text: string) => {
+                      void add(text, true);
+                      return true;
+                    },
+                  }
+                : {})}
               onCancel={close}
             />
             {error && (
@@ -290,12 +310,12 @@ export function RegionComment({
       ) : (
         !box && (
           <button
-            className="absolute top-3 left-1/2 -translate-x-1/2 flex items-center gap-2 whitespace-nowrap rounded-full border border-border/60 bg-popover px-3 py-1.5 text-xs text-popover-foreground shadow-md"
+            className="absolute top-3 left-1/2 -translate-x-1/2 flex items-center gap-2 whitespace-nowrap rounded-full border border-border/60 bg-popover py-1.5 ps-3 pe-2 text-xs text-popover-foreground shadow-sm"
             onClick={close}
           >
             <Scan className="size-3.5 text-muted-foreground" />
             {gt`Drag to select`}
-            <kbd className="rounded border px-1 text-muted-foreground">Esc</kbd>
+            <Kbd>Esc</Kbd>
           </button>
         )
       )}

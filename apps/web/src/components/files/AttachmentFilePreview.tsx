@@ -1,3 +1,4 @@
+import { SURFACE_SUBHEADER_CLASS } from "~/components/surfaceSubheader";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { useAtomValue } from "@effect/atom-react";
 import { clientHostEnvironmentAtom } from "~/state/clientHostEnvironment";
@@ -46,7 +47,6 @@ import { toastManager } from "~/components/ui/toast";
 import { namedClipboardTarget, useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { useClientSettings } from "~/hooks/useSettings";
 import { useFileContextMenu } from "~/fileContextMenu";
-import { cn } from "~/lib/utils";
 
 import type { AttachPreviewFile } from "../media/mediaContent";
 import { localFileUrl } from "./archiveImageUrl";
@@ -57,7 +57,6 @@ import { AudioPreview, browserCanPlayAudio } from "./AudioPreview";
 import { BrowserDocumentFrame } from "./BrowserDocumentFrame";
 import { DelimitedTablePreview } from "./DelimitedTablePreview";
 import {
-  FILE_SURFACE_SUBHEADER_CLASS,
   FileSurfaceAction,
   FileSurfaceFailure,
   FileSurfaceLoading,
@@ -719,7 +718,7 @@ export function AttachmentFilePreview(props: {
           createPortal(actions, props.actionsTarget)
         ) : null
       ) : (
-        <div className={cn(FILE_SURFACE_SUBHEADER_CLASS)} data-surface-subheader>
+        <div className={SURFACE_SUBHEADER_CLASS} data-surface-subheader>
           {breadcrumb}
           {actions}
         </div>

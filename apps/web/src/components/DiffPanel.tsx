@@ -1340,7 +1340,23 @@ export default function DiffPanel({
     repositorySections.length > 0 ? "@max-[30rem]/diff-header:hidden" : undefined;
   const headerRow = (
     <>
-      <div className="@container/diff-refs flex min-w-0 flex-1 items-center gap-3 [-webkit-app-region:no-drag]">
+      <div className="@container/diff-refs flex min-w-0 flex-1 items-center gap-1 [-webkit-app-region:no-drag]">
+        {canRefreshGitDiff && (
+          <SharedTooltipTrigger
+            render={
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost"
+                aria-label={isRefreshingDiff ? gt`Refreshing diff` : gt`Refresh diff`}
+                onClick={refreshDiffFromUserAction}
+              />
+            }
+            label={isRefreshingDiff ? gt`Refreshing diff…` : gt`Refresh diff`}
+          >
+            <RefreshIcon refreshing={isRefreshingDiff} />
+          </SharedTooltipTrigger>
+        )}
         <DropdownMenu
           onOpenChange={(open) => {
             setScopeMenuOpen(open);
@@ -1812,28 +1828,12 @@ export default function DiffPanel({
             />
           </span>
         ) : null}
-        {canRefreshGitDiff && (
-          <SharedTooltipTrigger
-            render={
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                aria-label={isRefreshingDiff ? gt`Refreshing diff` : gt`Refresh diff`}
-                onClick={refreshDiffFromUserAction}
-              />
-            }
-            label={isRefreshingDiff ? gt`Refreshing diff…` : gt`Refresh diff`}
-          >
-            <RefreshIcon size="sm" refreshing={isRefreshingDiff} />
-          </SharedTooltipTrigger>
-        )}
         {shownFileKeys.length > 0 && (
           <SharedTooltipTrigger
             render={
               <Button
                 type="button"
-                size="icon-sm"
+                size="icon-xs"
                 variant="ghost"
                 aria-label={allDiffFilesCollapsed ? gt`Expand all files` : gt`Collapse all files`}
                 onClick={toggleDiffFileCollapse}
@@ -1874,7 +1874,7 @@ export default function DiffPanel({
             <Toggle
               aria-label={wordWrap ? gt`Disable diff line wrapping` : gt`Enable diff line wrapping`}
               variant="ghost"
-              size="sm"
+              size="xs"
               pressed={wordWrap}
               onPressedChange={(pressed) => {
                 setWordWrapOverride(Boolean(pressed));
@@ -1892,7 +1892,7 @@ export default function DiffPanel({
                 diffIgnoreWhitespace ? gt`Show whitespace changes` : gt`Hide whitespace changes`
               }
               variant="ghost"
-              size="sm"
+              size="xs"
               pressed={diffIgnoreWhitespace}
               onPressedChange={(pressed) => {
                 useDiffPanelSessionStore.getState().setIgnoreWhitespace(Boolean(pressed));
@@ -1909,7 +1909,7 @@ export default function DiffPanel({
               <Toggle
                 aria-label={gt`Hide test files`}
                 variant="ghost"
-                size="sm"
+                size="xs"
                 pressed={hideTestFiles}
                 onPressedChange={(pressed) => setHideTestFiles(Boolean(pressed))}
               />
@@ -1935,7 +1935,7 @@ export default function DiffPanel({
               <Toggle
                 aria-label={fileTreeOpen ? gt`Hide file tree` : gt`Show file tree`}
                 variant="ghost"
-                size="sm"
+                size="xs"
                 pressed={fileTreeOpen}
                 onPressedChange={(pressed) => setFileTreeOpen(Boolean(pressed))}
               />

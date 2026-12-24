@@ -1,10 +1,11 @@
+import { SURFACE_SUBHEADER_CLASS } from "~/components/surfaceSubheader";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import {
   ArrowLeft,
   ArrowRight,
   Camera,
   ExternalLink,
-  MousePointerClick,
+  MessageSquarePlusIcon,
   PictureInPicture2,
 } from "lucide-react";
 import {
@@ -95,11 +96,7 @@ export function PreviewChromeRow({
 
   return (
     <div className="relative">
-      <form
-        onSubmit={submit}
-        className="flex h-10 min-h-10 shrink-0 items-center gap-1 border-b border-border/60 bg-background px-2 in-data-[preview-panel-mode=inline]:mb-3 in-data-[preview-panel-mode=inline]:h-7 in-data-[preview-panel-mode=inline]:min-h-7 in-data-[preview-panel-mode=inline]:border-b-transparent"
-        data-surface-subheader
-      >
+      <form onSubmit={submit} className={SURFACE_SUBHEADER_CLASS} data-surface-subheader>
         <div className="flex items-center gap-0.5" role="group" aria-label={gt`Navigation`}>
           <SharedTooltipTrigger
             render={
@@ -218,7 +215,7 @@ export function PreviewChromeRow({
                     </>
                   }
                 >
-                  <ExternalLink />
+                  <ExternalLink className="size-3.5" />
                 </SharedTooltipTrigger>
               </span>
             </InputGroupAddon>
@@ -249,7 +246,7 @@ export function PreviewChromeRow({
                   : gt`Annotate elements, regions, and drawings`
             }
           >
-            <MousePointerClick className={cn(pickActive && "text-primary")} />
+            <MessageSquarePlusIcon className={cn(pickActive && "text-foreground")} />
           </SharedTooltipTrigger>
         ) : null}
         {onCapture ? (
@@ -265,7 +262,7 @@ export function PreviewChromeRow({
                 disabled={captureDisabled}
               />
             }
-            label={recording ? gt`Stop recording` : gt`Screenshot · Shift-click to record`}
+            label={recording ? gt`Stop recording` : gt`Screenshot (Shift-click to record)`}
           >
             <Camera className={cn(recording && "text-destructive")} />
             {recording ? (
@@ -294,7 +291,7 @@ export function PreviewChromeRow({
             }
             label={pictureInPicture ? gt`Close floating preview` : gt`Float preview over chat`}
           >
-            <PictureInPicture2 className={cn(pictureInPicture && "text-primary")} />
+            <PictureInPicture2 className={cn(pictureInPicture && "text-foreground")} />
           </SharedTooltipTrigger>
         ) : null}
         {trailingActions}

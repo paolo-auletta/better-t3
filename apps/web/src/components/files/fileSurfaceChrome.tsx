@@ -19,9 +19,6 @@ import { isElementOfAnyWindow } from "~/lib/ownerWindow";
 import { cn, isMacPlatform } from "~/lib/utils";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 
-export const FILE_SURFACE_SUBHEADER_CLASS =
-  "flex h-10 min-h-10 shrink-0 items-center gap-2 border-b border-border/60 bg-background px-3 in-data-[preview-panel-mode=inline]:mb-3 in-data-[preview-panel-mode=inline]:h-7 in-data-[preview-panel-mode=inline]:min-h-7 in-data-[preview-panel-mode=inline]:border-b-transparent";
-
 export const FILE_LINK_REVEAL_ATTRIBUTE = "data-file-link-reveal";
 
 export const FILE_LINK_REVEAL_UNSAFE_CSS = diffThemeCss + "\n" + fileLinkRevealCss;
@@ -50,7 +47,7 @@ export function FileSurfaceAction(props: {
             onClick={focusable ? undefined : props.onPress}
             aria-label={props.label}
             variant="ghost"
-            size="icon-sm"
+            size="icon-xs"
           >
             {props.children}
           </Button>
@@ -62,7 +59,7 @@ export function FileSurfaceAction(props: {
             onPressedChange={props.onPress}
             aria-label={props.label}
             variant="ghost"
-            size="sm"
+            size="xs"
           >
             {props.children}
           </Toggle>

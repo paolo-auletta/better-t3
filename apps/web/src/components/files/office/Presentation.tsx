@@ -1,3 +1,4 @@
+import { SURFACE_SUBHEADER_CLASS } from "../../surfaceSubheader";
 /* oxlint-disable react/no-unstable-nested-components -- These callbacks return overlays, and are invoked as render functions. */
 import { useMessages, msg, T, useGT, plural, part } from "gt-react";
 import { useEffectEvent, useEffect, useRef, useState } from "react";
@@ -5,7 +6,6 @@ import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import {
   FileSurfaceAction,
   FileSurfaceLoading,
-  FILE_SURFACE_SUBHEADER_CLASS,
   selectRenderedContentOnSelectAll,
 } from "../fileSurfaceChrome";
 import { OfficePages, type PaintPage } from "./OfficePages";
@@ -111,7 +111,7 @@ export default function Presentation(props: {
   };
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className={FILE_SURFACE_SUBHEADER_CLASS}>
+      <div className={SURFACE_SUBHEADER_CLASS}>
         <FileSurfaceAction
           label={gt`Previous slide`}
           disabled={page === 0}

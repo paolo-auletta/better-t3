@@ -1,15 +1,11 @@
+import { SURFACE_SUBHEADER_CLASS } from "../surfaceSubheader";
 import { FilePasswordPrompt } from "./FilePasswordPrompt";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import type { OfficePreviewKind } from "@t3tools/shared/filePreview";
 import { useMessages, msg, T, useGT } from "gt-react";
 import { useEffectEvent, lazy, Suspense, useEffect, useRef, useState } from "react";
 
-import {
-  FileSurfaceFailure,
-  FileSurfaceLoading,
-  FileSurfaceNotice,
-  FILE_SURFACE_SUBHEADER_CLASS,
-} from "./fileSurfaceChrome";
+import { FileSurfaceFailure, FileSurfaceLoading, FileSurfaceNotice } from "./fileSurfaceChrome";
 import {
   officePreviewDownloadLimit,
   type OfficeFileSource,
@@ -146,10 +142,10 @@ export default function OfficeViewer(
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {details ? (
-        <div className={FILE_SURFACE_SUBHEADER_CLASS}>
+        <div className={SURFACE_SUBHEADER_CLASS}>
           <span className="text-xs text-muted-foreground" aria-live="polite">
             {details}
-            {props.kind !== "xlsx" ? ` · ${gt`Fit to width`}` : ""}
+            {props.kind !== "xlsx" ? `, ${gt`Fit to width`}` : ""}
           </span>
         </div>
       ) : null}

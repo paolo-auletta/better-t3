@@ -49,7 +49,7 @@ it("keeps every zoom control inside a narrow pane", async () => {
     const buttons = [...host.querySelectorAll("button[aria-label]")].filter(
       (button) => !button.getAttribute("aria-label")!.startsWith("Zoom photo"),
     );
-    expect(buttons.length).toBe(4);
+    expect(buttons.length).toBe(3);
     for (const button of buttons) {
       expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(edge);
     }
