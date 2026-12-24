@@ -37,20 +37,19 @@ export function useNativeFileDrag(
     environmentId === hostEnvironmentId &&
     canOperate;
 
-  const startNativeDrag = async (environmentId: EnvironmentId) => {
-    try {
+  const startNativeDrag = (environmentId: EnvironmentId) =>
+    void (async () => {
       const { path } = splitFilePathPosition(await resolvePath());
       const started = await window.desktopBridge?.startFileDrag({ environmentId, path });
       if (!started) throw new Error(m(msg("The file is unavailable on this computer.")));
       if (droppable) rememberDraggedFile(environmentId, path);
-    } catch (error) {
+    })().catch((error: unknown) => {
       toastManager.add({
         type: "error",
         title: m(msg("Unable to drag file")),
         description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
       });
-    }
-  };
+    });
 
   return {
     draggable: enabled || undefined,
@@ -66,7 +65,7 @@ export function useNativeFileDrag(
         event.nativeEvent,
         { type: "file", environmentId, path: shownPath },
         droppable,
-        () => void startNativeDrag(environmentId),
+        () => startNativeDrag(environmentId),
       );
     },
   };

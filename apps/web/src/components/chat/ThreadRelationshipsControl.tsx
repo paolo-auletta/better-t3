@@ -200,6 +200,8 @@ function ThreadLineageGroup<Row extends LineageRow>(props: {
   readonly icon: LucideIcon;
   readonly label: string;
   readonly rows: ReadonlyArray<Row>;
+  /** How many the label says are running, which is not said twice. */
+  readonly running: number;
   readonly expanded: boolean;
   readonly onExpandedChange: (expanded: boolean) => void;
   readonly menu: ReactNode;
@@ -237,7 +239,7 @@ function ThreadLineageGroup<Row extends LineageRow>(props: {
               props.menu && LINEAGE_COUNT_UNDER_MENU_CLASS,
             )}
           >
-            {props.rows.length}
+            {props.running === props.rows.length ? null : props.rows.length}
           </span>
           <ChevronDownIcon
             aria-hidden
@@ -1308,6 +1310,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
                     : gt`Previous agents`
               }
               rows={agents}
+              running={runningCount}
               expanded={agentsExpanded}
               onExpandedChange={(expanded) => toggleGroup("agents", expanded)}
               menu={menu(hasSubagents)}
@@ -1338,6 +1341,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
                   : gt`Side chats`
               }
               rows={sideChats}
+              running={runningSideChats}
               expanded={isExpanded("sideChats", runningSideChats > 0)}
               onExpandedChange={(expanded) => toggleGroup("sideChats", expanded)}
               menu={showsAgents ? null : menu(false)}
