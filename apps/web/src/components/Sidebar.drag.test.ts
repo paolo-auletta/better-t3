@@ -6,6 +6,7 @@ import {
   createSidebarSortingStrategy,
   restrictBelowSidebarLabel,
   restrictCarriedRowsToScrollContent,
+  SIDEBAR_SECTION_HEADER_HEIGHT,
 } from "./Sidebar.drag";
 import {
   resolveSidebarDropTarget,
@@ -46,7 +47,7 @@ function layout(
           ? (item.section === "pinned" || item.section === "active" ? cardHeight : 36) * scale
           : boundary
             ? 24 * scale
-            : (item.marker.endsWith("placeholder") ? 0 : 32) * scale;
+            : (item.marker.endsWith("placeholder") ? 0 : SIDEBAR_SECTION_HEADER_HEIGHT) * scale;
     const rect = { top, height, bottom: top + height, left: 0, right: 260, width: 260 };
     top += height + (boundary || height === 0 ? 0 : 1);
     return rect;

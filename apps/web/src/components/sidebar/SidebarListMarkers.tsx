@@ -110,6 +110,12 @@ export function SidebarDragBoundary(props: {
   );
 }
 
+/**
+ * Most of the space goes above the title, so it reads as part of the threads under it. Padding, not
+ * a margin: a drag sums row heights and ignores margins. Matches SIDEBAR_SECTION_HEADER_HEIGHT.
+ */
+const SECTION_HEADER_CLASS_NAME = "mx-0.5 h-10 pt-4";
+
 function SectionCount(props: { count: number }) {
   return <span className="font-normal tabular-nums opacity-70">{props.count}</span>;
 }
@@ -120,7 +126,7 @@ export function SidebarSectionLabel(props: { name: string; label: string; count:
     <li
       data-thread-selection-safe
       data-testid={`sidebar-${props.name}-label`}
-      className="mx-0.5 list-none"
+      className={cn("list-none", SECTION_HEADER_CLASS_NAME)}
     >
       <CollapsibleSectionHeader variant="plain" accessory={<SectionCount count={props.count} />}>
         {props.label}
@@ -146,7 +152,7 @@ export function SidebarSectionHeader(props: {
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className={cn("relative mx-0.5 h-8", props.className)}
+      className={cn("relative", SECTION_HEADER_CLASS_NAME, props.className)}
     >
       <CollapsibleSectionHeader
         data-sidebar-row={toggle ? `shelf:${shelf}` : undefined}

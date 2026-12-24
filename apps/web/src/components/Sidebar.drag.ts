@@ -189,6 +189,9 @@ export function createSidebarCollisionDetection(
   };
 }
 
+/** A section header's height in px at the default font size. */
+export const SIDEBAR_SECTION_HEADER_HEIGHT = 40;
+
 export function createSidebarSortingStrategy(input: {
   items: readonly SidebarListItem[];
   enabled?: boolean;
@@ -235,7 +238,7 @@ export function createSidebarSortingStrategy(input: {
       if (item.kind === "marker") {
         if (isShelfHeader(item)) {
           const height = rects[index]?.height;
-          if (height) headerScale ??= height / 32;
+          if (height) headerScale ??= height / SIDEBAR_SECTION_HEADER_HEIGHT;
         }
         continue;
       }
