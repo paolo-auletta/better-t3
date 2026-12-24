@@ -135,7 +135,8 @@ fi
 if ! git merge-base --is-ancestor "$tag" HEAD; then
   if [ "$FORCE" = 0 ] && [ "$(cat "$STATE/conflict-thread" 2>/dev/null)" = "$conflict_key" ]; then exit 0; fi
   git update-ref "refs/heads/recovery/$tag-$head" "$head" || fail "Backup failed" "See $LOG"
-  if ! git merge-tree --write-tree --name-only "$head" "$tag" >"$STATE/merge-report"; then
+  # Driver for .gitattributes: the fork's README wins over upstream's edits to its own.
+  if ! git -c merge.ours.driver=true merge-tree --write-tree --name-only "$head" "$tag" >"$STATE/merge-report"; then
     start_conflict_thread "$STATE/merge-report" \
       "Read-only review. My custom T3 frontend in $REPO at $head conflicts with installed $tag (previous base $base). Inspect $STATE/merge-report and compare both revisions. Explain what changed, recommend how to preserve my customizations and new features, and ask me before making changes. Do not edit, build or install anything yet."
     fail "Frontend conflict with $tag" "Review the new thread in T3 Code. Your previous build is still installed."
