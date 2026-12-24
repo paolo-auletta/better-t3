@@ -2364,25 +2364,24 @@ code {
 
 /* File links and context chips own their color and focus ring. */
 .chat-markdown a:not(.chat-markdown-file-link, :has([data-slot="context-chip-label"])) {
-  color: var(--info-foreground);
+  color: var(--context-chip-message, var(--context-chip-file, var(--info-foreground)));
 }
 
 .chat-markdown
   a:not(
     .chat-markdown-file-link,
     :has([data-slot="context-chip-label"]),
-    [data-markdown-image-link]
-  ):hover,
-.chat-markdown
-  a:not(
-    .chat-markdown-file-link,
-    :has([data-slot="context-chip-label"]),
-    [data-markdown-image-link]
-  ):focus-visible {
-  background-image: radial-gradient(circle, currentcolor 0.75px, transparent 1px);
-  background-position: left bottom;
-  background-repeat: repeat-x;
-  background-size: 4px 2px;
+    [data-markdown-image-link],
+    [data-footnote-ref],
+    [data-footnote-backref]
+  ) {
+  text-decoration: underline 1px transparent;
+  text-underline-offset: 0.2em;
+
+  &:hover,
+  &:focus-visible {
+    text-decoration-color: currentcolor;
+  }
 }
 
 :is(.chat-markdown, .composer-tiptap) blockquote {

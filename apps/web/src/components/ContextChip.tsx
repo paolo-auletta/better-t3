@@ -5,8 +5,14 @@ import type * as React from "react";
 
 import { cn } from "~/lib/utils";
 
+/** The icon's color is the pull request's state; the name stays the text's. */
+const STATE_ICON =
+  "[--context-chip-ink:var(--context-chip-message-ink,currentColor)] [&>svg]:text-(--context-chip-message-ink,var(--context-chip-accent))";
+/** A document's name matches other files; its icon keeps the document type's color. */
+const FILE_NAME = "[--context-chip-ink:var(--context-chip-message-ink,var(--context-chip-file))]";
+
 const contextChipVariants = cva(
-  "inline-flex max-w-full items-center gap-[0.2em] font-medium leading-[normal] text-(--context-chip-ink) [--context-chip-ink:var(--context-chip-message-ink,var(--context-chip-accent))] [--document-icon-stroke:var(--context-chip-ink)] [&_svg]:block [&_svg]:size-[1em] [&_svg]:shrink-0 [&_svg]:self-center [button&,a&,[data-popup-open]&]:cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current rounded-sm disabled:cursor-default",
+  "inline-flex max-w-full items-center gap-[0.2em] font-medium leading-[normal] text-(--context-chip-ink) [--context-chip-ink:var(--context-chip-message-ink,var(--context-chip-accent))] [--document-icon-stroke:var(--context-chip-message-ink,var(--context-chip-accent))] [&_svg]:block [&_svg]:size-[1em] [&_svg]:shrink-0 [&_svg]:self-center [button&,a&,[data-popup-open]&]:cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current rounded-sm disabled:cursor-default",
   {
     defaultVariants: { kind: "neutral" },
     variants: {
@@ -20,23 +26,24 @@ const contextChipVariants = cva(
         element: "[--context-chip-accent:var(--context-chip-element)]",
         "preview-annotation": "[--context-chip-accent:var(--context-chip-preview-annotation)]",
         "review-comment": "[--context-chip-accent:var(--context-chip-review-comment)]",
-        "pull-request": "[--context-chip-accent:var(--context-chip-pull-request)]",
-        "pr-open": "[--context-chip-accent:var(--context-chip-pr-open)]",
-        "pr-draft": "[--context-chip-accent:var(--context-chip-pr-draft)]",
-        "pr-merged": "[--context-chip-accent:var(--context-chip-pr-merged)]",
-        "pr-closed": "[--context-chip-accent:var(--context-chip-pr-closed)]",
+        "pull-request": cn(STATE_ICON, "[--context-chip-accent:var(--context-chip-pull-request)]"),
+        "pr-open": cn(STATE_ICON, "[--context-chip-accent:var(--context-chip-pr-open)]"),
+        "pr-draft": cn(STATE_ICON, "[--context-chip-accent:var(--context-chip-pr-draft)]"),
+        "pr-merged": cn(STATE_ICON, "[--context-chip-accent:var(--context-chip-pr-merged)]"),
+        "pr-closed": cn(STATE_ICON, "[--context-chip-accent:var(--context-chip-pr-closed)]"),
         skill: "[--context-chip-accent:var(--context-chip-skill)]",
         model: "[--context-chip-accent:var(--context-chip-model)]",
         thread: "[--context-chip-accent:var(--context-chip-thread)]",
         environment: "[--context-chip-accent:var(--context-chip-environment)]",
         citation: "[--context-chip-accent:var(--context-chip-citation)]",
-        // PDF red reads as the invalid state, so only the icon carries it.
-        "doc-pdf":
-          "[--context-chip-accent:var(--context-chip-doc-pdf)] [--context-chip-ink:var(--context-chip-message-ink,currentColor)] [--document-icon-stroke:var(--context-chip-message-ink,var(--context-chip-accent))]",
-        "doc-word": "[--context-chip-accent:var(--context-chip-doc-word)]",
-        "doc-spreadsheet": "[--context-chip-accent:var(--context-chip-doc-spreadsheet)]",
-        "doc-slides": "[--context-chip-accent:var(--context-chip-doc-slides)]",
-        "doc-epub": "[--context-chip-accent:var(--context-chip-doc-epub)]",
+        "doc-pdf": cn(FILE_NAME, "[--context-chip-accent:var(--context-chip-doc-pdf)]"),
+        "doc-word": cn(FILE_NAME, "[--context-chip-accent:var(--context-chip-doc-word)]"),
+        "doc-spreadsheet": cn(
+          FILE_NAME,
+          "[--context-chip-accent:var(--context-chip-doc-spreadsheet)]",
+        ),
+        "doc-slides": cn(FILE_NAME, "[--context-chip-accent:var(--context-chip-doc-slides)]"),
+        "doc-epub": cn(FILE_NAME, "[--context-chip-accent:var(--context-chip-doc-epub)]"),
       },
       shape: {
         inline: "",

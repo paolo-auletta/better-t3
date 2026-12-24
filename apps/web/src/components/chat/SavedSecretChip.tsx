@@ -11,7 +11,7 @@ export function SavedSecretChip({ name, copyMarkdown }: { name: string; copyMark
       className={copyMarkdown ? "select-all" : undefined}
       title={secretRequestPrivacyNote({ delivery: "file" }, messages)}
     >
-      <LockIcon aria-hidden className="text-success" />
+      <LockIcon aria-hidden />
       <ContextChipLabel>{name}</ContextChipLabel>
     </ContextChip>
   );

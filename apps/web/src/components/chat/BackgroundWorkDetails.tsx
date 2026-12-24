@@ -255,7 +255,7 @@ function BackgroundWorkDetailsContent(
           child.id === (remote?.threadId ?? row.childThreadId),
       );
       const action = request ? (
-        <span className="text-info-foreground group-hover/subagent:underline underline-offset-2">
+        <span className="text-foreground group-hover/subagent:underline underline-offset-2">
           {request.hasPendingApprovals ? <T>Open approval</T> : <T>Open question</T>}
         </span>
       ) : null;
