@@ -52,7 +52,6 @@ import {
   EyeIcon,
   type LucideIcon,
   MessagesSquareIcon,
-  MonitorUpIcon,
   Redo2Icon,
   PencilIcon,
   LinkIcon,
@@ -487,7 +486,7 @@ function ThreadMovedRow(props: {
     toLabel !== null && (fromLabel === null || props.toEnvironmentId !== fromEnvironmentId);
   return (
     <TimelineSystemDivider
-      icon={MonitorUpIcon}
+      pattern="move"
       // A read-only view has no environment of its own to name as the destination.
       label={fromLabel !== null && !showDestination ? gt`Thread moved from` : gt`Thread moved`}
       detail={

@@ -1,7 +1,7 @@
 import { coverWhileLoading, coverWhileWaiting, generatedImageWaitKey } from "./mediaWait";
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
 import { workEntryIconName } from "@t3tools/client-runtime/work-log/entry-icon";
-import { TraceSignal } from "./TraceSignal";
+import { failedToolIconClassName, TraceSignal } from "./TraceSignal";
 import { tracePattern } from "./TraceSignal.logic";
 import { WorkLogDetails, WorkLogRow } from "./WorkLog";
 import {
@@ -51,7 +51,7 @@ import { workGroupImageGallery } from "./markdownImageGallery";
 import { McpSignInAction } from "./McpSignInAction";
 import { McpSignInCard } from "./McpSignInCard";
 import * as DateTime from "effect/DateTime";
-import { ChevronRightIcon, CircleAlertIcon, ExternalLinkIcon, RotateCcwIcon } from "lucide-react";
+import { ChevronRightIcon, ExternalLinkIcon, RotateCcwIcon } from "lucide-react";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import { Button, InlineButton } from "../ui/button";
 import { SideThreadsOpenContext, useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
@@ -79,9 +79,7 @@ import {
   type TimelineWorkEntry,
 } from "./timelineRowContext";
 import { MESSAGE_HEADING_LEVEL, TimelineRowTimestamp } from "./TimelineRowParts";
-import { failedToolIconClassName, ToolActivityIconView } from "./TimelineToolActivityIcon";
 import {
-  workToneIconClassName,
   workEntryRawCommand,
   buildToolCallExpandedBody,
   sliceThoughtPreviewSource,
@@ -531,10 +529,8 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
         data-v2-item-type="error"
         data-v2-item-visibility={workEntry.projectedItem?.visibility}
         wrapLabel
-        icon={<CircleAlertIcon className="size-4 text-destructive" />}
-        label={
-          <span className="text-sm font-medium text-destructive-foreground">{workEntry.label}</span>
-        }
+        icon={<TraceSignal pattern="fail" className="text-destructive" />}
+        label={<span className="text-foreground/85">{workEntry.label}</span>}
         trailing={
           <TimelineRowTimestamp
             createdAt={workEntry.createdAt}
@@ -574,7 +570,6 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       </WorkLogRow>
     );
   }
-  const toneIconClassName = workToneIconClassName(workEntry.tone);
   const showWarningIndicator = workEntry.sourceActivityKind === "runtime.warning";
   const showFailedIndicator =
     !showWarningIndicator && workEntryDisplayIndicatesToolFailure(workEntry);
@@ -672,25 +667,18 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
               workEntry.detail?.trim() || (item.type === "reasoning" && item.textOmitted === true),
             )
           : Boolean(viewedImage || workEntry.questionAnswer || inspectorHasDetail(item));
-  const iconWrapperClass = cn(
-    "flex size-4 items-center justify-center",
-    showWarningIndicator
-      ? "text-warning"
-      : showDestructiveRowStyle
-        ? "text-destructive"
-        : showFailedIndicator
-          ? failedToolIconClassName
-          : workEntry.tone === "tool"
-            ? "text-icon-muted"
-            : toneIconClassName,
-  );
-  const headingClass = showWarningIndicator
-    ? "font-medium text-warning-foreground"
+  // Only the icon carries a state's color; the text keeps the tone of any other row.
+  const iconClassName = showWarningIndicator
+    ? "text-warning"
     : showDestructiveRowStyle
-      ? "font-medium text-destructive-foreground"
-      : workLogEntryIsToolLike(workEntry)
-        ? "text-secondary-label"
-        : "text-foreground/80";
+      ? "text-destructive"
+      : showFailedIndicator
+        ? failedToolIconClassName
+        : undefined;
+  const headingClass =
+    showWarningIndicator || showDestructiveRowStyle || workLogEntryIsToolLike(workEntry)
+      ? "text-secondary-label"
+      : "text-foreground/80";
   const threadLabel = isReasoning ? null : threadReadLabel(previewText, workEntry, threadTarget, m);
   const accessiblePreview = [threadLabel?.text ?? previewText, answerPreview]
     .filter(Boolean)
@@ -751,23 +739,18 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
         // Thought text stays unmarked and flush with the reply, so it reserves no icon slot.
         isReasoning && entryIconName !== "circle-alert" ? undefined : (
           <span
-            className={iconWrapperClass}
+            className="flex size-4 items-center justify-center"
             role={showFailedIndicator ? "img" : undefined}
             aria-label={showFailedIndicator ? gt`Tool call failed` : undefined}
           >
-            {entryIconName === "circle-alert" ? (
-              <ToolActivityIconView
-                icon={undefined}
-                fallbackName={entryIconName}
-                className="block size-4 shrink-0 stroke-2"
-                muted
-              />
-            ) : (
-              <TraceSignal
-                pattern={tracePattern(entryIconName)}
-                className={showFailedIndicator ? failedToolIconClassName : undefined}
-              />
-            )}
+            <TraceSignal
+              pattern={
+                showDestructiveRowStyle && entryIconName === "circle-alert"
+                  ? "fail"
+                  : tracePattern(entryIconName)
+              }
+              className={iconClassName}
+            />
           </span>
         )
       }

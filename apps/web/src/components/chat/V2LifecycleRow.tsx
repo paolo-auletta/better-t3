@@ -55,17 +55,8 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import {
-  BotIcon,
-  CheckIcon,
-  XIcon,
-  CircleStopIcon,
-  EraserIcon,
-  GitForkIcon,
-  MessageSquareIcon,
-} from "lucide-react";
+import { MessageSquareIcon } from "lucide-react";
 
-import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
@@ -84,8 +75,6 @@ import { ThreadNameLink } from "./ThreadNameLink";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 import { subagentResumedSince } from "./V2LifecycleRow.logic";
 import { Button, InlineButton } from "../ui/button";
-import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
-import { T3Wordmark } from "../T3Wordmark";
 
 export type { HandoffTimelineRun } from "@t3tools/client-runtime/handoff";
 
@@ -155,7 +144,7 @@ export function V2LifecycleRow(props: {
     return (
       <TimelineSystemDivider
         label={item.source.type === "run" ? gt`Forked from conversation` : gt`Conversation fork`}
-        icon={GitForkIcon}
+        pattern="fork"
         actionLabel={item.source.type === "run" ? gt`Open source conversation` : gt`Open fork`}
         onAction={() => props.onOpenThread(relatedThreadId)}
       />
@@ -193,7 +182,7 @@ export function V2LifecycleRow(props: {
     return (
       <WorkLogRow
         data-v2-item-type={item.type}
-        icon={<T3Wordmark className="size-4 text-icon-muted" aria-hidden />}
+        icon={<TraceSignal pattern="fresh" />}
         label={
           item.title ? (
             <T>
@@ -311,7 +300,7 @@ function SubagentAvatar({
           indicatorBackground={plain ? "var(--background)" : "var(--card)"}
         />
       ) : (
-        <BotIcon className={plain ? "size-4 text-icon-muted" : "size-3.5 text-muted-foreground"} />
+        <TraceSignal pattern="wait" className={plain ? undefined : "size-3.5"} />
       )}
       {status ? (
         <span
@@ -711,13 +700,13 @@ function SubagentTimelineLink(props: {
           <>
             <AgentElapsed agent={timing} />
             {failed ? (
-              <XIcon aria-hidden className="size-3.5 text-destructive" />
+              <TraceSignal pattern="fail" className="size-3.5 text-destructive" />
             ) : liveStatus === "completed" ? (
-              <CheckIcon aria-hidden className="size-3.5 text-success" />
+              <TraceSignal pattern="done" className="size-3.5" />
             ) : settled || liveStatus === "idle" ? (
-              <CircleStopIcon aria-hidden className="size-3.5" />
+              <TraceSignal pattern="stop" className="size-3.5" />
             ) : (
-              <Spinner size="sm" tone="muted" aria-label={statusLabel} />
+              <TraceSignal pattern="work" live className="size-3.5" />
             )}
           </>
         )}
@@ -812,7 +801,7 @@ function EnvironmentHandoffRow({
 /** Marks where `/clear` or an automation started a new provider session in this thread. */
 export function FreshSessionRow() {
   const gt = useGT();
-  return <TimelineSystemDivider label={gt`New session`} icon={EraserIcon} />;
+  return <TimelineSystemDivider label={gt`New session`} pattern="fresh" />;
 }
 
 const noSwitchProviders = Atom.make(EMPTY_SERVER_PROVIDERS);
@@ -841,7 +830,7 @@ export function PendingMergeBackRow() {
   return (
     <TimelineSystemDivider
       label={gt`Context merged back. Your next message will include it.`}
-      icon={PullRequestGlyph.merged}
+      pattern="merge"
     />
   );
 }

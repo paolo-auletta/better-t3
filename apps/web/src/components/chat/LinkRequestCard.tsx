@@ -1,3 +1,4 @@
+import { TraceSignal } from "./TraceSignal";
 import { pipe } from "effect/Function";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -29,7 +30,6 @@ import {
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { CheckIcon, LinkIcon, MinusIcon, XIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
 import {
@@ -78,18 +78,23 @@ export function LinkRequestCard(props: {
     messages,
   );
   if (display.kind === "answered" || display.kind === "pending-elsewhere") {
-    const Icon =
+    const pattern =
       display.kind === "pending-elsewhere"
-        ? LinkIcon
+        ? "wait"
         : display.outcome === "linked"
-          ? CheckIcon
+          ? "done"
           : display.outcome === "failed"
-            ? XIcon
-            : MinusIcon;
+            ? "fail"
+            : "stop";
     return (
       <WorkLogRow
         data-v2-item-type={item.type}
-        icon={<Icon className="size-3.5 text-icon-muted" aria-hidden />}
+        icon={
+          <TraceSignal
+            pattern={pattern}
+            className={pattern === "fail" ? "text-destructive" : undefined}
+          />
+        }
         label={display.label}
       />
     );

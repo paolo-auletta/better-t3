@@ -1,4 +1,4 @@
-import { CircleAlertIcon, RefreshCwIcon } from "lucide-react";
+import { TraceSignal } from "./TraceSignal";
 import {
   createContext,
   use,
@@ -120,7 +120,11 @@ export function ThreadSyncStatus({ phase }: { readonly phase: ThreadSyncPhase })
       role={phase === "failed" ? "alert" : "status"}
       data-composer-sync-status={phase}
     >
-      {phase === "failed" ? <CircleAlertIcon aria-hidden /> : <RefreshCwIcon aria-hidden />}
+      {phase === "failed" ? (
+        <TraceSignal pattern="fail" className="text-destructive" />
+      ) : (
+        <TraceSignal pattern="wait" live />
+      )}
       <span className="truncate">{threadSyncLabel(phase, m)}</span>
     </div>
   );

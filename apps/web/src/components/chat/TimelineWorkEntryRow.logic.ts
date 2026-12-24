@@ -6,12 +6,6 @@ import { formatWorkspaceRelativePath } from "../../filePathDisplay";
 import type { MessageResolver } from "../../i18n/messages";
 import { type TimelineWorkEntry } from "./timelineRowContext";
 
-export function workToneIconClassName(tone: TimelineWorkEntry["tone"]): string {
-  if (tone === "thinking") return "text-icon-muted";
-  if (tone === "info") return "text-muted-foreground";
-  return "text-foreground/92";
-}
-
 export function workEntryRawCommand(
   workEntry: Pick<TimelineWorkEntry, "command" | "rawCommand">,
 ): string | null {

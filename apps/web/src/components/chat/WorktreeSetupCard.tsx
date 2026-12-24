@@ -1,23 +1,13 @@
+import { TraceSignal } from "./TraceSignal";
 import { T, msg, useGT, useMessages } from "gt-react";
 import { type MessageResolver } from "~/i18n/messages";
 import { type WorktreeSetupSnapshot, type WorktreeSetupStage } from "@t3tools/contracts";
 import { worktreeSetupStageLabel } from "@t3tools/client-runtime/contract-labels";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
-import {
-  CheckIcon,
-  CircleAlertIcon,
-  CircleIcon,
-  LaptopIcon,
-  MinusIcon,
-  TerminalIcon,
-  XIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-} from "lucide-react";
+import { LaptopIcon, TerminalIcon, XIcon, ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
-import { Spinner } from "~/components/ui/spinner";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { cn } from "~/lib/utils";
@@ -55,36 +45,24 @@ function Elapsed({
 }
 
 function StageIcon({ status }: { status: WorktreeSetupStage["status"] }) {
-  const className = "size-4 shrink-0 stroke-2";
   switch (status) {
     case "done":
-      return <CheckIcon aria-hidden className={className} />;
+      return <TraceSignal pattern="done" />;
     case "running":
-      return <Spinner size="md" className="shrink-0" />;
+      return <TraceSignal pattern="work" live />;
     case "failed":
-      return <XIcon aria-hidden className={className} />;
+      return <TraceSignal pattern="fail" className="text-destructive" />;
     case "warning":
-      return <CircleAlertIcon aria-hidden className={className} />;
+      return <TraceSignal pattern="stop" className="text-warning" />;
     case "skipped":
-      return <MinusIcon aria-hidden className={className} />;
+      return <TraceSignal pattern="stop" />;
     case "pending":
-      return <CircleIcon aria-hidden className={className} />;
+      return <TraceSignal pattern="wait" />;
   }
 }
 
 function stageRowClassName(status: WorktreeSetupStage["status"]): string {
-  switch (status) {
-    case "failed":
-      return "text-destructive-foreground";
-    case "warning":
-      return "text-warning-foreground";
-    case "pending":
-      return "text-secondary-label opacity-40";
-    case "running":
-    case "skipped":
-    case "done":
-      return "text-secondary-label";
-  }
+  return cn("text-secondary-label", status === "pending" && "opacity-40");
 }
 
 function ShimmerOverlay({ children }: { children: ReactNode }) {

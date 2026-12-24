@@ -1,7 +1,7 @@
+import { TraceSignal } from "./TraceSignal";
 import type { EnvironmentId, ProviderThreadId, ThreadId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { T, useGT, useMessages } from "gt-react";
-import { CheckIcon } from "lucide-react";
 
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
@@ -76,9 +76,7 @@ export function McpSignInCard({
                 ? gt`Signed in to ${{ server }}`
                 : gt`${{ server }} needs a sign-in in T3 Code`}
             </span>
-            {signedIn ? (
-              <CheckIcon aria-hidden className="size-3.5 shrink-0 text-success-foreground" />
-            ) : null}
+            {signedIn ? <TraceSignal pattern="done" className="size-3.5" /> : null}
           </span>
         }
       >

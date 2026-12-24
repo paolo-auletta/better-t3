@@ -1,5 +1,6 @@
+import { TraceSignal } from "./TraceSignal";
 import { T, useGT } from "gt-react";
-import { ChevronDownIcon, ChevronUpIcon, HandIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { WorkLogBlock, WorkLogRow } from "./WorkLog";
 import { isPendingRequestItem } from "./pendingRequestItems";
 import { use } from "react";
@@ -53,7 +54,7 @@ export function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
   if (ctx.requestsDocked && visibility === "local" && isPendingRequestItem(item)) {
     return (
       <WorkLogRow
-        icon={<HandIcon className="size-3.5 text-warning" aria-hidden />}
+        icon={<TraceSignal pattern="ask" className="text-warning" />}
         label={<T>Waiting for your answer</T>}
       />
     );

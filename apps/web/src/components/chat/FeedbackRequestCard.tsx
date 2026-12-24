@@ -1,3 +1,4 @@
+import { TraceSignal } from "./TraceSignal";
 import { T, msg, useMessages } from "gt-react";
 import { pipe } from "effect/Function";
 import {
@@ -19,7 +20,7 @@ import type {
   EnvironmentId,
   OrchestrationV2ProjectedTurnItem,
 } from "@t3tools/contracts";
-import { CheckIcon, ChevronDownIcon, LockIcon, MessageSquareIcon, MinusIcon } from "lucide-react";
+import { ChevronDownIcon, MessageSquareIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import { useRef, useState } from "react";
 
@@ -41,18 +42,14 @@ export function FeedbackRequestCard(props: {
   const { item } = props;
   const display = feedbackRequestDisplay(item, props.visibility, m);
   if (display.kind !== "pending") {
-    const Icon =
-      display.kind === "pending-elsewhere"
-        ? LockIcon
-        : display.outcome === "sent"
-          ? CheckIcon
-          : MinusIcon;
+    const pattern =
+      display.kind === "pending-elsewhere" ? "wait" : display.outcome === "sent" ? "done" : "stop";
     return (
       <Collapsible data-v2-item-type={item.type}>
         <CollapsibleTrigger
           render={
             <WorkLogButton
-              icon={<Icon className="size-3.5 text-icon-muted" aria-hidden />}
+              icon={<TraceSignal pattern={pattern} />}
               label={
                 <>
                   {m(TITLE)} · {display.label}

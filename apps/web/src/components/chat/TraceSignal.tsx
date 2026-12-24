@@ -2,6 +2,8 @@ import { cn } from "~/lib/utils";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { busyLight, type TracePattern } from "./TraceSignal.logic";
 
+export const failedToolIconClassName = "text-tool-error-icon";
+
 // `live` is each cell's phase in a cycle, in reading order; null leaves a quiet cell.
 // `rest` marks the cells that stay lit once the work is done.
 const patterns: Record<
@@ -15,6 +17,18 @@ const patterns: Record<
   stop: { live: [], rest: [0, 0, 0, 1, 1, 1, 0, 0, 0] },
   // A check mark.
   done: { live: [], rest: [0, 0, 1, 1, 0, 1, 0, 1, 0] },
+  // A cross.
+  fail: { live: [], rest: [1, 0, 1, 0, 1, 0, 1, 0, 1] },
+  // A question mark.
+  ask: { live: [], rest: [1, 1, 0, 0, 1, 1, 0, 1, 0] },
+  goal: { live: [], rest: [0, 1, 0, 1, 0, 1, 0, 1, 0] },
+  // One line splitting in two, and two joining.
+  fork: { live: [], rest: [1, 0, 1, 0, 1, 0, 0, 1, 0] },
+  merge: { live: [], rest: [0, 1, 0, 0, 1, 0, 1, 0, 1] },
+  fresh: { live: [], rest: [1, 1, 1, 1, 0, 1, 1, 1, 1] },
+  // An arrow head.
+  move: { live: [], rest: [0, 1, 0, 0, 0, 1, 0, 1, 0] },
+  link: { live: [], rest: [0, 0, 1, 0, 1, 0, 1, 0, 0] },
   // Its light comes from busyLight; this is how it stands without motion.
   busy: { live: [], rest: [0, 1, 0, 1, 1, 1, 0, 1, 0] },
   wait: { live: [5, 3, 5, 3, 0, 3, 5, 3, 5], rest: [0, 0, 0, 0, 1, 0, 0, 0, 0] },

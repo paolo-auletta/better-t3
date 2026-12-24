@@ -9,7 +9,15 @@ export type TracePattern =
   | "command"
   | "group"
   | "stop"
-  | "done";
+  | "done"
+  | "fail"
+  | "ask"
+  | "goal"
+  | "fork"
+  | "merge"
+  | "fresh"
+  | "move"
+  | "link";
 
 export function tracePattern(icon: WorkEntryIconName): TracePattern {
   switch (icon) {
@@ -28,6 +36,12 @@ export function tracePattern(icon: WorkEntryIconName): TracePattern {
     case "bot":
     case "message-circle":
       return "wait";
+    case "check":
+      return "done";
+    case "x":
+      return "fail";
+    case "circle-alert":
+      return "stop";
     default:
       return "work";
   }
