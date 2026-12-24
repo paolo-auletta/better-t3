@@ -5,6 +5,7 @@ import {
   settlePromise,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { isSubagentShellActive } from "@t3tools/client-runtime/state/thread-subagents";
 import {
   AuthOrchestrationOperateScope,
   type EnvironmentId,
@@ -18,19 +19,29 @@ import { useComposerDraftStore } from "../../composerDraftStore";
 import { getClientSettings } from "../../hooks/useSettings";
 import { releaseComposerDraftUploads } from "../../lib/composerDraftUploads";
 import { readLocalApi } from "../../localApi";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { type ThreadSurface, useRightPanelStore } from "../../rightPanelStore";
-import { readThreadShell } from "../../state/entities";
+import { readThreadShell, readThreadSubagent } from "../../state/entities";
+import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { toastManager } from "../ui/toast";
+import {
+  resolvePanelSubagentStopTarget,
+  type PanelSubagentStopTarget,
+} from "./threadSubagentsPanel.logic";
 
-/** What a side chat's tab menu offers beyond the actions every tab has. */
-export function useSideChatTabActions(environmentId: EnvironmentId | null) {
+/** What the tab menu of a side chat or a subagent offers beyond the actions every tab has. */
+export function useSideThreadTabActions(environmentId: EnvironmentId | null) {
   const gt = useGT();
   const m = useMessages();
   const canDelete = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const deleteThread = useAtomCommand(threadEnvironment.delete, { reportFailure: false });
+  const interruptTurn = useAtomCommand(threadEnvironment.interruptTurn, { reportFailure: false });
+  const stopWorkflow = useAtomCommand(orchestrationEnvironment.stopWorkflow, {
+    reportFailure: false,
+  });
 
   const addToChat = (parentRef: ScopedThreadRef, surface: ThreadSurface) => {
     const threadRef = scopeThreadRef(parentRef.environmentId, surface.threadId);
@@ -79,5 +90,39 @@ export function useSideChatTabActions(environmentId: EnvironmentId | null) {
     }
   };
 
-  return { canDelete, addToChat, deleteSideChat };
+  /** What stopping the tab's subagent would stop now, or null when it is not running. */
+  const subagentStopTarget = (parentRef: ScopedThreadRef, surface: ThreadSurface) => {
+    const { environmentId: tabEnvironmentId } = parentRef;
+    const { threadId } = surface;
+    const shell = readThreadShell(scopeThreadRef(tabEnvironmentId, threadId));
+    if (shell === null) return null;
+    const ownerId = shell.lineage.parentThreadId ?? parentRef.threadId;
+    const subagent = readThreadSubagent(scopeThreadRef(tabEnvironmentId, ownerId), threadId);
+    return resolvePanelSubagentStopTarget({
+      subagent,
+      childThreadId: threadId,
+      childThread: shell.source,
+      active: isSubagentShellActive(shell.source),
+      canOperate: canDelete,
+      canOperateWorkflow: appAtomRegistry.get(
+        orchestrationEnvironment.stopWorkflow.permissionAtom(tabEnvironmentId),
+      ),
+    });
+  };
+
+  const stopSubagent = async (tabEnvironmentId: EnvironmentId, target: PanelSubagentStopTarget) => {
+    const result =
+      target.kind === "workflow"
+        ? await stopWorkflow({ environmentId: tabEnvironmentId, input: target.input })
+        : await interruptTurn({ environmentId: tabEnvironmentId, input: target.input });
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      toastManager.add({
+        type: "error",
+        title:
+          target.kind === "workflow" ? gt`Could not stop workflow` : gt`Could not stop subagent`,
+      });
+    }
+  };
+
+  return { canDelete, addToChat, deleteSideChat, subagentStopTarget, stopSubagent };
 }

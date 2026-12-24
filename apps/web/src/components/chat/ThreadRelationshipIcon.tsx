@@ -1,6 +1,7 @@
+import { SubagentIcon } from "~/icons/lucideReplacement";
 import type { ProviderDriverKind, ServerProvider } from "@t3tools/contracts";
 import { mSource, msg } from "gt-react";
-import { BotIcon, type LucideIcon } from "lucide-react";
+import { type LucideIcon } from "lucide-react";
 import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
 import {
@@ -58,7 +59,7 @@ export function ThreadRelationshipIcon({
   providerEntries = [],
   anyInstanceBadge = hasInstanceBadge(providerEntries),
   status,
-  fallbackIcon: FallbackIcon = BotIcon,
+  fallbackIcon: FallbackIcon = SubagentIcon,
 }: {
   driver?: ProviderDriverKind | undefined;
   provider?: ServerProvider | undefined;

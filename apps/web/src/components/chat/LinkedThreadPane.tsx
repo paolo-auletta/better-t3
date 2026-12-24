@@ -3,7 +3,6 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { EyeIcon, PlugIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
-import { SubagentPaneHeader } from "./SideThreadPane";
 
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { type LinkedThreadSurface, linkedThreadTitle } from "../../linkedThreadSurface";
@@ -57,7 +56,7 @@ function LinkedThreadComposer(props: {
               </ReadOnlyComposerLead>
               <ReadOnlyComposerStatus role="status">
                 {props.working
-                  ? gt`On ${{ label }} via ${{ via }} · Working`
+                  ? gt`On ${{ label }} via ${{ via }}, working`
                   : gt`On ${{ label }} via ${{ via }}`}
               </ReadOnlyComposerStatus>
             </ReadOnlyComposerBar>
@@ -274,34 +273,6 @@ export function LinkedThreadPane(props: {
   readonly surface: LinkedThreadSurface;
   /** Whether the tab is showing. */
   readonly visible: boolean;
-  readonly onBackToSubagents?: (() => void) | undefined;
-  readonly onOpenInMainView?: (() => void) | undefined;
-  readonly onClose?: (() => void) | undefined;
 }) {
-  const renderHeader =
-    props.onBackToSubagents || props.onOpenInMainView
-      ? (title: string) => (
-          <SubagentPaneHeader
-            title={title}
-            onBackToSubagents={props.onBackToSubagents}
-            onOpenInMainView={props.onOpenInMainView}
-            onClose={props.onClose}
-            trailing={
-              <span className="shrink-0 text-2xs text-muted-foreground">
-                <T>
-                  on <Var>{props.surface.label}</Var>
-                </T>
-              </span>
-            }
-          />
-        )
-      : undefined;
-  return (
-    <LinkedThread
-      panelRef={props.panelRef}
-      surface={props.surface}
-      visible={props.visible}
-      {...(renderHeader ? { renderHeader } : {})}
-    />
-  );
+  return <LinkedThread panelRef={props.panelRef} surface={props.surface} visible={props.visible} />;
 }

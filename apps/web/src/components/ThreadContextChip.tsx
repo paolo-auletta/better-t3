@@ -2,7 +2,9 @@ import { useAtomValue } from "@effect/atom-react";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { ThreadContextRecord, ProjectId } from "@t3tools/contracts";
+import { sideThreadKindOf, sideThreadOpenIntentOf } from "@t3tools/client-runtime/side-thread";
+import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
+import type { ProjectId, ScopedThreadRef, ThreadContextRecord } from "@t3tools/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { MessagesSquareIcon } from "lucide-react";
 import { useGT } from "gt-react";
@@ -10,13 +12,15 @@ import { useGT } from "gt-react";
 import { useClientSettings } from "~/hooks/useSettings";
 import { useProjectIconFallbacks } from "~/state/projects";
 import { useOwnerWindow } from "~/lib/ownerWindow";
-import { resolveThreadOpenRoute } from "~/lib/sideChatPane";
+import { openSideThread, resolveThreadOpenRoute } from "~/lib/sideChatPane";
+import { isMacPlatform } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { buildThreadRouteParams } from "~/threadRoutes";
-import { readThreadShell, useProject } from "~/state/entities";
+import { readThreadShell, readThreadSubagent, useProject } from "~/state/entities";
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { useEnvironmentQuery } from "~/state/query";
 import { environmentThreadShells } from "~/state/threads";
+import { SubagentProviderIcon } from "./chat/SubagentProviderIcon";
 import { ContextChip, ContextChipLabel } from "./ContextChip";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { ThreadChipHoverCard } from "./ThreadChipHoverCard";
@@ -27,12 +31,20 @@ const selectShellTitle = (shell: EnvironmentThreadShell | null) =>
   shell === null ? null : shell.title.trim();
 const selectShellProjectId = (shell: EnvironmentThreadShell | null) =>
   shell === null ? null : shell.projectId;
-const selectIsSideChat = (shell: EnvironmentThreadShell | null) => shell?.lineage.sideChat === true;
+const selectSideThreadKind = (shell: EnvironmentThreadShell | null) => sideThreadKindOf(shell);
+const isSubagentKind = (kind: ReturnType<typeof sideThreadKindOf>) =>
+  kind === "subagent" || kind === "provider-subagent";
+const selectSubagentProvider = (shell: EnvironmentThreadShell | null) =>
+  shell !== null && isSubagentKind(sideThreadKindOf(shell))
+    ? shell.modelSelection.instanceId
+    : null;
 
 export function ThreadContextChip(props: {
   record: Pick<ThreadContextRecord, "environmentId" | "threadId" | "title">;
   projectId?: ProjectId | null;
   copyMarkdown?: string;
+  /** The thread the chip is shown in; a side chat or subagent opens in its right panel. */
+  panelRef?: ScopedThreadRef | null | undefined;
   unreadable?: boolean;
 }) {
   const gt = useGT();
@@ -41,7 +53,8 @@ export function ThreadContextChip(props: {
   const shellAtom = environmentThreadShells.quietThreadShellAtom(threadRef);
   const shellTitle = useAtomValue(shellAtom, selectShellTitle);
   const shellProjectId = useAtomValue(shellAtom, selectShellProjectId);
-  const isSideChat = useAtomValue(shellAtom, selectIsSideChat);
+  const providerInstanceId = useAtomValue(shellAtom, selectSubagentProvider);
+  const kind = useAtomValue(shellAtom, selectSideThreadKind);
   const lookup = useEnvironmentQuery(
     shellTitle === null && props.projectId === undefined
       ? orchestrationEnvironment.threadLinkMetadata({
@@ -55,7 +68,9 @@ export function ThreadContextChip(props: {
   const project = useProject(projectId ? scopeProjectRef(environmentId, projectId) : null);
   const groupingSettings = useClientSettings(selectProjectGroupingSettings);
   const iconFallbacks = useProjectIconFallbacks(project, groupingSettings);
-  const title = shellTitle || metadata?.title.trim() || props.record.title;
+  const rawTitle = shellTitle || metadata?.title.trim() || props.record.title;
+  const isSubagent = isSubagentKind(kind);
+  const title = isSubagent ? formatSubagentDisplayTitle(rawTitle) : rawTitle;
   const navigate = useNavigate();
   const view = useOwnerWindow();
   return (
@@ -70,16 +85,33 @@ export function ThreadContextChip(props: {
                 to="/$environmentId/$threadId"
                 params={{ environmentId, threadId }}
                 onClick={(event) => {
+                  if (event.button !== 0 || event.shiftKey || event.altKey) return;
                   const shell = readThreadShell(threadRef);
-                  if (shell?.lineage.sideChat !== true || event.button !== 0) return;
-                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                  // A side chat opens as a tab beside its parent, not as its own page.
+                  const panelRef = props.panelRef ?? null;
+                  // The shell can leave an idle subagent out; the thread it ran for still lists it.
+                  const isSideThread =
+                    shell !== null
+                      ? sideThreadKindOf(shell) !== null
+                      : panelRef !== null && readThreadSubagent(panelRef, threadId) !== null;
+                  if (!isSideThread) return;
+                  const intent = sideThreadOpenIntentOf(event, isMacPlatform(navigator.platform));
+                  // With no panel to leave, the modifier keeps opening a link as the browser does.
+                  if (panelRef === null && intent === "alternate") return;
                   event.preventDefault();
-                  void navigate({
-                    to: "/$environmentId/$threadId",
-                    params: buildThreadRouteParams(
-                      resolveThreadOpenRoute(threadRef, shell, view !== window),
-                    ),
+                  openSideThread({
+                    threadRef,
+                    panelRef,
+                    intent,
+                    navigate: (ref) =>
+                      void navigate({
+                        to: "/$environmentId/$threadId",
+                        params: buildThreadRouteParams(
+                          intent === "alternate"
+                            ? ref
+                            : // Without a panel here, a side chat opens as a tab beside its parent.
+                              resolveThreadOpenRoute(ref, shell, view !== window),
+                        ),
+                      }),
                   });
                 }}
                 draggable={false}
@@ -89,7 +121,13 @@ export function ThreadContextChip(props: {
             data-markdown-copy={props.copyMarkdown}
             className="no-underline"
           >
-            {project && !isSideChat ? (
+            {isSubagent ? (
+              <SubagentProviderIcon
+                environmentId={environmentId}
+                providerInstanceId={providerInstanceId}
+                className="size-[1em]"
+              />
+            ) : project && kind === null ? (
               <ProjectFavicon
                 project={project}
                 fallbackProjects={iconFallbacks}

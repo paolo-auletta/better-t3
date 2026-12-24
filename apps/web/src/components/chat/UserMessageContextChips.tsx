@@ -35,7 +35,11 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { isFileQuoteReviewComment } from "@t3tools/shared/reviewCommentFormat";
 import { MessageCircleIcon, MousePointerClickIcon, PaintbrushIcon } from "lucide-react";
-import type { ComposerContextId, KnownComposerContextRecord } from "@t3tools/contracts";
+import type {
+  ComposerContextId,
+  KnownComposerContextRecord,
+  ThreadContextRecord,
+} from "@t3tools/contracts";
 import { buildExpandedImagePreview } from "./ExpandedImagePreview";
 import { WorkspaceEntryIcon, WorkspaceEntryTooltip } from "./WorkspaceEntryIcon";
 import { TerminalContextInlineChip } from "./TerminalContextInlineChip";
@@ -178,6 +182,14 @@ function UserMessageMentionChip(props: {
       className="pointer-events-auto"
     />
   );
+}
+
+function UserMessageThreadChip(props: {
+  readonly record: ThreadContextRecord;
+  readonly copyMarkdown: string;
+}) {
+  const { threadRef } = use(TimelineRowCtx);
+  return <ThreadContextChip {...props} panelRef={threadRef} />;
 }
 
 function UserMessageSkillChip(props: {
@@ -412,7 +424,7 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
       canRender: (record) => record.kind === "thread",
       render: (record, context) =>
         record.kind === "thread" ? (
-          <ThreadContextChip record={record} copyMarkdown={context.copyMarkdown} />
+          <UserMessageThreadChip record={record} copyMarkdown={context.copyMarkdown} />
         ) : (
           <UnavailableUserMessageContextChip {...context} />
         ),

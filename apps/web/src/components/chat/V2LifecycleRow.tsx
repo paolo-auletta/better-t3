@@ -1,3 +1,4 @@
+import { SubagentIcon } from "~/icons/lucideReplacement";
 import { TraceSignal } from "./TraceSignal";
 import { ContextArrow, TimelineContextRow } from "./TimelineContextRow";
 import { T, Var, msg, useGT, useMessages, type Msg } from "gt-react";
@@ -186,7 +187,7 @@ export function V2LifecycleRow(props: {
         label={
           item.title ? (
             <T>
-              Created thread · <Var>{item.title}</Var>
+              Created thread <Var>{item.title}</Var>
             </T>
           ) : (
             <T>Created thread</T>
@@ -226,7 +227,7 @@ const STATUS_VISUALS: Record<
   waiting: { dotClass: "bg-info", label: msg({ context: "subagent status" })`Waiting` },
   idle: {
     dotClass: "bg-muted-foreground/50",
-    label: msg({ context: "subagent status" })`Idle · resumable`,
+    label: msg({ context: "subagent status" })`Idle, resumable`,
   },
   completed: { dotClass: "bg-success", label: msg({ context: "subagent status" })`Completed` },
   failed: { dotClass: "bg-destructive", label: msg({ context: "subagent status" })`Failed` },
@@ -300,7 +301,7 @@ function SubagentAvatar({
           indicatorBackground={plain ? "var(--background)" : "var(--card)"}
         />
       ) : (
-        <TraceSignal pattern="wait" className={plain ? undefined : "size-3.5"} />
+        <SubagentIcon className={plain ? "size-4 text-muted-foreground" : "size-3.5"} />
       )}
       {status ? (
         <span
@@ -321,6 +322,7 @@ export function EnvironmentSubagentAvatar({
   providerInstanceId,
   driver,
   remote,
+  hideBadge = false,
   ...props
 }: {
   environmentId: EnvironmentId;
@@ -330,6 +332,8 @@ export function EnvironmentSubagentAvatar({
   remote?: OrchestrationV2RemoteTaskChild | undefined;
   status?: OrchestrationV2TurnItem["status"] | undefined;
   plain?: boolean | undefined;
+  /** For a view that names the account in words. */
+  hideBadge?: boolean | undefined;
 }) {
   const providerEnvironmentId = remote?.environmentId ?? environmentId;
   const providersAtom = providersIgnoringCheckedAtAtom(providerEnvironmentId);
@@ -372,7 +376,7 @@ export function EnvironmentSubagentAvatar({
       displayName={displayName}
       iconUrl={iconUrl}
       accentColor={accentColor}
-      showBadge={showBadge}
+      showBadge={showBadge && !hideBadge}
       anyInstanceBadge={anyInstanceBadge}
     />
   );
@@ -925,7 +929,7 @@ function HandoffEndpoint(props: {
       }
       label={
         <>
-          {entry?.displayName ?? props.instanceId} · {label}
+          {entry?.displayName ?? props.instanceId}, {label}
         </>
       }
     />

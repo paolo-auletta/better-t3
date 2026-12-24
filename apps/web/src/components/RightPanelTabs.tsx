@@ -1,3 +1,5 @@
+import { SubagentIcon } from "~/icons/lucideReplacement";
+import { SubagentProviderIcon } from "./chat/SubagentProviderIcon";
 import { useAtomValue } from "@effect/atom-react";
 import { mSource, msg, T, useGT, useMessages } from "gt-react";
 import { contextMenuSourceOf } from "../contextMenuSource";
@@ -45,7 +47,6 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
-  Bot,
   CircleDotIcon,
   Smartphone,
   ChevronDown,
@@ -90,7 +91,7 @@ import {
 } from "~/keybindings";
 import { readLocalApi } from "~/localApi";
 import { useStableCallback } from "~/hooks/useStableCallback";
-import { useSideChatTabActions } from "~/components/chat/useSideChatTabActions";
+import { useSideThreadTabActions } from "~/components/chat/useSideThreadTabActions";
 import { Button } from "~/components/ui/button";
 import { AndroidIcon, AppleIcon } from "~/components/Icons";
 import { Kbd } from "~/components/ui/kbd";
@@ -264,6 +265,8 @@ const SURFACE_UNAVAILABLE_HINTS = {
 type TabContextMenuAction =
   | "add-to-chat"
   | "delete-side-chat"
+  | "stop-subagent"
+  | "all-subagents"
   | "open-in-main-view"
   | "keep-open"
   | "rename"
@@ -468,7 +471,7 @@ function RightPanelEmptyState(props: {
           {
             label: msg("Subagents"),
             description: msg("Watch and open subagents running for this thread."),
-            icon: Bot,
+            icon: SubagentIcon,
             shortcut: "A",
             available: props.subagentsAvailable,
             disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.subagents),
@@ -774,7 +777,7 @@ function SurfaceIcon({
     case "subagents":
       return (
         <>
-          <Bot className="size-3 shrink-0" />
+          <SubagentIcon className="size-3 shrink-0" />
           {subagentsStatus ? (
             <span
               className={cn(
@@ -826,8 +829,8 @@ function sideChatTabState(shell: EnvironmentThreadShell | null) {
 const NO_THREAD_SHELL = Atom.make<EnvironmentThreadShell | null>(null);
 const selectIsSubagentTab = (shell: EnvironmentThreadShell | null) =>
   shell !== null && shell.lineage.sideChat !== true;
-const selectIsSideChatTab = (shell: EnvironmentThreadShell | null) =>
-  shell?.lineage.sideChat === true;
+const selectTabProviderInstanceId = (shell: EnvironmentThreadShell | null) =>
+  shell !== null && selectIsSubagentTab(shell) ? shell.modelSelection.instanceId : null;
 const selectSideChatTabTitle = (shell: EnvironmentThreadShell | null) =>
   shell === null
     ? null
@@ -845,10 +848,18 @@ function SideChatTabIcon(props: { environmentId: EnvironmentId | null; threadId:
         );
   const state = useAtomValue(shellAtom, sideChatTabState);
   const isSubagent = useAtomValue(shellAtom, selectIsSubagentTab);
-  const Icon = isSubagent ? Bot : MessagesSquare;
+  const providerInstanceId = useAtomValue(shellAtom, selectTabProviderInstanceId);
   return (
     <>
-      <Icon className="size-3 shrink-0" />
+      {isSubagent && props.environmentId !== null ? (
+        <SubagentProviderIcon
+          environmentId={props.environmentId}
+          providerInstanceId={providerInstanceId}
+          className="size-3 shrink-0"
+        />
+      ) : (
+        <MessagesSquare className="size-3 shrink-0" />
+      )}
       {state === null ? null : (
         <span
           className={cn(
@@ -1112,7 +1123,6 @@ function RightPanelTab(
   const sideChatTitle = useAtomValue(sideChatShellAtom, selectSideChatTabTitle);
   const title = sideChatTitle ?? props.title;
   const sideChatState = useAtomValue(sideChatShellAtom, sideChatTabState);
-  const isSideChat = useAtomValue(sideChatShellAtom, selectIsSideChatTab);
   const subagentsTabState =
     surface.kind !== "subagents" ||
     props.subagentsStatus === null ||
@@ -1263,8 +1273,8 @@ function RightPanelTab(
       style={{ transform: translation, transition }}
       className={cn(
         "cursor-pointer group/tab relative isolate flex h-6 shrink-0 items-center gap-1 rounded-md pr-2 pl-1.5 text-xs",
-        // The open side chat has no other title, so its tab shows more of it.
-        props.active && isSideChat ? "max-w-60" : "max-w-36",
+        // An open side chat or subagent has no other title, so its tab shows more of it.
+        props.active && surface.kind === "thread" ? "max-w-60" : "max-w-36",
         props.ownsDesktopTitleBar && "[-webkit-app-region:no-drag]",
         props.active
           ? "bg-accent text-foreground"
@@ -1289,7 +1299,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const messages = useMessages();
   const focusedSurface = props.surfaces.find((surface) => surface.id === props.activeSurfaceId);
   const ownsDesktopTitleBar = isElectron && props.mode === "inline";
-  const sideChatActions = useSideChatTabActions(props.environmentId);
+  const sideThreadActions = useSideThreadTabActions(props.environmentId);
   const browserProfiles = useBrowserDefaults().profiles;
   const { resolvedTheme } = useTheme();
   const tabListRef = useRef<HTMLDivElement>(null);
@@ -1425,7 +1435,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       ? [
           {
             label: msg("Subagents"),
-            icon: Bot,
+            icon: SubagentIcon,
             shortcut: "A",
             available: props.subagentsAvailable === true,
             disabledReason: messages(SURFACE_DISABLED_REASONS.subagents),
@@ -1521,6 +1531,11 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         : null;
     const sideChatShell = threadShell?.lineage.sideChat === true ? threadShell : null;
 
+    const subagentStopTarget =
+      surface.kind === "thread" && panelThreadRef && !sideChatShell
+        ? sideThreadActions.subagentStopTarget(panelThreadRef, surface)
+        : null;
+
     const items: ContextMenuItem<TabContextMenuAction>[] = [];
     if (sideChatShell) {
       items.push({
@@ -1532,6 +1547,9 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     }
     if ((surface.kind === "thread" || surface.kind === "linked-thread") && props.onOpenInMainView) {
       items.push({ id: "open-in-main-view", label: gt`Open in main view` });
+    }
+    if (surface.kind === "thread" && !sideChatShell && props.subagentsAvailable) {
+      items.push({ id: "all-subagents", label: gt`Show all subagents` });
     }
     if (isPreviewFileSurface(surface) && props.onKeepFile) {
       items.push({ id: "keep-open", label: gt`Keep open` });
@@ -1587,7 +1605,16 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         label: gt`Delete side chat`,
         destructive: true,
         separatorBefore: true,
-        disabled: !sideChatActions.canDelete,
+        disabled: !sideThreadActions.canDelete,
+      });
+    }
+    if (subagentStopTarget) {
+      items.push({
+        id: "stop-subagent",
+        label:
+          subagentStopTarget.kind === "workflow" ? gt`Stop entire workflow` : gt`Stop subagent`,
+        destructive: true,
+        separatorBefore: true,
       });
     }
 
@@ -1599,13 +1626,21 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     switch (action) {
       case "add-to-chat":
         if (surface.kind === "thread" && panelThreadRef) {
-          sideChatActions.addToChat(panelThreadRef, surface);
+          sideThreadActions.addToChat(panelThreadRef, surface);
         }
         break;
       case "delete-side-chat":
         if (surface.kind === "thread" && panelThreadRef) {
-          await sideChatActions.deleteSideChat(panelThreadRef, surface);
+          await sideThreadActions.deleteSideChat(panelThreadRef, surface);
         }
+        break;
+      case "stop-subagent":
+        if (subagentStopTarget && panelThreadRef) {
+          await sideThreadActions.stopSubagent(panelThreadRef.environmentId, subagentStopTarget);
+        }
+        break;
+      case "all-subagents":
+        props.onAddSubagents?.();
         break;
       case "open-in-main-view":
         if (surface.kind === "thread" || surface.kind === "linked-thread") {
@@ -2063,7 +2098,7 @@ function DeviceTabTooltip(props: {
       <span dir={textDirection(props.title)}>{props.title}</span>
       {target ? (
         <span className="text-muted-foreground">
-          {host?.label ?? gt`Device host`} ·{" "}
+          {host?.label ?? gt`Device host`},{" "}
           {device?.version ?? (target.platform === "ios" ? "iOS" : "Android")}
         </span>
       ) : null}
