@@ -31,7 +31,7 @@ import {
   TrendingUpIcon,
   type LucideIcon,
 } from "lucide-react";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
 
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
@@ -579,11 +579,6 @@ function LimitRow({
       tone={tone}
       tick={timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed)}
       value={`${displayed}%`}
-      unit={
-        showUsed
-          ? gt({ context: "after a percentage: usage consumed" })`used`
-          : gt({ context: "after a percentage: usage remaining" })`left`
-      }
       valueIcon={ahead ? <TrendingUpIcon className="size-3.5" aria-hidden /> : null}
       ariaValue={accounts > 1 ? title : ariaValue}
       // Screen readers hear the timing before the account, as on the standard frontend.
@@ -603,6 +598,9 @@ function LimitRow({
   );
 }
 
+/** Keeps the whole mark on the bar at both ends. */
+const tickLeft = (tick: number) => `clamp(2px, ${tick}%, calc(100% - 2px))`;
+
 /**
  * One reading as a row: icon, label, an optional bar, and the value. The whole row opens the
  * details tooltip; with `opensUsage` it links to the usage page.
@@ -615,7 +613,6 @@ export function UsageRow({
   tone,
   tick = null,
   value,
-  unit,
   valueIcon = null,
   ariaValue = value,
   description = [],
@@ -633,8 +630,6 @@ export function UsageRow({
   /** A marker on the bar, from 0 to 100. */
   readonly tick?: number | null;
   readonly value: string;
-  /** Muted after the value, such as "left". */
-  readonly unit?: string;
   readonly valueIcon?: ReactNode;
   readonly ariaValue?: string;
   /** Tooltip details a screen reader reads after the value, as part of the row's name. */
@@ -685,7 +680,15 @@ export function UsageRow({
             )}
           >
             {opensUsage ? (
-              <UsageMeter fill={fill} track />
+              // Without a tick the mask's position is unset, so nothing is cut.
+              <span
+                className="usage-notched"
+                style={
+                  tick === null ? undefined : ({ "--usage-tick": tickLeft(tick) } as CSSProperties)
+                }
+              >
+                <UsageMeter fill={fill} track />
+              </span>
             ) : fill > 0 ? (
               <span
                 className={cn(
@@ -699,16 +702,25 @@ export function UsageRow({
                 style={{ width: `max(${fill}%, 4px)` }}
               />
             ) : null}
-            {tick !== null ? (
+            {tick === null ? null : opensUsage ? (
+              (["-top-px", "-bottom-px"] as const).map((edge) => (
+                <span
+                  key={edge}
+                  aria-hidden
+                  className={cn(
+                    "absolute h-[3px] w-0.5 -translate-x-1/2 rounded-full bg-foreground/70",
+                    edge,
+                  )}
+                  style={{ left: tickLeft(tick) }}
+                />
+              ))
+            ) : (
               <span
                 aria-hidden
-                className={cn(
-                  "absolute w-px bg-foreground/40",
-                  opensUsage ? "-inset-y-px" : "-top-0.5 h-2",
-                )}
+                className="absolute -top-0.5 h-2 w-px bg-foreground/40"
                 style={{ insetInlineStart: `min(${tick}%, calc(100% - 1px))` }}
               />
-            ) : null}
+            )}
           </span>
         )}
         <span className="flex items-center justify-end gap-1 whitespace-nowrap tabular-nums">
@@ -716,7 +728,6 @@ export function UsageRow({
             {valueIcon}
             {value}
           </span>
-          {unit ? <span className="text-muted-foreground">{unit}</span> : null}
           {action ? <span className="-me-1.5 ms-0.5 flex">{action}</span> : null}
         </span>
       </TooltipTrigger>
