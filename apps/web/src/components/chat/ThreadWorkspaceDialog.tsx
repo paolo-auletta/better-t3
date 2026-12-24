@@ -6,7 +6,7 @@ import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { foldSearchText } from "@t3tools/shared/path";
 import { useMessages, T, useGT } from "gt-react";
-import { FolderXIcon, MessageSquareDashedIcon, SearchIcon } from "lucide-react";
+import { FolderXIcon, SquareDashedIcon, SearchIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { textDirection } from "~/textDirection";
 
@@ -268,7 +268,7 @@ function ThreadWorkspaceDialog({ request }: { readonly request: ThreadWorkspaceD
                   <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-border p-3">
                     <Radio value="scratch" />
                     <span className="flex items-center gap-1.5 text-sm font-medium">
-                      <MessageSquareDashedIcon
+                      <SquareDashedIcon
                         aria-hidden="true"
                         className="size-4 shrink-0 text-icon-muted"
                       />

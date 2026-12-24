@@ -5,7 +5,7 @@ import {
 } from "@t3tools/shared/projectFavicon";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import type { ProjectIconOverride } from "@t3tools/contracts/project";
-import { FolderCodeIcon, ListTreeIcon } from "lucide-react";
+import { FolderCodeIcon, ListTreeIcon, SquareDashedIcon } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import { createElement, lazy, Suspense, useState } from "react";
 import { useAtomValue } from "@effect/atom-react";
@@ -51,6 +51,10 @@ interface ProjectFaviconProps {
   readonly defer?: boolean | undefined;
 }
 
+/** The icon the server saves for "No project", drawn as the composer's own mark for it. */
+const isNoProjectIcon = (icon: { readonly name: string; readonly color: string }) =>
+  icon.name === "message-square-dashed" && icon.color === "gray";
+
 function renderExplicitProjectIcon(
   icon: ProjectIconOverride | null | undefined,
   className?: string,
@@ -72,9 +76,13 @@ function renderExplicitProjectIcon(
     );
     return (
       <span aria-hidden="true" className={iconClassName}>
-        <Suspense fallback={<DynamicProjectIconFallback />}>
-          <LucideProjectIcon name={icon.name} className={cn("size-full", colorClassName)} />
-        </Suspense>
+        {isNoProjectIcon(icon) ? (
+          <SquareDashedIcon className={cn("size-full", colorClassName)} />
+        ) : (
+          <Suspense fallback={<DynamicProjectIconFallback />}>
+            <LucideProjectIcon name={icon.name} className={cn("size-full", colorClassName)} />
+          </Suspense>
+        )}
       </span>
     );
   }
