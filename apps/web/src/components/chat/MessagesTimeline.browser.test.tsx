@@ -547,7 +547,7 @@ describe("MessagesTimeline work rows", () => {
         ]}
       />,
     );
-    expect(screen.text()).toContain("Ran 1 command and read 1 file");
+    expect(screen.text()).toContain("Running 1 command and reading 1 file");
     expect(screen.text()).not.toContain("sleep");
 
     await screen.rerender(<MessagesTimeline {...props} timelineEntries={[thought]} />);

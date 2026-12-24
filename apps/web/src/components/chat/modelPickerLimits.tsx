@@ -74,7 +74,7 @@ export function ModelPickerLimitFooter(props: {
       <span className={cn("tabular-nums", modelLimitColor(limit.tone))}>
         {showUsed ? gt`${{ used: percent }}% used` : gt`${{ left: percent }}% left`}
       </span>
-      {resetIn > 0 ? ` · ${gt`resets in ${{ duration: formatDuration(resetIn, m) }}`}` : null}
+      {resetIn > 0 ? `, ${gt`resets in ${{ duration: formatDuration(resetIn, m) }}`}` : null}
     </p>
   );
 }

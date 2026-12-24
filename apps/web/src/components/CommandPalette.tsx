@@ -1,3 +1,4 @@
+import { SubagentIcon } from "~/icons/lucideReplacement";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { type MessageResolver } from "../i18n/messages";
@@ -64,7 +65,6 @@ import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   AppWindowIcon,
   ArrowLeftIcon,
-  BotIcon,
   BugIcon,
   ChartNoAxesColumnIcon,
   CheckIcon,
@@ -1875,7 +1875,7 @@ function OpenCommandPaletteDialog(props: {
       searchTerms: ["subagents", "agents", "lineage", "delegated", "children", "panel"],
       title: gt`Show subagents`,
       disabled: !hasSubagents,
-      icon: <BotIcon className={ITEM_ICON_CLASS} />,
+      icon: <SubagentIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         useRightPanelStore.getState().open(threadRef, "subagents");
       },

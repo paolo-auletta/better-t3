@@ -1,3 +1,4 @@
+import { SubagentIcon } from "~/icons/lucideReplacement";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -31,7 +32,6 @@ import {
   ArrowUpRightIcon,
   ExternalLinkIcon,
   ChevronRightIcon,
-  BotIcon,
   CheckIcon,
   CircleAlertIcon,
   HourglassIcon,
@@ -1831,7 +1831,7 @@ function WorkflowAgentCard({
       <CardHead
         mark={
           provider === undefined ? (
-            <BotIcon
+            <SubagentIcon
               aria-hidden
               className={cn("size-4", under ? "text-info-foreground" : "text-muted-foreground")}
             />

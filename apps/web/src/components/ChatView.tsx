@@ -2971,7 +2971,7 @@ export default function ChatView(props: ChatViewProps) {
     if (origin === null) return null;
     if (origin.kind === "workflow") {
       const { environmentId: env, runId: run, workflow, step } = origin.run;
-      const title = `${workflow} · ${step}`;
+      const title = `${workflow}, ${step}`;
       return {
         kind: origin.kind,
         title,
@@ -3971,7 +3971,7 @@ export default function ChatView(props: ChatViewProps) {
           )}`,
     ]
       .filter((part) => part !== null)
-      .join(" · ") || null;
+      .join(", ") || null;
   // The end of the timeline holds the thread's present and next turns: what it is doing now,
   // its lifecycle status, guest messages awaiting you, then your queued messages.
   const timelineFooter =
@@ -4091,8 +4091,6 @@ export default function ChatView(props: ChatViewProps) {
       onSendAnnotation={sendPreviewAnnotationStable}
       onCloseSurface={closeRightPanelSurface}
       sideChatParentPanel={sideChatParentPanel}
-      onBackToSubagents={subagentsSurfaceAvailable ? addSubagentsSurfaceStable : undefined}
-      onOpenInMainView={openSurfaceInMainView}
       terminal={{
         launchContext: activeTerminalLaunchContext ?? null,
         keybindings,

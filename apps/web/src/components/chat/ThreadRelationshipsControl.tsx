@@ -1,3 +1,4 @@
+import { SubagentIcon } from "~/icons/lucideReplacement";
 import { useAtomValue } from "@effect/atom-react";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
@@ -51,7 +52,6 @@ import * as DateTime from "effect/DateTime";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import {
   ArrowRightIcon,
-  BotIcon,
   ChevronDownIcon,
   CornerLeftUpIcon,
   GitForkIcon,
@@ -217,7 +217,7 @@ function ThreadLineageGroup<Row extends LineageRow>(props: {
             else setUncontrolledExpanded(next);
           }}
         >
-          <BotIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />
+          <SubagentIcon aria-hidden className={THREAD_DETAILS_PANEL_ICON_CLASS} />
           <span className={cn(THREAD_DETAILS_PANEL_LABEL_CLASS, "min-w-0 flex-1 truncate")}>
             {props.label}
           </span>
@@ -387,7 +387,7 @@ function RemoteSubagentRow(props: {
             driver={props.provider?.driver}
             provider={props.provider}
             anyInstanceBadge={props.anyInstanceBadge}
-            fallbackIcon={BotIcon}
+            fallbackIcon={SubagentIcon}
             status={status}
           />
           <span className="min-w-0 flex-1">
@@ -396,7 +396,7 @@ function RemoteSubagentRow(props: {
             </span>
           </span>
           <span
-            className={`flex max-w-1/2 shrink-0 gap-1 text-2xs ${failed ? "text-destructive" : "text-muted-foreground"}`}
+            className={`flex max-w-1/2 shrink-0 gap-2 text-2xs ${failed ? "text-destructive" : "text-muted-foreground"}`}
           >
             <span className="truncate">
               <T>
@@ -404,7 +404,6 @@ function RemoteSubagentRow(props: {
               </T>
             </span>
             <span className="shrink-0 tabular-nums">
-              ·{" "}
               {showElapsed ? (
                 <AgentElapsed agent={timing} compact />
               ) : (
@@ -943,7 +942,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
     const RelationshipIcon = isParent
       ? CornerLeftUpIcon
       : isSubagent
-        ? BotIcon
+        ? SubagentIcon
         : node?.thread?.lineage.sideChat === true
           ? MessagesSquareIcon
           : GitForkIcon;
@@ -1217,7 +1216,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
           headingId="thread-details-lineage-heading"
           title={
             runningCount > 0
-              ? gt`Lineage · ${{ runningCount }} running`
+              ? gt`Lineage, ${{ runningCount }} running`
               : gt({ context: "thread details section: parent and child agents" })`Lineage`
           }
           // A lone "Previous agents" row names itself; the heading returns for status or actions.
@@ -1326,7 +1325,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
         <ThreadDetailsSection
           headingId="thread-details-side-chats-heading"
           title={
-            runningSideChats > 0 ? gt`Side chats · ${{ runningSideChats }} running` : gt`Side chats`
+            runningSideChats > 0 ? gt`Side chats, ${{ runningSideChats }} running` : gt`Side chats`
           }
           data-thread-side-chats-panel
         >

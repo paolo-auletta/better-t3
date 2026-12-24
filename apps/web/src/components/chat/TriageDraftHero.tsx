@@ -44,9 +44,6 @@ export function TriageDraftHero(props: {
             <span className="ml-1.5 font-normal text-muted-foreground">v{props.serverVersion}</span>
           )}
         </SharedTooltipTrigger>
-        <span aria-hidden className="text-muted-foreground">
-          ·
-        </span>
         <SharedTooltipTrigger
           render={
             <InlineButton

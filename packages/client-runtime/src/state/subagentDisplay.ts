@@ -68,11 +68,12 @@ export function summarizeSubagentStatuses(
   return (Object.keys(counts) as Array<keyof typeof counts>)
     .filter((key) => counts[key] > 0)
     .map((key) => resolve(SUBAGENT_STATUS_COUNTS[key]({ count: counts[key] })))
-    .join(" · ");
+    .join(", ");
 }
 
 export function formatSubagentDisplayTitle(title: string): string {
-  const displayTitle = title.replace(/^Subagent:\s*/i, "");
+  // Agents often join a title's parts with bullets.
+  const displayTitle = title.replace(/^Subagent:\s*/i, "").replace(/\s+[•·]\s+/gu, ", ");
   const path = /^\/root\/(?:[^/]+\/)*([^/]+)\/?$/u.exec(displayTitle);
   if (path === null) return displayTitle;
 

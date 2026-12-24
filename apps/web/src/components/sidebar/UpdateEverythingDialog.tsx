@@ -172,7 +172,7 @@ function UpdateEverythingDialogContent({
                 T3 Code <span className="font-mono text-xs">{version}</span>
               </>
             )}
-            {version !== null && providerCount > 0 ? " · " : null}
+            {version !== null && providerCount > 0 ? ", " : null}
             {providerCount > 0
               ? gt`${plural(
                   { count: providerCount },
@@ -183,7 +183,7 @@ function UpdateEverythingDialogContent({
                 )}`
               : null}
             {checking
-              ? `${version !== null || providerCount > 0 ? " · " : ""}${gt`Checking for more…`}`
+              ? `${version !== null || providerCount > 0 ? ", " : ""}${gt`Checking for more…`}`
               : null}
           </AlertDialogDescription>
         ) : null}

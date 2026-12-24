@@ -62,7 +62,7 @@ export function SecretRequestCard(props: {
         wrapLabel
         label={
           <>
-            {item.label} · {display.label}
+            {item.label}, {display.label}
           </>
         }
       />

@@ -57,7 +57,7 @@ export function HandoffRequestCard(props: {
       icon={<TraceSignal pattern={pattern} />}
       label={
         <>
-          {m(TITLE)} · {display.label}
+          {m(TITLE)}, {display.label}
         </>
       }
     />

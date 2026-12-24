@@ -204,7 +204,7 @@ export function ThreadStatusDock({
 
   const paired = hasQuestion || content !== null;
   const visible = paired || scroll !== null;
-  const scrollLabel = [gt`Scroll to end`, scroll?.summary].filter(Boolean).join(" · ");
+  const scrollLabel = [gt`Scroll to end`, scroll?.summary].filter(Boolean).join(", ");
   if (!paired && scroll) {
     content = (
       <div data-thread-status="scroll" data-activity="summary">

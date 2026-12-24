@@ -510,7 +510,7 @@ export function projectedWorkEntry(
         ...common,
         label: current
           ? resolve(
-              msg`Tasks ${{ done }}/${{ total: item.steps.length }} · ${{ current: current.text }}`,
+              msg`Tasks ${{ done }}/${{ total: item.steps.length }}, ${{ current: current.text }}`,
             )
           : resolve(msg`Tasks ${{ done }}/${{ total: item.steps.length }}`),
       };

@@ -490,7 +490,7 @@ function ComposerReviewCommentDetails({ comment }: { comment: ReviewCommentConte
           {comment.filePath}
         </div>
         <div className="text-secondary-label text-2xs">
-          {reviewCommentSectionText(sectionTitle, messages)} ·{" "}
+          {reviewCommentSectionText(sectionTitle, messages)},{" "}
           {reviewCommentRangeText(comment.rangeLabel, messages)}
         </div>
       </div>

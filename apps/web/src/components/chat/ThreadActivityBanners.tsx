@@ -42,7 +42,7 @@ export function extensionStatusBannerItem(
     id: "pi-extension-status",
     variant: "default",
     icon: <span>▸</span>,
-    title: <output>{`Pi · ${statuses.map((status) => status.text).join(" · ")}`}</output>,
+    title: <output>{`Pi, ${statuses.map((status) => status.text).join(", ")}`}</output>,
   };
 }
 
@@ -134,7 +134,7 @@ export function goalNowItem(
       <Popover>
         <PopoverTrigger openOnHover render={<InlineButton />}>
           {presentation.title}
-          {presentation.usage === null ? null : ` · ${presentation.usage}`}
+          {presentation.usage === null ? null : `, ${presentation.usage}`}
         </PopoverTrigger>
         <PopoverPopup
           side="top"
@@ -158,7 +158,6 @@ export function goalNowItem(
             >
               <T context="verb, resumes the goal">Resume</T>
             </InlineButton>
-            <span aria-hidden>·</span>
           </>
         ) : null}
         <InlineButton
@@ -330,7 +329,7 @@ function backgroundWorkNowItem(
     ) : only ? (
       <>
         {only.named ? only.label : null}
-        {only.named && only.activity ? " · " : null}
+        {only.named && only.activity ? ", " : null}
         {only.activity}
       </>
     ) : newest ? (

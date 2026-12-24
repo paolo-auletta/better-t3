@@ -541,12 +541,12 @@ function LimitRow({
       : null;
   const timing = [
     pace && timeLeft !== null
-      ? `${m(PACE_LABEL[pace])} · ${gt`${{ timeLeft }}% of the window left`}`
+      ? `${m(PACE_LABEL[pace])}, ${gt`${{ timeLeft }}% of the window left`}`
       : null,
     reset
       ? accounts > 1 && next
-        ? gt`+${{ percent: next.restoresPercent }}% in ${{ duration: reset.duration }} · ${{ time: reset.time }}`
-        : gt`Resets in ${{ duration: reset.duration }} · ${{ time: reset.time }}`
+        ? gt`+${{ percent: next.restoresPercent }}% in ${{ duration: reset.duration }}, ${{ time: reset.time }}`
+        : gt`Resets in ${{ duration: reset.duration }}, ${{ time: reset.time }}`
       : null,
     sourceLabels.length > 0 ? gt`From ${{ sources: sourceLabels.join(", ") }}` : null,
   ].filter((detail) => detail !== null);

@@ -52,7 +52,7 @@ export function FeedbackRequestCard(props: {
               icon={<TraceSignal pattern={pattern} />}
               label={
                 <>
-                  {m(TITLE)} · {display.label}
+                  {m(TITLE)}, {display.label}
                 </>
               }
               trailing={<ChevronDownIcon className="size-3.5 text-icon-muted" aria-hidden />}

@@ -17,8 +17,8 @@ const THREAD_COMMAND_SUBTITLE_VARIANT: ThreadCommandSubtitleVariant = "favicon-w
 
 export const COMMAND_PALETTE_META_ICON_CLASS = "size-3 shrink-0 text-muted-foreground/70";
 
-export function CommandPaletteMetaDot() {
-  return <span className="shrink-0 text-muted-foreground/50">·</span>;
+export function CommandPaletteMetaGap() {
+  return <span aria-hidden className="w-0.5 shrink-0" />;
 }
 
 function WorkspaceIcon(props: { variant: ThreadCommandSubtitleVariant; isWorktree: boolean }) {
@@ -78,7 +78,7 @@ export function ThreadCommandSubtitle(props: {
           {projectLabel}
         </span>
       ) : null}
-      {projectLabel && environmentLabel ? <CommandPaletteMetaDot /> : null}
+      {projectLabel && environmentLabel ? <CommandPaletteMetaGap /> : null}
       {environmentLabel ? (
         <span className="max-w-max flex-1 truncate" dir={textDirection(environmentLabel)}>
           {environmentLabel}
@@ -87,7 +87,7 @@ export function ThreadCommandSubtitle(props: {
 
       {branchLabel ? (
         <>
-          {projectLabel || environmentLabel ? <CommandPaletteMetaDot /> : null}
+          {projectLabel || environmentLabel ? <CommandPaletteMetaGap /> : null}
           <WorkspaceIcon variant={variant} isWorktree={isWorktree} />
           <MiddleTruncate value={branchLabel} className="max-w-max flex-1" />
         </>
@@ -95,7 +95,7 @@ export function ThreadCommandSubtitle(props: {
 
       {showHarness && props.driverKind ? (
         <>
-          {projectLabel || environmentLabel || branchLabel ? <CommandPaletteMetaDot /> : null}
+          {projectLabel || environmentLabel || branchLabel ? <CommandPaletteMetaGap /> : null}
           <ProviderInstanceIcon
             driverKind={props.driverKind}
             displayName={props.providerDisplayName ?? props.driverKind}
@@ -109,7 +109,7 @@ export function ThreadCommandSubtitle(props: {
       {props.isCurrent ? (
         <>
           {projectLabel || environmentLabel || branchLabel || showHarness ? (
-            <CommandPaletteMetaDot />
+            <CommandPaletteMetaGap />
           ) : null}
           <span className="max-w-max flex-1 truncate">
             <T>Current thread</T>

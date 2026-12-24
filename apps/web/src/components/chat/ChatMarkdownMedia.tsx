@@ -215,7 +215,7 @@ export function ChatMarkdownImageFallback(props: {
         )}
       >
         <span data-thread-find-ignore>
-          {[label, props.alt, props.detail].filter(Boolean).join(" · ")}
+          {[label, props.alt, props.detail].filter(Boolean).join(", ")}
         </span>
       </span>
     );

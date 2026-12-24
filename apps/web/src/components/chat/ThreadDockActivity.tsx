@@ -1,3 +1,4 @@
+import { SubagentIcon } from "~/icons/lucideReplacement";
 import { useAtomValue } from "@effect/atom-react";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import { promptTitle } from "@t3tools/client-runtime/state/subagentRuntime";
@@ -7,7 +8,7 @@ import { commandDisplayText } from "@t3tools/client-runtime/work-log/command-lab
 import { workEntryIconName } from "@t3tools/client-runtime/work-log/entry-icon";
 import type { EnvironmentId, RunId, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
-import { BotIcon, CheckIcon, CircleAlertIcon, FileDiffIcon, TerminalIcon } from "lucide-react";
+import { CheckIcon, CircleAlertIcon, FileDiffIcon, TerminalIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { tickTextContent } from "~/lib/tickTextContent";
@@ -203,7 +204,7 @@ export function ThreadDockActivityFace({
                       size="compact"
                     />
                   ) : (
-                    <BotIcon aria-hidden />
+                    <SubagentIcon aria-hidden />
                   )}
                   <span className="truncate">{title}</span>
                   <span className="ms-auto shrink-0 text-2xs text-muted-foreground">
@@ -255,7 +256,7 @@ export function ThreadDockActivityFace({
           ) : changes ? (
             <FileDiffIcon aria-hidden />
           ) : (
-            <BotIcon aria-hidden />
+            <SubagentIcon aria-hidden />
           )}
           <span key={label} className="max-w-72 truncate">
             {label}

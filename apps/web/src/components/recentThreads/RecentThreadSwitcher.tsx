@@ -425,7 +425,6 @@ function RecentThreadRow(props: {
           ) : null}
           {environmentLabel !== null ? (
             <>
-              {project ? <span className="shrink-0 text-muted-foreground/70">·</span> : null}
               <EnvironmentMachineIcon
                 aria-hidden
                 kind={props.environmentMachineById.get(thread.environmentId) ?? "server"}

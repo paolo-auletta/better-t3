@@ -2323,7 +2323,7 @@ function ContextCompactionTimelineRow({
             {row.tokenCounts ? (row.title ?? <T>Context compacted</T>) : label}
             {row.failure ? (
               <span className="opacity-80">
-                {" · "}
+                {", "}
                 <span className="select-text!">{row.failure}</span>
               </span>
             ) : null}
@@ -2416,7 +2416,7 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
           loading={loading}
           onToggle={toggle}
           agents={row.agents}
-          label={error ? `${row.label} · ${error}` : row.label}
+          label={error ? `${row.label}, ${error}` : row.label}
         />
         <TimelineRowTimestamp
           createdAt={row.createdAt}
@@ -2452,7 +2452,7 @@ function AttemptFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "at
       >
         <span className="flex min-w-0 items-center gap-1 wrap-anywhere">
           {row.label}
-          {error ? ` · ${error}` : ""}
+          {error ? `, ${error}` : ""}
           <Chevron className="size-3.5 shrink-0" />
         </span>
         {error ? null : (

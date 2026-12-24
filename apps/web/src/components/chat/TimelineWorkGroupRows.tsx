@@ -359,8 +359,7 @@ export function WorkDisclosure({
         {label}
         {!expanded && count > 0 ? (
           <>
-            {" "}
-            ·{" "}
+            ,{" "}
             {gt`${plural({ count }, { one: part`${{ count }} active agent`, other: part`${{ count }} active agents` })}`}
           </>
         ) : null}
