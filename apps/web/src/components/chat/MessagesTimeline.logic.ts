@@ -6,6 +6,8 @@ import {
   turnItemFoldReplyEntry,
   type TurnFoldReplyEntry,
 } from "@t3tools/client-runtime/turn-fold-replies";
+import { isSubstantiveReply } from "@t3tools/shared/turnFoldReplies";
+import { commandNotificationLabel } from "@t3tools/shared/toolActivity";
 import {
   worktreeSetupAgentStarted,
   worktreeSetupSettledTurn,
@@ -1166,6 +1168,13 @@ function timelineEntryFailedItem(entry: TimelineEntry) {
     : null;
 }
 
+function timelineEntryIsFailedCommandNotice(entry: TimelineEntry): boolean {
+  const item = entry.kind === "work" ? entry.entry.projectedItem?.item : undefined;
+  return (
+    item?.type === "notification" && item.source.kind === "command" && item.outcome === "failed"
+  );
+}
+
 function failedTimelineRunIds(
   entries: ReadonlyArray<TimelineEntry>,
   latestRun: TimelineLatestRun | null,
@@ -1253,6 +1262,67 @@ interface TurnGroup {
   wakeSegments: Array<{ startIndex: number; runId: RunId }>;
 }
 
+const normalizeCommandText = (text: string) => text.replace(/\s+/g, " ").trim();
+
+const commandTextsByItem = new WeakMap<object, ReadonlyArray<string>>();
+
+function commandItemTexts(item: { input?: string; description?: string | undefined }) {
+  let texts = commandTextsByItem.get(item);
+  if (!texts) {
+    texts = [item.input, item.description]
+      .map((text) => normalizeCommandText(text ?? ""))
+      .filter(Boolean);
+    commandTextsByItem.set(item, texts);
+  }
+  return texts;
+}
+
+/**
+ * The runs that may have launched the commands each wake run reports. A command notice carries no
+ * source run, so its text is matched, and a run whose work is not loaded yet stays a candidate.
+ */
+function commandWakeLaunchRunIds(
+  timelineEntries: ReadonlyArray<TimelineEntry>,
+): ReadonlyMap<RunId, ReadonlySet<RunId>> {
+  const launchesByWakeRunId = new Map<RunId, ReadonlySet<RunId>>();
+  const runIdByCommand = new Map<string, RunId>();
+  const deferredRunIds = new Set<RunId>();
+  for (const entry of timelineEntries) {
+    if (entry.kind !== "work" || entry.entry.runId == null) continue;
+    const { runId } = entry.entry;
+    const item = entry.entry.projectedItem?.item;
+    if (item?.deferredWork) deferredRunIds.add(runId);
+    if (item?.type === "command_execution") {
+      for (const command of commandItemTexts(item)) runIdByCommand.set(command, runId);
+    }
+    if (
+      item?.type !== "notification" ||
+      item.source.kind !== "command" ||
+      launchesByWakeRunId.has(runId)
+    ) {
+      continue;
+    }
+    const label = item.detail ?? commandNotificationLabel(item)?.command;
+    if (label === undefined) {
+      // A notice about several commands names none of them.
+      launchesByWakeRunId.set(runId, new Set([...runIdByCommand.values(), ...deferredRunIds]));
+      continue;
+    }
+    const truncated = item.detailTruncated === true || label.endsWith("…");
+    const reported = normalizeCommandText(label.replace(/…$/, ""));
+    const launchRunId =
+      runIdByCommand.get(reported) ??
+      (truncated && reported
+        ? [...runIdByCommand].findLast(([command]) => command.startsWith(reported))?.[1]
+        : undefined);
+    launchesByWakeRunId.set(
+      runId,
+      launchRunId === undefined ? new Set(deferredRunIds) : new Set([launchRunId]),
+    );
+  }
+  return launchesByWakeRunId;
+}
+
 /**
  * Groups each turn's output under the run it folds with. `foldRunId` picks the
  * entries that take part. Also returns the last prompt's runless key.
@@ -1265,6 +1335,10 @@ function groupTimelineEntriesByTurn(
     responseKey: RunId | null,
   ) => RunId | null = timelineEntryFoldRunId,
   separateWakeRunIds: ReadonlySet<RunId> = new Set(),
+  // Read before tool visibility filtering, which can hide the launching command.
+  commandLaunches: ReadonlyMap<RunId, ReadonlySet<RunId>> = commandWakeLaunchRunIds(
+    timelineEntries,
+  ),
 ) {
   const promptIndexByRunId = new Map<RunId, number>();
   for (const [index, entry] of timelineEntries.entries()) {
@@ -1281,6 +1355,10 @@ function groupTimelineEntriesByTurn(
   const completedWakeIds = new Set<string>();
   const wakes = createSubagentWakeMatcher();
   let previousKey: RunId | null = null;
+  const commandLaunchedBy = (wakeRunId: RunId, key: RunId) =>
+    [...(commandLaunches.get(wakeRunId) ?? [])].some(
+      (runId) => (wakeTargetByRunId.get(runId) ?? runId) === key,
+    );
   for (const [index, entry] of timelineEntries.entries()) {
     const wake =
       entry.kind === "work" && entry.entry.itemType === "notification" ? entry.entry : null;
@@ -1289,7 +1367,8 @@ function groupTimelineEntriesByTurn(
       wake?.runId != null &&
       wake.runId !== previousKey &&
       !separateWakeRunIds.has(wake.runId) &&
-      wakes.matches(wake.projectedItem?.item, previousKey)
+      (wakes.matches(wake.projectedItem?.item, previousKey) ||
+        commandLaunchedBy(wake.runId, previousKey))
     ) {
       wakeTargetByRunId.set(wake.runId, previousKey);
       // The launching turn already shows the result for every matched task.
@@ -1431,6 +1510,35 @@ function deriveStandaloneTrailingWorkEntryIds(input: {
   return standaloneIds;
 }
 
+/** Progress notes a live wake has moved past: they no longer end the response. */
+function deriveContinuedReplyIds(
+  timelineEntries: ReadonlyArray<TimelineEntry>,
+  liveRunId: RunId,
+  commandLaunches: ReadonlyMap<RunId, ReadonlySet<RunId>>,
+): ReadonlySet<string> {
+  const ids = new Set<string>();
+  const { groupsByRunId } = groupTimelineEntriesByTurn(
+    timelineEntries,
+    undefined,
+    undefined,
+    commandLaunches,
+  );
+  for (const group of groupsByRunId.values()) {
+    const wake = group.wakeSegments.find((segment) => segment.runId === liveRunId);
+    if (wake === undefined) continue;
+    for (const entry of group.entries.slice(0, wake.startIndex)) {
+      if (
+        entry.kind === "message" &&
+        entry.message.role === "assistant" &&
+        !isSubstantiveReply(entry.message)
+      ) {
+        ids.add(entry.message.id);
+      }
+    }
+  }
+  return ids;
+}
+
 /** Wakes that keep their own response: the one still answering, and a latest run that did not complete. */
 function separateSubagentWakeRunIds(
   latestRun: TimelineLatestRun | null,
@@ -1443,6 +1551,7 @@ function separateSubagentWakeRunIds(
 function deriveTurnFolds(input: {
   timelineEntries: ReadonlyArray<TimelineEntry>;
   turnGroups?: ReturnType<typeof groupTimelineEntriesByTurn>;
+  commandLaunches?: ReadonlyMap<RunId, ReadonlySet<RunId>>;
   terminalAssistantMessageIds: ReadonlySet<string>;
   latestRun: TimelineLatestRun | null;
   unfoldedRunIds: ReadonlySet<RunId>;
@@ -1477,6 +1586,7 @@ function deriveTurnFolds(input: {
       input.timelineEntries,
       undefined,
       separateSubagentWakeRunIds(input.latestRun, input.unfoldedRunIds),
+      input.commandLaunches,
     );
 
   const foldsByAnchorEntryId = new Map<string, TurnFold>();
@@ -1533,6 +1643,7 @@ function deriveTurnFolds(input: {
         continue;
       }
       if (entry.kind === "work" && entry.entry.questionAnswer !== undefined) continue;
+      if (timelineEntryIsFailedCommandNotice(entry)) continue;
       hiddenEntryIds.add(entry.id);
     }
     if (hiddenEntryIds.size === 0) {
@@ -1961,6 +2072,7 @@ function deriveTimelineTurnFolds(
   });
   return deriveTurnFolds({
     timelineEntries,
+    commandLaunches: commandWakeLaunchRunIds(input.timelineEntries),
     terminalAssistantMessageIds: deriveTerminalAssistantMessageIds(timelineEntries),
     latestRun: input.latestRun ?? null,
     unfoldedRunIds: activeVisualResponseRunIds,
@@ -2067,6 +2179,7 @@ export function deriveMessagesTimelineRows(
     isWorking: input.isWorking,
   });
   const runlessWorkActive = input.isWorking && input.runlessWorkActive === true;
+  const commandLaunches = commandWakeLaunchRunIds(input.timelineEntries);
   const separateWakeRunIds = separateSubagentWakeRunIds(
     input.latestRun ?? null,
     activeVisualResponseRunIds,
@@ -2074,7 +2187,11 @@ export function deriveMessagesTimelineRows(
   const turnGroups =
     input.toolCallVisibility === "zen"
       ? null
-      : groupTimelineEntriesByTurn(timelineEntries, undefined, separateWakeRunIds);
+      : groupTimelineEntriesByTurn(timelineEntries, undefined, separateWakeRunIds, commandLaunches);
+  const continuedReplyIds =
+    turnGroups !== null && input.isWorking && unsettledRunId !== null
+      ? deriveContinuedReplyIds(timelineEntries, unsettledRunId, commandLaunches)
+      : new Set<string>();
   const foldsByAnchorEntryId =
     turnGroups === null
       ? new Map<string, TurnFold>()
@@ -2891,6 +3008,7 @@ export function deriveMessagesTimelineRows(
     const showAssistantMeta =
       timelineEntry.message.role === "assistant" &&
       terminalAssistantMessageIds.has(timelineEntry.message.id) &&
+      !continuedReplyIds.has(timelineEntry.message.id) &&
       !assistantResponseStillInProgress;
 
     nextRows.push({

@@ -3308,6 +3308,124 @@ it.each([false, true])(
   },
 );
 
+describe("background command wakes", () => {
+  const time = (second: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
+  const work = (id: string, run: string, second: number, item?: object): TimelineEntry => ({
+    kind: "work",
+    id,
+    createdAt: time(second),
+    entry: {
+      id,
+      runId: RunId.make(run),
+      createdAt: time(second),
+      label: id,
+      tone: "info",
+      ...(item
+        ? {
+            itemType: "type" in item ? (item.type as "notification") : "command_execution",
+            projectedItem: { item } as never,
+            structuredPayload: item as never,
+          }
+        : {}),
+    },
+  });
+  const launch = (command: string, run: string, second: number) =>
+    work(`launch-${command}`, run, second, { type: "command_execution", input: command });
+  const notice = (command: string, run: string, second: number, outcome = "completed") =>
+    work(`notice-${command}`, run, second, {
+      type: "notification",
+      source: { kind: "command", commandCount: 1 },
+      outcome,
+      summary: `Command "${command}" finished`,
+    });
+  const message = (
+    id: string,
+    run: string,
+    second: number,
+    role: "user" | "assistant" = "assistant",
+  ): TimelineEntry => ({
+    kind: "message",
+    id,
+    createdAt: time(second),
+    message: {
+      id: MessageId.make(id),
+      role,
+      text: id,
+      runId: RunId.make(run),
+      createdAt: time(second),
+      updatedAt: time(second),
+      streaming: false,
+    },
+  });
+  const present = (timelineEntries: TimelineEntry[], run: string, isWorking = false) =>
+    deriveMessagesTimelineRows({
+      timelineEntries,
+      latestRun: {
+        runId: RunId.make(run),
+        status: isWorking ? "running" : "completed",
+        startedAt: time(40),
+        completedAt: isWorking ? null : time(45),
+      },
+      isWorking,
+      workingStatusDocked: true,
+      activeTurnStartedAt: null,
+      turnDiffSummaries: [],
+      supportsConversationRollback: false,
+    });
+  const history = [
+    message("prompt", "initial", 0, "user"),
+    launch("make ci", "initial", 1),
+    message("waiting", "initial", 5),
+    notice("make ci", "wake-a", 20),
+    launch("make build", "wake-a", 21),
+    message("still waiting", "wake-a", 25),
+    notice("make build", "wake-b", 40),
+    work("install", "wake-b", 41),
+  ];
+
+  it("shows one answer for the prompt that launched them", () => {
+    const rows = present([...history, message("done", "wake-b", 45)], "wake-b");
+    expect(rows.map((row) => row.id)).toEqual(["prompt", "turn-fold:initial", "done"]);
+    expect(rows[1]).toMatchObject({ label: "Worked for 15s" });
+  });
+
+  it("keeps one fold and no finished reply while a wake is working", () => {
+    const rows = present(history, "wake-b", true);
+    expect(rows.filter((row) => row.kind === "turn-fold").map((row) => row.id)).toEqual([
+      "turn-fold:initial",
+    ]);
+    expect(rows.some((row) => row.kind === "message" && row.showAssistantMeta)).toBe(false);
+    expect(rows.map((row) => row.id)).toContain("still waiting");
+  });
+
+  it("stays separate from a later prompt, and shows a failed command", () => {
+    const later = present(
+      [
+        ...history.slice(0, 3),
+        message("question", "other", 10, "user"),
+        launch("ls", "other", 11),
+        message("reply", "other", 12),
+        notice("make ci", "wake-b", 40),
+        work("install", "wake-b", 41),
+        message("done", "wake-b", 45),
+      ],
+      "wake-b",
+    ).map((row) => row.id);
+    expect(later).toContain("reply");
+    expect(later).toContain("turn-fold:wake-b");
+
+    const failed = present(
+      [
+        ...history.slice(0, 3),
+        notice("make ci", "wake-b", 40, "failed"),
+        message("done", "wake-b", 45),
+      ],
+      "wake-b",
+    ).map((row) => row.id);
+    expect(failed).toEqual(["prompt", "turn-fold:initial", "notice-make ci", "done"]);
+  });
+});
+
 it("keeps a long answer visible when a delegated task wakes the thread after it", () => {
   const time = (second: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
   const work = (id: string, run: string, second: number, wake = false): TimelineEntry => ({
