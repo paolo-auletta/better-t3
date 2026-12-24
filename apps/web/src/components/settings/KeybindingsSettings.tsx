@@ -120,7 +120,7 @@ function RegionKeybinding({ rows }: { rows: ReadonlyArray<KeybindingRow> }) {
     <SettingsGroup>
       <SettingsRow
         title={gt`Comment on a region`}
-        description={warning || gt`File previews · This device only`}
+        description={warning || gt`File previews, This device only`}
         control={
           <div className="flex items-center gap-2">
             {recording ? (

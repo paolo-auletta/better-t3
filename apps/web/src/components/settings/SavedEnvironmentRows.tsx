@@ -255,7 +255,7 @@ export function SavedBackendListRow({
     enabled && versionMismatch ? serverVersion : null,
   ]
     .filter((value): value is string => value !== null)
-    .join(" · ");
+    .join(", ");
 
   const showUpdateAction =
     enabled &&
@@ -307,9 +307,6 @@ export function SavedBackendListRow({
               {statusTooltip}
             </TooltipPopup>
           </Tooltip>
-          <span aria-hidden className="shrink-0">
-            ·
-          </span>
           <button
             type="button"
             aria-expanded={routesOpen}
@@ -333,9 +330,6 @@ export function SavedBackendListRow({
               )}
             />
           </button>
-          <span aria-hidden className="shrink-0">
-            ·
-          </span>
           <button
             type="button"
             aria-expanded={permissionsOpen}

@@ -102,7 +102,7 @@ export function UsageDateRangePicker({
     ? gt`Pick a start day, then an end day`
     : !draft.to || dayString(draft.from) === dayString(draft.to)
       ? formatDayShort(dayString(draft.from), locale)
-      : gt`${{ start: formatDayShort(dayString(draft.from), locale) }} – ${{ end: formatDayShort(dayString(draft.to), locale) }} · ${{ days: draftDays }} days`;
+      : gt`${{ start: formatDayShort(dayString(draft.from), locale) }} – ${{ end: formatDayShort(dayString(draft.to), locale) }}, ${{ days: draftDays }} days`;
   const months = narrow ? 1 : 2;
   const lastDay = draft?.to ?? draft?.from ?? today;
 

@@ -347,7 +347,7 @@ export function ArchivedThreadsPanel() {
         title={<span dir={textDirection(thread.title)}>{thread.title}</span>}
         description={
           <span className={hasMultipleEnvironments ? "block truncate" : undefined}>
-            {hasMultipleEnvironments ? `${thread.environmentLabel} · ` : null}
+            {hasMultipleEnvironments ? `${thread.environmentLabel}, ` : null}
             <T>
               Archived{" "}
               <Var>

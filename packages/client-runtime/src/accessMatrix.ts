@@ -280,7 +280,7 @@ export function accessPlaceDetails(
     place.sessions.length > 1 ? sessionCount(place.sessions.length, resolve) : null,
   ]
     .filter((part) => typeof part === "string")
-    .join(" · ");
+    .join(", ");
 }
 
 /** What a client's page explains about it, or null when its rows say enough. */
@@ -456,16 +456,14 @@ export function buildAccessClientRows(
       ...(kind === "self"
         ? { detail: thisDevice }
         : marks.length > 0
-          ? { detail: marks.join(" · ") }
+          ? { detail: marks.join(", ") }
           : {}),
       note: {
         tone: "muted",
         text:
           kind === "self"
             ? thisDevice
-            : [activityLabel(best, nowMs, resolve), ...(limited ? [marks.at(-1)!] : [])].join(
-                " · ",
-              ),
+            : [activityLabel(best, nowMs, resolve), ...(limited ? [marks.at(-1)!] : [])].join(", "),
       },
       count:
         kind === "sessions" && places.length > 1

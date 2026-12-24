@@ -320,7 +320,7 @@ function lastRunSummary(
   if (entries.length === machineCount && entries.every((entry) => entry.counts === first.counts)) {
     return resolve(msg`${{ counts: first.counts }} on every machine`);
   }
-  return entries.map((entry) => `${entry.label}: ${entry.counts}`).join(" · ");
+  return entries.map((entry) => `${entry.label}: ${entry.counts}`).join(", ");
 }
 
 function CleanupResults({
@@ -401,7 +401,7 @@ function CleanupResults({
                     entry.bytes !== null ? formatBytes(entry.bytes) : null,
                   ]
                     .filter(Boolean)
-                    .join(" · ")}
+                    .join(", ")}
                 </span>
               )
             }

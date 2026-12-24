@@ -331,7 +331,7 @@ export function DevicePanel(props: {
               name={pendingDevice?.name ?? gt`Devices`}
               description={
                 pendingDevice
-                  ? `${state.hosts.find((host) => host.id === pendingDevice.hostId)?.label ?? gt`Device host`} · ${pendingDevice.version}`
+                  ? `${state.hosts.find((host) => host.id === pendingDevice.hostId)?.label ?? gt`Device host`}, ${pendingDevice.version}`
                   : ""
               }
               stage="opening"
@@ -411,7 +411,7 @@ export function DevicePanel(props: {
                                     {state.hosts.find((host) => host.id === device.hostId)?.label}
                                   </span>
                                   <span className="shrink-0">
-                                    {`· ${device.version} ${device.physical ? `· ${gt({ context: "physical device, not a simulator" })`Physical`} ` : ""}· ${device.booted ? gt({ context: "device state" })`Running` : gt({ context: "device state" })`Stopped`}`}
+                                    {`${device.version}, ${device.physical ? `${gt({ context: "physical device, not a simulator" })`Physical`}, ` : ""}${device.booted ? gt({ context: "device state" })`Running` : gt({ context: "device state" })`Stopped`}`}
                                   </span>
                                 </span>
                               </div>

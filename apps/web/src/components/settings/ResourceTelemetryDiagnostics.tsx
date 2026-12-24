@@ -1150,7 +1150,7 @@ function ResourceTelemetryDiagnosticsBody({
                         one: part`${{ processStarts: allT3.processStarts }} start`,
                         other: part`${{ processStarts: allT3.processStarts }} starts`,
                       },
-                    )} · ${plural(
+                    )}, ${plural(
                       { processExits: allT3.processExits },
                       {
                         one: part`${{ processExits: allT3.processExits }} exit`,
@@ -1277,7 +1277,7 @@ function ResourceTelemetryDiagnosticsBody({
                   )}${
                     snapshot.power.idleSeconds === null
                       ? ""
-                      : ` · ${Math.round(snapshot.power.idleSeconds)}s`
+                      : `, ${Math.round(snapshot.power.idleSeconds)}s`
                   }`}
                 />
                 <DetailRow
@@ -1352,7 +1352,7 @@ function ResourceTelemetryDiagnosticsBody({
                     onSome: (version) =>
                       `${version}${Option.match(snapshot.health.sidecarPid, {
                         onNone: () => "",
-                        onSome: (pid) => ` · PID ${pid}`,
+                        onSome: (pid) => `, PID ${pid}`,
                       })}`,
                   })}
                 />

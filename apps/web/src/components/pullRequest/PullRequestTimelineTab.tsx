@@ -476,8 +476,8 @@ function ConversationGroup({
                     one: part`${{ formatted: formatCount(actors.length) }} author`,
                     other: part`${{ formatted: formatCount(actors.length) }} authors`,
                   },
-                )}`}{" "}
-                · <RelativeTime timestamp={first.at} />
+                )}`}
+                , <RelativeTime timestamp={first.at} />
               </span>
             </span>
             <ChevronDownIcon
@@ -593,11 +593,10 @@ function ReviewThreadEvent({
         ) : null}
         {expanded ? null : (
           <span className="shrink-0">
-            · {event.actor?.login ?? "ghost"}
+            {event.actor?.login ?? "ghost"}
             {replyCount > 0 ? (
               <>
-                {" "}
-                ·{" "}
+                ,{" "}
                 {gt`${plural(
                   { count: replyCount },
                   {

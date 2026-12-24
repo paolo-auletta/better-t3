@@ -324,7 +324,7 @@ function accountName(
   const own = alone ? undefined : names.find((name) => name !== provider);
   if (own === undefined) return { name: provider };
   if (!own.toLowerCase().startsWith(provider.toLowerCase())) {
-    return { name: `${provider} · ${own}`, account: own, provider };
+    return { name: `${provider}, ${own}`, account: own, provider };
   }
   const rest = /^[\s·:–—-]+(\S.*)$/u.exec(own.slice(provider.length))?.[1];
   return rest === undefined ? { name: own } : { name: own, account: rest, provider };
@@ -421,7 +421,7 @@ function accountRows(
       grid:
         account === undefined
           ? undefined
-          : { name: account, detail: [provider, detail].filter(Boolean).join(" · ") },
+          : { name: account, detail: [provider, detail].filter(Boolean).join(", ") },
       states,
       added: new Set(match.cells.map(({ environment }) => environment.environmentId)),
       driver: first.instance.driver,
@@ -541,7 +541,7 @@ export function providerCellNote(cell: ProviderCell, resolve: M): ProviderNote |
         tone: "muted",
         text: [saysStatus(cell) ? summary.headline : null, enablementNote]
           .filter(Boolean)
-          .join(" · "),
+          .join(", "),
       };
     default:
       return enablementNote === undefined ? null : { tone: "muted", text: enablementNote };

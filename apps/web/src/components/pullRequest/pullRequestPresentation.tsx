@@ -23,7 +23,7 @@ import {
   UserRoundXIcon,
 } from "lucide-react";
 import { mSource, msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
-import { Children, type CSSProperties, isValidElement, type ReactNode, useState } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 
 import type { MessageResolver } from "~/i18n/messages";
 import { useOpenLink } from "~/browser/useOpenLink";
@@ -567,7 +567,7 @@ export function PullRequestActorLabel({
       label={
         <>
           {actor?.name && actor.name !== login ? `${actor.name} (@${login})` : login}
-          {profileUrl ? ` · ${gt`Open profile`}` : ""}
+          {profileUrl ? `, ${gt`Open profile`}` : ""}
         </>
       }
     >
@@ -607,10 +607,6 @@ export function PullRequestDiffStat({
   );
 }
 
-function separatorKey(segment: ReactNode): string {
-  return `separator:${isValidElement(segment) ? String(segment.key) : String(segment)}`;
-}
-
 export function PullRequestMetaLine({
   children,
   className,
@@ -618,25 +614,7 @@ export function PullRequestMetaLine({
   children: ReactNode;
   className?: string;
 }) {
-  const segments = Children.toArray(children);
-  return (
-    <span className={cn("flex min-w-0 items-center gap-1.5", className)}>
-      {segments.flatMap((segment, index) =>
-        index === 0
-          ? segment
-          : [
-              <span
-                aria-hidden
-                className="shrink-0 text-muted-foreground/50"
-                key={separatorKey(segment)}
-              >
-                ·
-              </span>,
-              segment,
-            ],
-      )}
-    </span>
-  );
+  return <span className={cn("flex min-w-0 items-center gap-2.5", className)}>{children}</span>;
 }
 
 /** The short label beside the checks icon; null when every check passed. */

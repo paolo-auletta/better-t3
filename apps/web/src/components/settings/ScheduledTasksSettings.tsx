@@ -1042,8 +1042,8 @@ function ScheduledTaskRow({
               task.nextRunAt,
               messages,
               locale,
-            )}{" "}
-            ·{" "}
+            )}
+            ,{" "}
             {task.blockedByPolicy !== undefined ? (
               task.blockedByPolicy
             ) : !task.enabled ? (
@@ -1224,7 +1224,7 @@ function WebhookDeliveriesDialog({
         <DialogHeader>
           <DialogTitle>
             <T>
-              Deliveries · <Var>{taskTitle}</Var>
+              Deliveries, <Var>{taskTitle}</Var>
             </T>
           </DialogTitle>
           <DialogDescription>
@@ -1248,7 +1248,7 @@ function WebhookDeliveriesDialog({
                   {webhookDeliveryLabel(selected, messages)}
                 </Badge>
                 <span>
-                  {selected.method} · <ScheduledRelativeLabel value={selected.receivedAt} />
+                  {selected.method}, <ScheduledRelativeLabel value={selected.receivedAt} />
                 </span>
                 {selected.signatureVerified ? (
                   <span className="text-muted-foreground">

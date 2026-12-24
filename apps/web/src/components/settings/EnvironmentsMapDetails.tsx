@@ -494,7 +494,7 @@ function StackDetails({
                   },
                 )}`,
               ]
-          ).join(" · ")}
+          ).join(", ")}
         >
           {range}
         </Heading>
@@ -799,10 +799,10 @@ function NodeDetails({
             subtitle={
               <>
                 <EnvironmentTransportLabel environment={environment} />
-                {" · "}
+                {", "}
                 {connectionStatusTitle(environment.connection, m)}
                 {environment.serverConfig
-                  ? ` · ${environment.serverConfig.environment.serverVersion}`
+                  ? `, ${environment.serverConfig.environment.serverVersion}`
                   : ""}
               </>
             }

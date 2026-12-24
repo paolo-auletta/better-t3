@@ -139,7 +139,7 @@ export function LinkedEnvironmentsSettings({
         ) : (
           <>
             {search.title}
-            {" · "}
+            {", "}
             <span dir={textDirection(environmentLabel)}>{environmentLabel}</span>
           </>
         )
@@ -214,7 +214,7 @@ function LinkedEnvironmentRow({
             </h3>
           </div>
           <p className="text-xs text-muted-foreground">
-            {m(accessConfig[link.access].label)} · {status}
+            {m(accessConfig[link.access].label)}, {status}
           </p>
           <p className="truncate text-xs text-muted-foreground/80">{link.urls.join(", ")}</p>
         </div>

@@ -293,7 +293,7 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
             <SharedTooltipTrigger render={<span />} label={expiresAbsolute}>
               {formatExpiresInLabel(pairingLink.expiresAt, nowMs, m)}
             </SharedTooltipTrigger>
-            <span aria-hidden> · </span>
+            {", "}
             <AccessScopeSummary scopes={pairingLink.scopes} label={gt`Pairing link scopes`} />
           </p>
           {!credential ? (
@@ -568,8 +568,8 @@ const ConnectedClientListRow = memo(function ConnectedClientListRow({
           <p className="text-xs text-muted-foreground">
             {deviceInfoBits.length > 0 ? (
               <>
-                {deviceInfoBits.join(" · ")}
-                <span aria-hidden> · </span>
+                {deviceInfoBits.join(", ")}
+                {", "}
               </>
             ) : null}
             <AccessScopeSummary scopes={clientSession.scopes} label={gt`Client scopes`} />

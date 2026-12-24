@@ -271,7 +271,7 @@ export function hostRequestObservedLabel(request: RelayHostRequest): string | nu
   const observed = request.observed;
   if (!observed) return null;
   const place = [observed.city, observed.country].filter(Boolean).join(", ");
-  return [place, observed.asOrganization].filter(Boolean).join(" · ") || null;
+  return [place, observed.asOrganization].filter(Boolean).join(", ") || null;
 }
 
 function requireClerkToken(

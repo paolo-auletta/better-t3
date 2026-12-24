@@ -77,7 +77,7 @@ export function ConnectDeviceApprovalSettings({
               <div className="min-w-0 flex-1 space-y-1">
                 <p className="text-sm font-medium text-foreground">
                   <T>
-                    Waiting for approval ·{" "}
+                    Waiting for approval,{" "}
                     <span className="font-mono tabular-nums">
                       <Var>{connectRequest.verificationCode}</Var>
                     </span>
@@ -137,7 +137,7 @@ export function ConnectDeviceApprovalSettings({
                 </p>
                 <p className="text-xs text-muted-foreground">
                   <span className="font-mono tabular-nums">{device.verificationCode}</span>
-                  <span aria-hidden> · </span>
+                  {", "}
                   <T>
                     Trusted since{" "}
                     <Var>
