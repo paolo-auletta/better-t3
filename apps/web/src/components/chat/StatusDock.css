@@ -260,7 +260,8 @@
   border-radius: 0;
 }
 /* The hover fill reaches past the bar, so the frame gives it its edges and corners at every size. */
-button[data-activity="main"]::before {
+button[data-activity="main"]::before,
+button[data-activity="main"]::after {
   content: "";
   position: absolute;
   z-index: -1;
@@ -269,10 +270,21 @@ button[data-activity="main"]::before {
   background: color-mix(in srgb, var(--foreground) 6%, transparent);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 120ms ease;
+  transition: opacity 90ms ease-out;
 }
-button[data-activity="main"]:enabled:hover::before {
+/* The rest of a frame that is still closing. Open, only the bar is the button; closed, the frame
+   is, so what is left above the bar takes the same fill instead of a stripe. */
+button[data-activity="main"]::after {
+  inset-block: -100vh 100%;
+}
+button[data-activity="main"]:enabled:hover::before,
+button[data-activity="main"]:not([aria-expanded="true"]):enabled:hover::after {
   opacity: 1;
+}
+/* A notice that stays above the bar is not part of the button. */
+[data-activity="inner"]:has(> [data-dock-notice-host]:not(:empty))
+  button[data-activity="main"]::after {
+  content: none;
 }
 button[data-activity="main"]:enabled,
 [data-activity="arrow"],
