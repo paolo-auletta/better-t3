@@ -2401,7 +2401,12 @@ export function deriveMessagesTimelineRows(
   const liveGroupSummary = (entries: ReadonlyArray<WorkLogEntry>) =>
     entries.every((entry) => entry.itemType === "reasoning")
       ? null
-      : summarizeToolGroup(entries, resolve, input.locale).summary;
+      : summarizeToolGroup(
+          entries,
+          resolve,
+          input.locale,
+          entries.some((entry) => entry.itemType !== "reasoning" && workEntryIsInActiveRun(entry)),
+        ).summary;
   const activeWorkPlacementEntryId = latestVisibleToolEntry?.id;
   const activeWorkRow =
     activeWorkAnchor && latestVisibleToolEntry && !latestToolFailed
