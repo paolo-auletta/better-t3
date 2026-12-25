@@ -204,7 +204,7 @@ git -C ~/Developer/better-t3 pull --no-rebase origin my-frontend
 
 ## Contributing
 
-If something looks wrong, press **⇧⌘F** first. If the standard interface has the same problem, read T3 Code's [CONTRIBUTING.md](./CONTRIBUTING.md) and report it [there](https://github.com/pingdotgg/t3code). If only this one has it, don't report it to them.
+If something looks wrong, press **⇧⌘F** first. If the standard interface has the same problem, read T3 Code's [CONTRIBUTING.md](./CONTRIBUTING.md) and report it [there](https://github.com/pingdotgg/t3code). If only this one has it, [open an issue here](https://github.com/paolo-auletta/better-t3/issues/new/choose), not there.
 
 The [development runbook](./docs/operations/00_development.md#first-checkout) explains how to build from source.
 

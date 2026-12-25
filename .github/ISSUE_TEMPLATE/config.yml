@@ -1,5 +1,5 @@
-blank_issues_enabled: false
+blank_issues_enabled: true
 contact_links:
-  - name: Feature request
-    url: https://github.com/pingdotgg/t3code/discussions/categories/ideas
-    about: Suggest an improvement or new capability in Discussions.
+  - name: The standard interface has the same problem
+    url: https://github.com/pingdotgg/t3code/issues
+    about: Then it comes from T3 Code itself. Report it there, and leave Better T3 out of it.
