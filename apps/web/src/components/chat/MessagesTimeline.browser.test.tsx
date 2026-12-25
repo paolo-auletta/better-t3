@@ -832,8 +832,26 @@ describe("MessagesTimeline work rows", () => {
     await click(screen.button(/^Worked for/));
     expect(screen.text()).toContain("The council has started.");
     expect(screen.text()).not.toContain("Four reviewers are reading");
-    await click(screen.button(/The council has started/));
+    const line = screen.button(/The council has started/);
+    const place = () => {
+      const { top, height } = line.getBoundingClientRect();
+      const chevron = line.querySelector("svg")!.getBoundingClientRect();
+      const chevronOffset = chevron.top + chevron.height / 2 - (top + height / 2);
+      return { top, height, chevronX: chevron.left, chevronOffset };
+    };
+    const closed = place();
+    expect(Math.abs(closed.chevronOffset)).toBeLessThan(1);
+    await click(line);
     await vi.waitFor(() => expect(screen.buttons("Open Subagent")).toHaveLength(3));
+    // An open update keeps its line as it was: only the chevron turns.
+    expect(line.textContent).toContain("The council has started.");
+    await vi.waitFor(() => {
+      const open = place();
+      expect(open.height).toBe(closed.height);
+      expect(open.top).toBeCloseTo(closed.top, 0);
+      expect(open.chevronX).toBeCloseTo(closed.chevronX, 0);
+      expect(Math.abs(open.chevronOffset)).toBeLessThan(1);
+    });
     expect(screen.text()).toContain("Four reviewers are reading");
     expect(screen.text()).not.toContain("The other three are still");
     await screen.getByRole("button", { name: "Show 1 more" }).click();

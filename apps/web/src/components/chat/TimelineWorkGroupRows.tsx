@@ -17,7 +17,7 @@ import { memo, use, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import ChatMarkdown from "../ChatMarkdown";
 import { assetMediaActionsSource } from "./ChatMarkdownMedia";
-import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { getVirtualizedScrollFadeClassName } from "../ui/scroll-area";
 import {
@@ -483,14 +483,14 @@ export function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
 
 /** Shown on hover, on focus and while open, so closed rows read as plain text. */
 export function DisclosureChevron({ expanded }: { expanded: boolean }) {
-  const Chevron = expanded ? ChevronDownIcon : ChevronRightIcon;
   return (
-    <Chevron
+    <ChevronRightIcon
       aria-hidden
       className={cn(
-        "size-3.5 shrink-0",
-        !expanded &&
-          "opacity-0 transition-opacity group-hover/disclosure:opacity-100 group-focus-visible/disclosure:opacity-100 group-hover/timeline-row:opacity-100 group-focus-visible/timeline-row:opacity-100 pointer-coarse:opacity-100",
+        "size-3.5 shrink-0 transition-[opacity,rotate] duration-150 ease-out motion-reduce:transition-none",
+        expanded
+          ? "rotate-90"
+          : "opacity-0 group-hover/disclosure:opacity-100 group-focus-visible/disclosure:opacity-100 group-hover/timeline-row:opacity-100 group-focus-visible/timeline-row:opacity-100 pointer-coarse:opacity-100",
       )}
     />
   );

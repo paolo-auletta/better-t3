@@ -138,7 +138,6 @@ import {
 } from "./timelineRowContext";
 import { threadLinkOrigins } from "./MarkdownThreadLink";
 import { TimelineRowTimestamp } from "./TimelineRowParts";
-import { AwayWindowCtx, useArrivedWhileAway, useAwayWindow } from "./useAwayWindow";
 import { formatShortTimestamp } from "../../timestampFormat";
 import {
   WorkGroupSection,
@@ -1578,7 +1577,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
     latestRun?.startedAt != null
       ? worktreeSetup
       : null;
-  const awayWindow = useAwayWindow(routeThreadKey);
   const activityState: TimelineRowActivityState = {
     isWorking,
     isCompacting: compactionAwaitingRow,
@@ -1830,26 +1828,24 @@ const ConversationTimeline = memo(function ConversationTimeline({
       : null;
   const renderItem = ({ item, index }: { item: MessagesTimelineRow; index: number }) => (
     <TimelineRowCtx value={sharedState}>
-      <AwayWindowCtx value={awayWindow}>
-        {gapControls(item.id)}
+      {gapControls(item.id)}
+      <div
+        className="messages-timeline-row-frame"
+        onPlayCapture={(event) => onAudioPlaybackChange(item.id, event)}
+        onPauseCapture={(event) => onAudioPlaybackChange(item.id, event)}
+        onEndedCapture={(event) => onAudioPlaybackChange(item.id, event)}
+      >
         <div
-          className="messages-timeline-row-frame"
-          onPlayCapture={(event) => onAudioPlaybackChange(item.id, event)}
-          onPauseCapture={(event) => onAudioPlaybackChange(item.id, event)}
-          onEndedCapture={(event) => onAudioPlaybackChange(item.id, event)}
+          ref={observeLaneWidth}
+          // An HTML preview can run wider than this lane, which stays the chat column's width.
+          className={cn("chat-content-lane", item.kind !== "html-render" && "overflow-x-clip")}
+          data-timeline-root="true"
         >
-          <div
-            ref={observeLaneWidth}
-            // An HTML preview can run wider than this lane, which stays the chat column's width.
-            className={cn("chat-content-lane", item.kind !== "html-render" && "overflow-x-clip")}
-            data-timeline-root="true"
-          >
-            <AudioPreviewUnmountContext value={onAudioUnmount}>
-              <TimelineRowContent row={item} contextPadding={contextRowPadding(rows, index)} />
-            </AudioPreviewUnmountContext>
-          </div>
+          <AudioPreviewUnmountContext value={onAudioUnmount}>
+            <TimelineRowContent row={item} contextPadding={contextRowPadding(rows, index)} />
+          </AudioPreviewUnmountContext>
         </div>
-      </AwayWindowCtx>
+      </div>
     </TimelineRowCtx>
   );
   const listExtraData = {
@@ -2174,6 +2170,8 @@ function getItemType(item: MessagesTimelineRow) {
 function contextRowPadding(rows: readonly MessagesTimelineRow[], index: number) {
   const row = rows[index];
   const next = rows[index + 1];
+  // The list of closed updates ends here, so the reply below is not read as one more of them.
+  if (row?.kind === "update-line" && !row.expanded && next?.kind !== "update-line") return "pb-2";
   // A model switch draws its row at the top of the message that made it.
   if (
     row?.kind === "message" &&
@@ -2288,7 +2286,7 @@ const TimelineRowContent = memo(function TimelineRowContent({
         </WorkLogBlock>
       ) : null}
       {row.kind === "turn-fold" ? <TurnFoldTimelineRow key={row.id} row={row} /> : null}
-      {row.kind === "update-line" ? <UpdateLineTimelineRow row={row} /> : null}
+      {row.kind === "update-line" ? <UpdateLineTimelineRow key={row.id} row={row} /> : null}
       {row.kind === "attempt-fold" ? <AttemptFoldTimelineRow row={row} /> : null}
       {row.kind === "context-compaction" ? <ContextCompactionTimelineRow row={row} /> : null}
       {row.kind === "message" && row.message.role === "user" ? <UserMessageRow row={row} /> : null}
@@ -2438,7 +2436,6 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
   const { loading, error, toggle } = useDeferredWorkLoading(row, () =>
     ctx.onToggleTurnFold(row.runId),
   );
-  const unseen = useArrivedWhileAway(row.latestUpdateAt);
 
   return (
     <div className="group/timeline-row border-b border-border/60 pb-2 pe-0.5 pt-1">
@@ -2458,11 +2455,6 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
             </>
           }
         />
-        {unseen && !row.expanded ? (
-          <span className="text-xs font-medium text-foreground">
-            <T context="updates that arrived while the user was away">new</T>
-          </span>
-        ) : null}
         <TimelineRowTimestamp
           createdAt={row.createdAt}
           timestampFormat={ctx.timestampFormat}
@@ -2474,30 +2466,28 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
   );
 }
 
-/** Reads like a log: when the update came, and what it said first. */
+/** Reads like a log: when the update came, and what it said first. Opening it moves nothing on it. */
 function UpdateLineTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "update-line" }> }) {
   const ctx = use(TimelineRowCtx);
   return (
     <button
       type="button"
       aria-expanded={row.expanded}
-      aria-label={row.expanded ? row.headline : undefined}
       data-scroll-anchor-ignore
       onClick={() => ctx.onToggleWorkGroup(row.groupId, row.id)}
       className={cn(
-        "group/disclosure flex w-full min-w-0 cursor-pointer select-none items-baseline gap-2.5 rounded-md px-1 py-0.5 text-start text-sm leading-relaxed text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+        "group/disclosure flex h-7 w-full min-w-0 cursor-pointer select-none items-center gap-1 rounded-md px-1 text-start text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
         row.expanded && "text-foreground",
       )}
     >
-      <time dateTime={row.createdAt} className="shrink-0 text-xs tabular-nums opacity-70">
-        {formatShortTimestamp(row.createdAt, ctx.timestampFormat)}
-      </time>
-      {/* Opened, the reply itself follows and starts with these words. */}
-      {row.expanded ? null : (
+      <span className="flex min-w-0 items-baseline gap-2.5">
+        <time dateTime={row.createdAt} className="shrink-0 text-xs tabular-nums opacity-70">
+          {formatShortTimestamp(row.createdAt, ctx.timestampFormat)}
+        </time>
         <span className="min-w-0 truncate" dir="auto">
           {row.headline}
         </span>
-      )}
+      </span>
       <DisclosureChevron expanded={row.expanded} />
     </button>
   );
