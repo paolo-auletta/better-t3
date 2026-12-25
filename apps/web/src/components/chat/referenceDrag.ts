@@ -299,7 +299,15 @@ export function followPointerFileDrag(
     key.stopPropagation();
     end(true);
   };
-  // With no drag of the browser's own, the press would select text.
+  // Chromium can start a selection inside a file link on mousedown, before dragstart.
+  const selection = view.getSelection();
+  if (
+    isElementOfAnyWindow(event.target) &&
+    selection &&
+    event.target.contains(selection.anchorNode)
+  ) {
+    selection.removeAllRanges();
+  }
   view.addEventListener("selectstart", (start) => start.preventDefault(), options);
   view.addEventListener("pointermove", onMove, options);
   view.addEventListener("pointerup", onUp, options);
