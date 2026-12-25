@@ -135,6 +135,8 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
   isActive: boolean;
   jumpLabel: string | null;
   cardHeight: string;
+  /** The thread cards' layout starts with the title, so the draft's text leads too. */
+  titleOnTop: boolean;
   onNavigate: (draftId: DraftId) => void;
   onDiscard: (draftId: DraftId) => void;
   onContextMenu: (
@@ -219,6 +221,31 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
     event.stopPropagation();
     onDiscard(draftId);
   };
+  const previewText = (
+    <span
+      className="min-w-0 flex-1 truncate text-start text-sm font-medium text-sidebar-foreground"
+      dir={markdownProseDirection(preview)}
+    >
+      {preview}
+    </span>
+  );
+  const projectItems = (
+    <>
+      {props.project ? (
+        <ProjectFavicon
+          project={props.project}
+          fallbackProjects={props.projectIconFallbacks}
+          className="size-4 shrink-0"
+        />
+      ) : null}
+      <span
+        className="min-w-0 flex-1 truncate text-xs font-normal text-secondary-label"
+        dir={props.projectDisplayName ? textDirection(props.projectDisplayName) : undefined}
+      >
+        {props.projectDisplayName}
+      </span>
+    </>
+  );
   return (
     <li className="list-none py-0.5">
       <div
@@ -245,33 +272,27 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
           style={{ "--sidebar-card-height": props.cardHeight } as CSSProperties}
         >
           <div className="flex h-5 min-w-0 items-center gap-1.5">
-            <SquarePenIcon aria-hidden className={draftPenClassName} />
-            {props.project ? (
-              <ProjectFavicon
-                project={props.project}
-                fallbackProjects={props.projectIconFallbacks}
-                className="size-4 shrink-0"
-              />
-            ) : null}
-            <span
-              className="min-w-0 flex-1 truncate text-xs font-medium text-secondary-label"
-              dir={props.projectDisplayName ? textDirection(props.projectDisplayName) : undefined}
-            >
-              {props.projectDisplayName}
-            </span>
+            {props.titleOnTop ? previewText : projectItems}
             <span
               className={cn(
-                "ml-auto flex h-5 min-w-5 shrink-0 items-center justify-end",
+                "relative ml-auto flex h-5 min-w-5 shrink-0 items-center justify-end",
                 props.jumpLabel && JUMP_HINT_SLOT_CLASS_NAME,
               )}
             >
+              <SquarePenIcon
+                aria-hidden
+                className={cn(
+                  draftPenClassName,
+                  "transition-opacity group-has-[button:focus-visible]/sidebar-row:opacity-0 group-any-hover/sidebar-row:opacity-0 motion-reduce:transition-none",
+                )}
+              />
               <SharedTooltipTrigger
                 render={
                   <button
                     type="button"
                     aria-label={gt`Discard draft`}
                     onClick={handleDiscard}
-                    className="pointer-events-none inline-flex cursor-pointer items-center rounded-md bg-transparent px-1 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover/sidebar-row:pointer-events-auto group-hover/sidebar-row:opacity-100"
+                    className="pointer-events-none absolute inset-y-0 -right-1 inline-flex cursor-pointer items-center rounded-md bg-transparent px-1 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100 motion-reduce:transition-none"
                   >
                     <XIcon className="size-3" />
                   </button>
@@ -285,11 +306,8 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
               {props.jumpLabel ? <JumpHintBadge label={props.jumpLabel} /> : null}
             </span>
           </div>
-          <div
-            className="mt-0.5 truncate text-start text-sm font-medium text-foreground/90"
-            dir={markdownProseDirection(preview)}
-          >
-            {preview}
+          <div className="mt-1 flex h-5 min-w-0 items-center gap-1.5">
+            {props.titleOnTop ? projectItems : previewText}
           </div>
         </div>
       </div>
@@ -400,6 +418,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
     return null;
   }
   const cardHeight = `${draftCardHeightRem(props.layout)}rem`;
+  const titleOnTop = props.layout.top.some((token) => token.id === "title");
   return (
     <>
       <SidebarSectionLabel
@@ -426,6 +445,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
             isActive={draftId === props.routeDraftId}
             jumpLabel={props.jumpLabelByDraftId?.get(draftId) ?? null}
             cardHeight={cardHeight}
+            titleOnTop={titleOnTop}
             onNavigate={props.onNavigateToDraft}
             onDiscard={discardComposerDraft}
             onContextMenu={props.onDraftContextMenu}

@@ -34,6 +34,7 @@ import {
   resolveHandoffEndpoints,
   type HandoffEndpoints,
   type HandoffTimelineRun,
+  resolveModelSwitchChange,
   resolveModelSwitchLabel,
 } from "@t3tools/client-runtime/handoff";
 import {
@@ -71,7 +72,7 @@ import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { cn } from "~/lib/utils";
 import { ThreadNameLink } from "./ThreadNameLink";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
-import { subagentResumedSince } from "./V2LifecycleRow.logic";
+import { subagentResumedSince, switchesModelOrAccount } from "./V2LifecycleRow.logic";
 import { Button, InlineButton } from "../ui/button";
 
 export type { HandoffTimelineRun } from "@t3tools/client-runtime/handoff";
@@ -807,7 +808,7 @@ export function FreshSessionRow() {
 
 const noSwitchProviders = Atom.make(EMPTY_SERVER_PROVIDERS);
 
-/** A same-harness model or effort change. Shows only what changed. */
+/** A same-harness effort change. `ModelSwitchRow` shows a new model or account. */
 export function useModelSwitchNote(
   environmentId: EnvironmentId,
   modelSwitch: OrchestrationV2ModelSwitch | undefined,
@@ -815,7 +816,7 @@ export function useModelSwitchNote(
   const providers = useAtomValue(
     modelSwitch ? providersIgnoringCheckedAtAtom(environmentId) : noSwitchProviders,
   );
-  if (!modelSwitch) return null;
+  if (!modelSwitch || switchesModelOrAccount(modelSwitch)) return null;
   const label = resolveModelSwitchLabel(modelSwitch, providers, (model, provider) =>
     getTriggerDisplayModelName(model, provider?.driver),
   );
@@ -823,6 +824,54 @@ export function useModelSwitchNote(
   return (
     <span className="min-w-0 text-end text-xs text-muted-foreground wrap-break-word">{label}</span>
   );
+}
+
+/** A new model or account that keeps the provider's session, so no context is handed off. */
+export function ModelSwitchRow({
+  environmentId,
+  modelSwitch: { from, to },
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly modelSwitch: OrchestrationV2ModelSwitch;
+}) {
+  const gt = useGT();
+  const providers = useAtomValue(providersIgnoringCheckedAtAtom(environmentId));
+  const entries = useEndpointEntries(environmentId, providers);
+  const effort = resolveModelSwitchChange({ from, to }, providers)?.effort;
+  const modelChanged = from.model !== to.model;
+  return (
+    <TimelineContextRow
+      state="done"
+      label={modelChanged ? gt`Model switched` : gt`Account switched`}
+      detail={
+        <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2.5">
+          <HandoffEndpoint
+            entries={entries}
+            instanceId={from.instanceId}
+            model={modelChanged ? from.model : undefined}
+            effort={effort?.from}
+          />
+          <ContextArrow />
+          <HandoffEndpoint
+            entries={entries}
+            instanceId={to.instanceId}
+            model={modelChanged ? to.model : undefined}
+            effort={effort?.to}
+            className="text-foreground/85"
+          />
+        </span>
+      }
+    />
+  );
+}
+
+function useEndpointEntries(
+  environmentId: EnvironmentId,
+  providers: ReadonlyArray<ServerProvider>,
+): ReadonlyArray<ProviderInstanceEntry> {
+  const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
+  const derived = deriveProviderInstanceEntries(providers);
+  return settings ? applyProviderInstanceSettings(derived, settings, null) : derived;
 }
 
 /** Ends a thread that a fork was merged into, until the next message takes the context along. */
@@ -846,9 +895,7 @@ export function HandoffRow(props: {
 }) {
   const gt = useGT();
   const { from: fromEndpoints, to } = props.endpoints;
-  const settings = useAtomValue(serverEnvironment.settingsValueAtom(props.environmentId));
-  const derived = deriveProviderInstanceEntries(props.providers);
-  const entries = settings ? applyProviderInstanceSettings(derived, settings, null) : derived;
+  const entries = useEndpointEntries(props.environmentId, props.providers);
   // Several sources would read as a list of names, so they show as logos; each tooltip names one.
   const namesSource = fromEndpoints.length === 1;
   return (
@@ -884,6 +931,7 @@ function HandoffEndpoint(props: {
   readonly entries: ReadonlyArray<ProviderInstanceEntry>;
   readonly instanceId: ProviderInstanceId;
   readonly model?: string | undefined;
+  readonly effort?: string | undefined;
   readonly logoOnly?: boolean;
   readonly className?: string;
 }) {
@@ -894,12 +942,13 @@ function HandoffEndpoint(props: {
     model === undefined || model.length === 0
       ? undefined
       : entry?.models.find((candidate) => candidate.slug === model);
-  const label =
+  const name =
     providerModel !== undefined
       ? getTriggerDisplayModelName(providerModel, entry?.driverKind)
       : model !== undefined && model.length > 0
         ? model
         : (entry?.displayName ?? props.instanceId);
+  const label = props.effort ? `${name} ${props.effort}` : name;
   return (
     <SharedTooltipTrigger
       render={

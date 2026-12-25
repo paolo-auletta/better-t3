@@ -58,7 +58,8 @@ import {
 } from "lucide-react";
 import { Button } from "../ui/button";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
-import { FreshSessionRow, useModelSwitchNote } from "./V2LifecycleRow";
+import { FreshSessionRow, ModelSwitchRow, useModelSwitchNote } from "./V2LifecycleRow";
+import { switchesModelOrAccount } from "./V2LifecycleRow.logic";
 import { useAssetUrlRefresh, useAssetUrls, useAssetUrlState } from "../../assets/assetUrls";
 import { AttachmentImage } from "../media/AttachmentImage";
 import { MediaUnavailable } from "../media/MediaUnavailable";
@@ -443,6 +444,11 @@ export function UserMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mes
   return (
     <>
       {item?.type === "user_message" && item.freshContext ? <FreshSessionRow /> : null}
+      {switchesModelOrAccount(modelSwitch) ? (
+        <div className="pb-9.5 pointer-coarse:pb-4">
+          <ModelSwitchRow environmentId={ctx.activeThreadEnvironmentId} modelSwitch={modelSwitch} />
+        </div>
+      ) : null}
       {specialRow ? (
         <>
           {specialRow}

@@ -124,6 +124,7 @@ import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 import { type TimestampFormat } from "@t3tools/contracts/settings";
 import { type HandoffTimelineRun } from "./V2LifecycleRow";
+import { switchesModelOrAccount } from "./V2LifecycleRow.logic";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 
 import { TimelineMinimap } from "./TimelineMinimap";
@@ -2171,6 +2172,17 @@ function getItemType(item: MessagesTimelineRow) {
 
 // The reply toolbar reserves space even when hidden. Share that space across the divider.
 function contextRowPadding(rows: readonly MessagesTimelineRow[], index: number) {
+  const row = rows[index];
+  const next = rows[index + 1];
+  // A model switch draws its row at the top of the message that made it.
+  if (
+    row?.kind === "message" &&
+    row.showAssistantMeta &&
+    next?.kind === "message" &&
+    next.projectedItem?.item.type === "user_message" &&
+    switchesModelOrAccount(next.projectedItem.item.modelSwitch)
+  )
+    return "pb-0 pointer-coarse:pb-4";
   const dividerIndex = rows[index]?.kind === "message" ? index + 1 : index;
   const divider = rows[dividerIndex];
   if (
