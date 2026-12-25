@@ -23,6 +23,30 @@
       "noticeFile": "apps/web/src/components/files/office/LICENSE.opencode"
     },
     {
+      "bundles": ["web"],
+      "license": "MIT",
+      "name": "refurnish",
+      "sourceUrl": "https://github.com/maria-rcks/refurnish",
+      "generatedNotices": [
+        {
+          "licenseId": "MIT",
+          "copyrights": ["Copyright (c) 2026 T3 Tools Inc.", "Copyright (c) 2026 maria-rcks"]
+        }
+      ]
+    },
+    {
+      "bundles": ["web"],
+      "license": "Apache-2.0",
+      "name": "Pierre icons",
+      "sourceUrl": "https://github.com/pierrecomputer/icons",
+      "generatedNotices": [
+        {
+          "licenseId": "Apache-2.0",
+          "copyrights": ["Copyright The Pierre Computer Company"]
+        }
+      ]
+    },
+    {
       "bundles": ["desktop", "web"],
       "license": "MIT",
       "name": "Ionic keyboard assist",
