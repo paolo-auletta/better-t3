@@ -1,0 +1,194 @@
+import type { UsageProviderKind, UsageSummaryInput } from "@t3tools/contracts/usage";
+import { formatCount, formatPercent, formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
+import type { MergedUsage } from "@t3tools/shared/usageMerge";
+import { InfoIcon } from "lucide-react";
+import { T, useGT, useLocale, Var, plural, part } from "gt-react";
+import { useState } from "react";
+
+import { cn } from "~/lib/utils";
+import { ChatGptUsageButton } from "../settings/ChatGptUsageButton";
+import { InlineButton } from "../ui/button";
+import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { figureClass, USAGE_GRID } from "./usageLayout";
+import { UsageProviderChart, type UsageChartMetric } from "./UsageProviderChart";
+import { UsageProviderMark } from "./UsageProviderMark";
+import { PROVIDER_PRESENTATION, rankProvidersByMetric } from "./usageProviders";
+
+/** The total and each provider beside the chart they key. */
+export function UsageSummary({
+  merged,
+  metric,
+  shownWindow,
+  days,
+  hours,
+  hour12,
+  activeProviders,
+  providersWithData,
+  loadingProviders,
+  loading,
+  showChatGptSharing,
+}: {
+  readonly merged: MergedUsage;
+  readonly metric: UsageChartMetric;
+  readonly shownWindow: UsageSummaryInput;
+  readonly days: readonly string[];
+  readonly hours: readonly string[];
+  readonly hour12: boolean;
+  readonly activeProviders: readonly UsageProviderKind[];
+  readonly providersWithData: ReadonlySet<UsageProviderKind>;
+  readonly loadingProviders: ReadonlySet<UsageProviderKind>;
+  readonly loading: boolean;
+  readonly showChatGptSharing: boolean;
+}) {
+  const gt = useGT();
+  const locale = useLocale();
+  const [pointed, setPointed] = useState<UsageProviderKind | null>(null);
+  // A click keeps the provider in front, which is also the way to do it by touch.
+  const [pinned, setPinned] = useState<UsageProviderKind | null>(null);
+  const front = pointed ?? pinned;
+  // One provider has nothing to stand out from.
+  const highlighted =
+    front !== null && activeProviders.length > 1 && activeProviders.includes(front) ? front : null;
+  const rankedProviders = rankProvidersByMetric(activeProviders, merged.providers, metric);
+  const unpricedShare = formatPercent(merged.costQuality.unpricedShare, undefined, locale);
+  const sessionsLabel = (count: number) => {
+    const formatted = formatCount(count, locale);
+    return gt`${plural(
+      { count },
+      { one: part`${{ formatted }} session`, other: part`${{ formatted }} sessions` },
+    )}`;
+  };
+
+  return (
+    <section className={cn(USAGE_GRID, "gap-y-8")}>
+      <div className="flex min-w-0 flex-col gap-6">
+        {/* Raised by its line's empty top, so the figures reach the plot's top line. */}
+        <div className="-mt-1 flex flex-col gap-1">
+          <p
+            className={cn(
+              "text-4xl leading-none font-semibold text-foreground tabular-nums",
+              figureClass(loading),
+            )}
+          >
+            {metric === "cost"
+              ? formatUsd(merged.costUsd, locale)
+              : formatTokens(merged.totalTokens, locale)}
+          </p>
+          <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+            <span>
+              <span className={figureClass(loading)}>{sessionsLabel(merged.sessions)}</span>
+              {metric === "cost" && `, ${gt`API estimate`}`}
+            </span>
+            {metric === "cost" && merged.costQuality.unpricedShare > 0 && (
+              <Popover>
+                <PopoverTrigger
+                  openOnHover
+                  render={<InlineButton tone="muted" />}
+                  aria-label={gt`Unpriced usage details`}
+                >
+                  <InfoIcon className="size-3" aria-hidden />
+                </PopoverTrigger>
+                <PopoverPopup side="top" tooltipStyle>
+                  <T>
+                    API estimate excludes <Var>{unpricedShare}</Var> unpriced records.
+                  </T>
+                </PopoverPopup>
+              </Popover>
+            )}
+          </p>
+        </div>
+
+        {showChatGptSharing ? (
+          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span>
+              <T>ChatGPT shared usage</T>
+            </span>
+            <ChatGptUsageButton size="xs" />
+          </div>
+        ) : null}
+
+        {/* Sits on the plot's baseline beside the chart. */}
+        <ul className="-mx-2 flex flex-col @4xl/usage-page:mt-auto @4xl/usage-page:mb-3">
+          {rankedProviders.map((provider) => {
+            const totals = merged.providers.find((entry) => entry.provider === provider);
+            const share = metric === "cost" ? (totals?.costShare ?? 0) : (totals?.tokenShare ?? 0);
+            const providerLoading = loadingProviders.has(provider);
+            const awaitingData = providerLoading && !providersWithData.has(provider);
+            const detailClass = cn(
+              "text-xs text-muted-foreground tabular-nums",
+              figureClass(providerLoading),
+              awaitingData && "invisible",
+            );
+            return (
+              <li key={provider}>
+                <button
+                  type="button"
+                  aria-pressed={pinned === provider}
+                  onClick={() => setPinned(pinned === provider ? null : provider)}
+                  onPointerEnter={(event) => {
+                    if (event.pointerType === "mouse") setPointed(provider);
+                  }}
+                  onPointerLeave={() => setPointed(null)}
+                  onFocus={(event) => {
+                    if (event.currentTarget.matches(":focus-visible")) setPointed(provider);
+                  }}
+                  onBlur={() => setPointed(null)}
+                  className={cn(
+                    "grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 rounded-md px-2 py-2 text-start transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    highlighted !== null && highlighted !== provider && "opacity-50",
+                  )}
+                >
+                  <UsageProviderMark provider={provider} className="size-4" />
+                  <span className="truncate text-sm text-foreground">
+                    {PROVIDER_PRESENTATION[provider].label}
+                  </span>
+                  <span
+                    className={cn(
+                      "text-end text-sm font-medium text-foreground tabular-nums",
+                      figureClass(providerLoading),
+                    )}
+                  >
+                    {awaitingData
+                      ? "-"
+                      : metric === "cost"
+                        ? formatUsd(totals?.costUsd ?? 0, locale)
+                        : formatTokens(totals?.totalTokens ?? 0, locale)}
+                  </span>
+                  <span
+                    aria-hidden
+                    className="size-2 justify-self-center rounded-xs"
+                    style={{ backgroundColor: PROVIDER_PRESENTATION[provider].color }}
+                  />
+                  <span className={detailClass}>{sessionsLabel(totals?.sessions ?? 0)}</span>
+                  <span className={cn("text-end", detailClass)}>
+                    {formatPercent(share, undefined, locale)}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      {/* Moved into the gap so the plot, not its axis labels, starts on the shared line. */}
+      <div className="min-w-0 @4xl/usage-page:-ms-14">
+        <UsageProviderChart
+          providers={rankedProviders}
+          highlighted={highlighted}
+          loadingProviders={
+            new Set(activeProviders.filter((provider) => loadingProviders.has(provider)))
+          }
+          days={days}
+          daily={merged.daily}
+          hours={hours}
+          hourly={merged.hourly}
+          metric={metric}
+          referenceTime={shownWindow.untilTime}
+          resolution={shownWindow.resolution === "hour" ? "hour" : "day"}
+          timeZone={shownWindow.timeZone}
+          hour12={hour12}
+        />
+      </div>
+    </section>
+  );
+}

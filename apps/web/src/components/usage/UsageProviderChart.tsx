@@ -17,15 +17,16 @@ import { UsageDitherPlot } from "./UsageDitherPlot";
 import { observeResize } from "~/lib/observeResize";
 
 const VIEW_WIDTH = 960;
-const VIEW_HEIGHT = 260;
+const VIEW_HEIGHT = 240;
 const TICK_COUNT = 4;
-const PLOT_TOP = 8;
 const NONE_LOADING: ReadonlySet<UsageProviderKind> = new Set();
 
 export type UsageChartMetric = "tokens" | "cost";
 
 interface UsageProviderChartProps {
   readonly providers: readonly UsageProviderKind[];
+  /** Brings one provider's area to the front and dims the others. */
+  readonly highlighted?: UsageProviderKind | null;
   readonly loadingProviders?: ReadonlySet<UsageProviderKind>;
   readonly days: readonly string[];
   readonly daily: readonly DailyTotals[];
@@ -198,7 +199,7 @@ function chartScale(
 }
 
 function valueToY(value: number, max: number) {
-  return max === 0 ? VIEW_HEIGHT : VIEW_HEIGHT - (value / max) * (VIEW_HEIGHT - PLOT_TOP);
+  return max === 0 ? VIEW_HEIGHT : VIEW_HEIGHT * (1 - value / max);
 }
 
 function buildChart(
@@ -261,7 +262,7 @@ function UsageChartTooltip({
         const { label: providerLabel, driverKind } = PROVIDER_PRESENTATION[provider];
         return (
           <div key={provider} className="flex items-center justify-between gap-3">
-            <span className="flex items-center gap-1.5 text-muted-foreground">
+            <span className="flex items-center gap-1.5 text-foreground">
               <ProviderInstanceIcon
                 driverKind={driverKind}
                 displayName={providerLabel}
@@ -295,6 +296,7 @@ function UsageChartTooltip({
 function UsageChartPlot({
   periods,
   columns,
+  max,
   stepX,
   providers,
   loadingProviders,
@@ -305,6 +307,8 @@ function UsageChartPlot({
 }: {
   readonly periods: readonly string[];
   readonly columns: readonly DayColumn[];
+  /** The value at the top of the plot. */
+  readonly max: number;
   readonly stepX: number;
   readonly providers: readonly UsageProviderKind[];
   readonly loadingProviders: ReadonlySet<UsageProviderKind>;
@@ -378,7 +382,7 @@ function UsageChartPlot({
   return (
     <div
       ref={plotRef}
-      className="relative h-56 flex-1"
+      className="relative h-60 flex-1"
       onMouseMove={handleMove}
       onMouseLeave={() => {
         hoverPositionRef.current = null;
@@ -394,25 +398,29 @@ function UsageChartPlot({
         {children}
       </svg>
       {plot}
-      <svg
-        className="absolute inset-0 h-full w-full"
-        viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
-        preserveAspectRatio="none"
-        aria-hidden
-      >
-        {hoverIndex === null ? null : (
-          <line
-            x1={hoverIndex * stepX}
-            x2={hoverIndex * stepX}
-            y1={PLOT_TOP}
-            y2={VIEW_HEIGHT}
-            stroke="currentColor"
-            strokeWidth={1}
-            className="text-muted-foreground"
-            vectorEffect="non-scaling-stroke"
-          />
-        )}
-      </svg>
+      {hoverIndex === null ? null : (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-y-0"
+          style={{ left: `${(hoverIndex * stepX * 100) / VIEW_WIDTH}%` }}
+        >
+          <div className="absolute inset-y-0 w-px -translate-x-1/2 bg-muted-foreground/60" />
+          {providers.map((provider) => {
+            const value =
+              columns[hoverIndex]?.bands.find((band) => band.provider === provider)?.value ?? 0;
+            return value === 0 ? null : (
+              <span
+                key={provider}
+                className="absolute size-2 -translate-1/2 rounded-full ring-2 ring-background"
+                style={{
+                  top: `${(valueToY(value, max) * 100) / VIEW_HEIGHT}%`,
+                  backgroundColor: PROVIDER_PRESENTATION[provider].color,
+                }}
+              />
+            );
+          })}
+        </div>
+      )}
 
       {hoverIndex === null || hoveredPeriod === undefined ? null : (
         <UsageChartTooltip
@@ -428,8 +436,32 @@ function UsageChartPlot({
   );
 }
 
+/** Whole amounts need no cents; "$0.50" keeps them. */
+function formatAxisUsd(ticks: readonly number[], locale: string) {
+  if (!ticks.every(Number.isInteger)) return (value: number) => formatUsd(value, locale);
+  const whole = new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+  });
+  return (value: number) => whole.format(value);
+}
+
+/** Evenly spaced periods counted back from the latest one, so today always has its label. */
+function axisPeriods(periods: readonly string[]) {
+  const last = periods.length - 1;
+  const step = periods.length <= 7 ? 1 : Math.ceil(periods.length / 6);
+  return periods.flatMap((period, index) => {
+    const back = (last - index) / step;
+    return Number.isInteger(back)
+      ? [{ period, back, at: last === 0 ? 0 : index / last, isLast: last > 0 && index === last }]
+      : [];
+  });
+}
+
 export function UsageProviderChart({
   providers,
+  highlighted = null,
   loadingProviders = NONE_LOADING,
   days,
   daily,
@@ -457,9 +489,13 @@ export function UsageProviderChart({
     loadingProviders,
   );
 
+  const drawn = paths.toSorted(
+    (a, b) => Number(a.provider === highlighted) - Number(b.provider === highlighted),
+  );
   const toY = (value: number) => valueToY(value, scale.max);
   const format = (value: number) =>
     metric === "tokens" ? formatTokens(value, locale) : formatUsd(value, locale);
+  const formatTick = metric === "tokens" ? format : formatAxisUsd(scale.ticks, locale);
   const formatPeriod = (period: string) =>
     resolution === "hour"
       ? formatHourShort(period, timeZone, hour12, locale)
@@ -470,17 +506,17 @@ export function UsageProviderChart({
       : formatPeriod(period);
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="@container/usage-chart flex flex-col gap-1">
       <div className="flex gap-2">
-        <div aria-hidden className="relative h-56 w-14 shrink-0">
+        <div aria-hidden className="relative h-60 w-12 shrink-0">
           {scale.labeled
             ? scale.ticks.map((tick) => (
                 <span
                   key={tick}
-                  className="absolute right-0 -translate-y-1/2 text-3xs text-muted-foreground tabular-nums"
+                  className="absolute right-0 -translate-y-1/2 text-2xs text-muted-foreground tabular-nums"
                   style={{ top: `${(toY(tick) / VIEW_HEIGHT) * 100}%` }}
                 >
-                  {tick === 0 ? "0" : format(tick)}
+                  {tick === 0 ? "0" : formatTick(tick)}
                 </span>
               ))
             : null}
@@ -489,6 +525,7 @@ export function UsageProviderChart({
         <UsageChartPlot
           periods={periods}
           columns={columns}
+          max={scale.max}
           stepX={stepX}
           providers={providers}
           loadingProviders={loadingProviders}
@@ -501,12 +538,15 @@ export function UsageProviderChart({
                 periods,
                 paths.map((path) => [path.provider, path.loading, path.total]),
                 scale.max,
+                highlighted,
               ])}
-              series={paths.map(({ provider, loading, level }) => ({
+              series={drawn.map(({ provider, loading, level }) => ({
                 key: provider,
                 color: PROVIDER_PRESENTATION[provider].color,
                 top: level,
-                strength: loading ? 0.4 : 1,
+                strength:
+                  (loading ? 0.4 : 1) *
+                  (highlighted === null || highlighted === provider ? 1 : 0.2),
               }))}
             />
           }
@@ -530,21 +570,20 @@ export function UsageProviderChart({
         </UsageChartPlot>
       </div>
 
-      <div
-        aria-hidden
-        className="flex justify-between pl-16 text-3xs text-muted-foreground uppercase"
-      >
-        <span>{periods[0] === undefined ? "" : formatPeriod(periods[0])}</span>
-        <span>
-          {periods[Math.floor(periods.length / 2)] === undefined
-            ? ""
-            : formatPeriod(periods[Math.floor(periods.length / 2)] ?? "")}
-        </span>
-        <span>
-          {periods[periods.length - 1] === undefined
-            ? ""
-            : formatPeriod(periods[periods.length - 1] ?? "")}
-        </span>
+      <div aria-hidden className="relative ms-14 h-4 text-2xs text-muted-foreground">
+        {axisPeriods(periods).map(({ period, back, at, isLast }) => (
+          <span
+            key={period}
+            className={cn(
+              "absolute top-0 whitespace-nowrap",
+              isLast ? "-translate-x-full" : "-translate-x-1/2",
+              back % 2 === 1 && "hidden @xl/usage-chart:block",
+            )}
+            style={{ left: `${at * 100}%` }}
+          >
+            {formatPeriod(period)}
+          </span>
+        ))}
       </div>
 
       {/* The plot and its axes are hover-only; this carries the same figures for screen readers.

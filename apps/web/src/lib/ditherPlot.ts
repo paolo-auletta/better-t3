@@ -43,6 +43,8 @@ interface Shape {
 }
 
 const DURATION = 520;
+/** A change of strength alone answers a pointer, so it is quicker. */
+const DIM_DURATION = 160;
 const easeOut = (progress: number) => 1 - (1 - progress) ** 3;
 const EMPTY = new Float32Array(0);
 
@@ -70,6 +72,7 @@ export function createDitherPlot(
   let frame = 0;
   let last: number | null = null;
   let elapsed = 0;
+  let duration = DURATION;
 
   // The canvas itself resolves tokens and color-mix(); one painted pixel turns any color into RGB.
   const resolveColor = (color: string) => {
@@ -206,8 +209,8 @@ export function createDitherPlot(
     // Capped, so motion waits for a hidden window instead of finishing unseen.
     elapsed += last === null ? 0 : Math.min(now - last, 50);
     last = now;
-    if (elapsed >= DURATION) return settle();
-    blend(easeOut(elapsed / DURATION));
+    if (elapsed >= duration) return settle();
+    blend(easeOut(elapsed / duration));
     draw();
     frame = view?.requestAnimationFrame(step) ?? 0;
   };
@@ -237,12 +240,24 @@ export function createDitherPlot(
     else settle();
   });
 
+  const keepsShape = () =>
+    from.size === to.size &&
+    Array.from(to).every(([key, { top, base }]) => {
+      const origin = from.get(key);
+      return (
+        origin !== undefined &&
+        top.every((level, column) => level === origin.top[column]) &&
+        base.every((level, column) => level === origin.base[column])
+      );
+    });
+
   function start() {
     stop();
     from = current;
     to = sample();
     if (!view || reducedMotion?.matches || columns === 0) return settle();
     elapsed = 0;
+    duration = keepsShape() ? DIM_DURATION : DURATION;
     frame = view.requestAnimationFrame(step);
   }
 

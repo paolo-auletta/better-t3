@@ -36,6 +36,17 @@ export function sortModelsByTokens(models: readonly ModelTotals[]) {
   );
 }
 
+const MINOR_SHARE = 0.01;
+
+/** Folds away the tail that is under 1% of both cost and tokens, once it is more than two rows. */
+export function splitMinorModels(models: readonly ModelTotals[]) {
+  const isMinor = (model: ModelTotals) =>
+    model.tokenShare < MINOR_SHARE && (modelShare(model, "cost") ?? 0) < MINOR_SHARE;
+  const main = models.filter((model) => !isMinor(model));
+  const minor = models.filter(isMinor);
+  return main.length === 0 || minor.length < 3 ? { main: models, minor: [] } : { main, minor };
+}
+
 /** Unknown cost yields null cost share; unpriced models still have token shares. */
 export function modelShare(model: ModelTotals, metric: "cost" | "tokens"): number | null {
   if (metric === "tokens") return model.tokenShare;
