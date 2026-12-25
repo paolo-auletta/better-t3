@@ -13,6 +13,7 @@ import {
 import { formatRelativeHourShort } from "@t3tools/shared/usageFormatCopy";
 import { cn } from "~/lib/utils";
 import { PROVIDER_ORDER, PROVIDER_PRESENTATION } from "./usageProviders";
+import { UsageDitherPlot } from "./UsageDitherPlot";
 import { observeResize } from "~/lib/observeResize";
 
 const VIEW_WIDTH = 960;
@@ -142,18 +143,20 @@ function smoothCurve(points: readonly Point[]): readonly CurveSegment[] {
   return segments;
 }
 
-function curvePath(segments: readonly CurveSegment[]): string {
-  const first = segments[0];
-  if (first === undefined) return "";
-  let path = `M${first.from.x.toFixed(2)},${first.from.y.toFixed(2)}`;
-  for (const segment of segments) {
-    path += ` C${segment.c1.x.toFixed(2)},${segment.c1.y.toFixed(2)} ${segment.c2.x.toFixed(2)},${segment.c2.y.toFixed(2)} ${segment.to.x.toFixed(2)},${segment.to.y.toFixed(2)}`;
-  }
-  return path;
-}
-
-function areaPath(line: string) {
-  return line === "" ? "" : `${line} L${VIEW_WIDTH},${VIEW_HEIGHT} L0,${VIEW_HEIGHT} Z`;
+/** The curve's height at a position. Control points sit at thirds, so x runs evenly along a segment. */
+function curveAt(segments: readonly CurveSegment[], x: number): number {
+  const position = x * segments.length;
+  const index = Math.min(segments.length - 1, Math.floor(position));
+  const segment = segments[index];
+  if (segment === undefined) return 0;
+  const t = position - index;
+  const u = 1 - t;
+  return (
+    u ** 3 * segment.from.y +
+    3 * u * u * t * segment.c1.y +
+    3 * u * t * t * segment.c2.y +
+    t ** 3 * segment.to.y
+  );
 }
 
 function niceScale(
@@ -211,20 +214,17 @@ function buildChart(
   const stepX = periods.length < 2 ? 0 : VIEW_WIDTH / (periods.length - 1);
   const paths = providers.map((provider) => {
     const slot = PROVIDER_ORDER.indexOf(provider);
-    const line = curvePath(
-      smoothCurve(
-        columns.map((column, periodIndex) => ({
-          x: periodIndex * stepX,
-          y: valueToY(column.bands[slot]?.value ?? 0, scale.max),
-        })),
-      ),
+    const segments = smoothCurve(
+      columns.map((column, periodIndex) => ({
+        x: periodIndex * stepX,
+        y: valueToY(column.bands[slot]?.value ?? 0, scale.max),
+      })),
     );
     return {
       provider,
       loading: loadingProviders.has(provider),
       total: columns.reduce((sum, column) => sum + (column.bands[slot]?.value ?? 0), 0),
-      line,
-      area: areaPath(line),
+      level: (x: number) => 1 - curveAt(segments, x) / VIEW_HEIGHT,
     };
   });
 
@@ -300,6 +300,7 @@ function UsageChartPlot({
   loadingProviders,
   format,
   formatTooltipPeriod,
+  plot,
   children,
 }: {
   readonly periods: readonly string[];
@@ -309,6 +310,8 @@ function UsageChartPlot({
   readonly loadingProviders: ReadonlySet<UsageProviderKind>;
   readonly format: (value: number) => string;
   readonly formatTooltipPeriod: (period: string) => string;
+  readonly plot: React.ReactNode;
+  /** Grid lines, drawn behind the plot. */
   readonly children: React.ReactNode;
 }) {
   // The pointer's x as a fraction of the plot, so a period change re-derives the hovered bucket.
@@ -389,6 +392,14 @@ function UsageChartPlot({
         aria-hidden
       >
         {children}
+      </svg>
+      {plot}
+      <svg
+        className="absolute inset-0 h-full w-full"
+        viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
+        preserveAspectRatio="none"
+        aria-hidden
+      >
         {hoverIndex === null ? null : (
           <line
             x1={hoverIndex * stepX}
@@ -447,8 +458,6 @@ export function UsageProviderChart({
   );
 
   const toY = (value: number) => valueToY(value, scale.max);
-  const seriesClassName = (loading: boolean) =>
-    cn("transition-opacity", loading && "opacity-40 delay-150");
   const format = (value: number) =>
     metric === "tokens" ? formatTokens(value, locale) : formatUsd(value, locale);
   const formatPeriod = (period: string) =>
@@ -485,6 +494,22 @@ export function UsageProviderChart({
           loadingProviders={loadingProviders}
           format={format}
           formatTooltipPeriod={formatTooltipPeriod}
+          plot={
+            <UsageDitherPlot
+              version={JSON.stringify([
+                metric,
+                periods,
+                paths.map((path) => [path.provider, path.loading, path.total]),
+                scale.max,
+              ])}
+              series={paths.map(({ provider, loading, level }) => ({
+                key: provider,
+                color: PROVIDER_PRESENTATION[provider].color,
+                top: level,
+                strength: loading ? 0.4 : 1,
+              }))}
+            />
+          }
         >
           {scale.ticks.map((tick) => {
             const y = toY(tick);
@@ -502,27 +527,6 @@ export function UsageProviderChart({
               />
             );
           })}
-
-          {paths.map(({ provider, loading, area }) => (
-            <path
-              key={provider}
-              d={area}
-              className={seriesClassName(loading)}
-              fill={PROVIDER_PRESENTATION[provider].color}
-              fillOpacity={0.12}
-            />
-          ))}
-          {paths.map(({ provider, loading, line }) => (
-            <path
-              key={provider}
-              d={line}
-              className={seriesClassName(loading)}
-              fill="none"
-              stroke={PROVIDER_PRESENTATION[provider].color}
-              strokeWidth={2}
-              vectorEffect="non-scaling-stroke"
-            />
-          ))}
         </UsageChartPlot>
       </div>
 

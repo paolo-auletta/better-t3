@@ -112,6 +112,7 @@ import {
   METRIC_OPTIONS,
   WINDOW_OPTIONS,
   resolveUsageShortcut,
+  steppedMetric,
   usageEscapeCloses,
   usageShortcutBlocked,
   windowOptionForDigit,
@@ -336,11 +337,17 @@ export function UsagePage() {
     const periodOption =
       WINDOW_OPTIONS.find((option) => option.command === command) ??
       (usageShortcutBlocked(event.target) ? undefined : windowOptionForDigit(event));
-    if (!metricOption && !periodOption) return;
+    // A shortcut someone bound to these keys wins over stepping through the tabs.
+    const nextMetric =
+      metricOption?.value ??
+      (command !== null || usageShortcutBlocked(event.target)
+        ? undefined
+        : steppedMetric(event, metric));
+    if (!nextMetric && !periodOption) return;
 
     event.preventDefault();
     event.stopPropagation();
-    if (metricOption) selectMetric(metricOption.value);
+    if (nextMetric) selectMetric(nextMetric);
     if (periodOption && !showingLimits) selectWindow(periodOption.days);
   });
 

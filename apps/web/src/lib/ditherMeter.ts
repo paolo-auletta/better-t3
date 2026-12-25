@@ -5,7 +5,7 @@ const TIP_BEFORE = 2;
 const TIP_AFTER = 9;
 // A dissolving cell steps through these before it disappears, one path each.
 export const DITHER_SHADES = [1, 0.68, 0.36] as const;
-const BAYER = [
+export const BAYER = [
   [0, 8, 2, 10],
   [12, 4, 14, 6],
   [3, 11, 1, 9],
