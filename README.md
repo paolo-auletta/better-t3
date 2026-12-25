@@ -1,21 +1,76 @@
+<p align="center">
+  <img src="./.github/readme/better-t3/logo.svg" width="112" height="112" alt="" />
+</p>
+
 <h1 align="center">Better T3</h1>
 
-<p align="center">A calmer interface for the T3 Code desktop app.</p>
+<p align="center">A calmer interface for the T3 Code desktop app on the Mac.</p>
 
 <p align="center">
-  <strong>Unofficial.</strong> This is a personal fork based on the
-  <a href="https://github.com/pingdotgg/t3code">T3 Code source code</a>.<br />
-  It is not made, supported, or endorsed by T3 Tools, Inc.
+  <a href="#install"><strong>Install</strong></a> ·
+  <a href="#whats-different">What's different</a> ·
+  <a href="#credits">Credits</a>
 </p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/better-t3/hero-dark.webp" />
-  <img src="./.github/readme/better-t3/hero-light.webp" width="100%" alt="A chat in front of a dotted planet. The answer is in the middle, the pill above the message box lists two running subagents, chats are grouped by status on the left, and a card on the right shows the branch, changes and usage limits" />
+  <img src="./.github/readme/better-t3/hero-light.webp" width="100%" alt="A finished chat in front of a dotted planet. The answer, with a poster of a full moon, is in the middle, chats are grouped by status on the left, and a card on the right shows the branch, changes and usage limits" />
 </picture>
 
-Better T3 changes how the app looks and reads. The app itself, its server, your chats, and your agents stay exactly as they are, and one menu item takes you back to the standard interface.
+<p align="center">
+  <strong>Unofficial.</strong> A personal fork based on the
+  <a href="https://github.com/pingdotgg/t3code">T3 Code source code</a>.<br />
+  It is not made, supported, or endorsed by T3 Tools, Inc.
+</p>
+
+Better T3 changes how the app looks and reads. The app itself, its server, your chats, and your agents stay exactly as they are, and **⇧⌘F** takes you back to the standard interface.
 
 ## What's different
+
+### A sidebar sorted by what matters
+
+Chats that need you come first, then your groups, then the ones at work, then the idle ones. Each row leads with its title, and one small mark says how it is going.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/better-t3/sidebar-dark.webp" />
+  <img src="./.github/readme/better-t3/sidebar-light.webp" width="100%" alt="The same chats in two sidebars. In standard T3 Code each row has the project first, then the title, then the computer. In Better T3 each row has the title first, and the rows are grouped under Needs you, Groups, Working and Idle" />
+</picture>
+
+### Point at what you mean
+
+Press **⌥⌘C**, draw a box on a picture, a PDF, or an HTML preview, and say what you want. It goes straight into your message.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/better-t3/capture-dark.webp" />
+  <img src="./.github/readme/better-t3/capture-light.webp" width="100%" alt="A poster open beside a chat. A box is drawn around its small moon, with the comment: Make the moon much bigger" />
+</picture>
+
+### Drag anything into your message
+
+If you can see it, you can drag it: a file in an answer, a chat, a subagent, a pull request, or a link. It becomes a reference the agent can follow.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/better-t3/drag-dark.webp" />
+  <img src="./.github/readme/better-t3/drag-light.webp" width="100%" alt="A subagent being dragged over the chat. A chip with its name is on its way, a label says Drop to add to your message, and the message already refers to a region of a picture, a file and a chat" />
+</picture>
+
+### Subagents and side chats open beside you
+
+Click one, and it opens next to the chat you are in. Files, pictures, and documents open there too, as tabs that all look alike.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/better-t3/side-dark.webp" />
+  <img src="./.github/readme/better-t3/side-light.webp" width="100%" alt="A chat on the left and one of its subagents open in the side panel on the right" />
+</picture>
+
+### One answer at a time
+
+You read the answer. Everything the agent said and did on the way there is one line above it, a click away.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/better-t3/updates-dark.webp" />
+  <img src="./.github/readme/better-t3/updates-light.webp" width="100%" alt="The line above an answer, opened: five short updates with their times and a command, and the final answer below" />
+</picture>
 
 ### Horizon, a quiet look
 
@@ -23,31 +78,13 @@ Horizon is the new default theme. It is black, white and gray, so the color that
 
 <img src="./.github/readme/better-t3/horizon.webp" width="100%" alt="A new chat on the Planet version of Horizon, split down the middle: light on the left, dark on the right" />
 
-### One answer at a time
+### Limits you can read at a glance
 
-An agent that waits for others used to leave a trail of half answers. Now you read the latest one. Everything it said before is one line above it, a click away.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/better-t3/updates-dark.webp" />
-  <img src="./.github/readme/better-t3/updates-light.webp" width="100%" alt="The earlier updates of an answer, opened: each is one line with its time, and one is unfolded to show the work and text behind it. The final answer is below" />
-</picture>
-
-### Subagents and side chats open beside you
-
-Click a subagent or a side chat, and it opens next to the chat you are in. You can read what it is doing without losing your place.
+Each bar shows what you have left and when it resets. The thin line shows where you would be at an even pace.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/better-t3/side-dark.webp" />
-  <img src="./.github/readme/better-t3/side-light.webp" width="100%" alt="A chat on the left and one of its subagents open in the side panel on the right" />
-</picture>
-
-### Drag anything into your message
-
-Drop a chat, subagent, pull request, issue, or file on the chat, and it becomes a reference the agent can follow. A small chip with its name follows your pointer until you let go. You can start from the sidebar, the side panel, the pill, or a link in an answer.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/better-t3/drag-dark.webp" />
-  <img src="./.github/readme/better-t3/drag-light.webp" width="100%" alt="A subagent being dragged over the chat. A chip with its name is at the pointer, a label says Drop to add to your message, and the message box already refers to a subagent, issue 12 and a file" />
+  <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/better-t3/usage-dark.webp" />
+  <img src="./.github/readme/better-t3/usage-light.webp" width="100%" alt="The usage page, with session and weekly limit bars made of small squares, for Claude and Codex" />
 </picture>
 
 ### Quotes that stay out of the way
@@ -59,36 +96,9 @@ Quote part of an answer, add a note, and send. The quote looks the same in the c
   <img src="./.github/readme/better-t3/quotes-light.webp" width="100%" alt="A sent message with two quotes in purple, each followed by a short note" />
 </picture>
 
-### Limits you can read at a glance
-
-Each bar shows what you have left and when it resets. The small mark shows where you would be at an even pace.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/better-t3/usage-dark.webp" />
-  <img src="./.github/readme/better-t3/usage-light.webp" width="100%" alt="The usage page, with session and weekly limit bars for Claude and Codex" />
-</picture>
-
 ### And the small things
 
 <table>
-  <tr>
-    <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/better-t3/sections-dark.webp" />
-        <img src="./.github/readme/better-t3/sections-light.webp" width="100%" alt="Two parts of the sidebar: chats under Needs you and Groups, and chats under Working and Idle" />
-      </picture>
-      <br /><strong>A sidebar sorted by what matters</strong><br />
-      Chats that need you come first, then your groups, then the ones at work, then the idle ones.
-    </td>
-    <td width="50%" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/better-t3/notices-dark.webp" />
-        <img src="./.github/readme/better-t3/notices-light.webp" width="100%" alt="Three pills: waiting on 2 subagents, usage limit reached with the time it resets, and branch changed with a button to restore it" />
-      </picture>
-      <br /><strong>One pill for everything</strong><br />
-      What the agent does or waits for, a usage limit, and a changed branch take turns in the same pill, above the message box. What is behind it is one click away.
-    </td>
-  </tr>
   <tr>
     <td width="50%" valign="top">
       <picture>
@@ -100,14 +110,22 @@ Each bar shows what you have left and when it resets. The small mark shows where
     </td>
     <td width="50%" valign="top">
       <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/better-t3/mosaic-dark.webp" />
+        <img src="./.github/readme/better-t3/mosaic-light.webp" width="100%" alt="A poster of a full moon over mountains, appearing out of small squares" />
+      </picture>
+      <br /><strong>Pictures arrive in squares</strong><br />
+      While an agent makes a picture, or one is slow to load, you see it come together.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
         <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/better-t3/details-dark.webp" />
         <img src="./.github/readme/better-t3/details-light.webp" width="100%" alt="Two details cards: one for a chat with two running subagents and a side chat, and a shorter one for a chat without any" />
       </picture>
       <br /><strong>A details card that says only what matters</strong><br />
       It shows the branch, its changes and your limits, and adds one line for subagents and one for side chats when a chat has some.
     </td>
-  </tr>
-  <tr>
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/better-t3/colors-dark.webp" />
@@ -115,6 +133,16 @@ Each bar shows what you have left and when it resets. The small mark shows where
       </picture>
       <br /><strong>Three colors for references</strong><br />
       Files are blue, conversations are purple, and tools are orange, so you can tell what a name is before you read it.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/better-t3/notices-dark.webp" />
+        <img src="./.github/readme/better-t3/notices-light.webp" width="100%" alt="Three pills: waiting on 2 subagents, usage limit reached with the time it resets, and branch changed with a button to restore it" />
+      </picture>
+      <br /><strong>One pill for everything</strong><br />
+      What the agent does or waits for, a usage limit, and a changed branch take turns in the same pill, above the message box. What is behind it is one click away.
     </td>
     <td width="50%" valign="top">
       <picture>
@@ -129,9 +157,7 @@ Each bar shows what you have left and when it resets. The small mark shows where
 
 A few more:
 
-- Comment on a region of a PDF, an image, or an HTML preview with **⌥⌘C**.
 - Usage opens as a full page, and you can pick your own range of dates.
-- Pictures that are slow to load, or still being made, appear through a mosaic.
 - When the sidebar is closed, its button counts the chats that finished or need you.
 - With T3 Code's thread groups turned on, each group folds under its name in the sidebar.
 - Canceling a voice recording of 10 seconds or more asks you first.
@@ -181,6 +207,12 @@ git -C ~/Developer/better-t3 pull --no-rebase origin my-frontend
 If something looks wrong, press **⇧⌘F** first. If the standard interface has the same problem, read T3 Code's [CONTRIBUTING.md](./CONTRIBUTING.md) and report it [there](https://github.com/pingdotgg/t3code). If only this one has it, don't report it to them.
 
 The [development runbook](./docs/operations/00_development.md#first-checkout) explains how to build from source.
+
+## Credits
+
+- [T3 Code](https://github.com/pingdotgg/t3code), the app this is a fork of.
+- [refurnish](https://github.com/maria-rcks/refurnish) by Maria, where the status pill and most of the line icons come from (MIT).
+- [Pierre's icons](https://github.com/pierrecomputer/icons), the solid ones (Apache 2.0).
 
 ## License and trademarks
 
