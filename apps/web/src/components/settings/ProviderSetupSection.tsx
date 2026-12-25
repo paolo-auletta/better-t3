@@ -428,7 +428,7 @@ export function DownloadProgress({
       // appearance:auto cannot bring the native widget back: the
       // preflight border reset marks every <progress> as author-styled,
       // so Chromium keeps its fallback paint. Use system colors instead.
-      className="block h-1 w-full max-w-80 appearance-none overflow-hidden rounded-full bg-muted forced-colors:border [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-primary forced-colors:[&::-moz-progress-bar]:bg-[Highlight] [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-primary forced-colors:[&::-webkit-progress-value]:bg-[Highlight]"
+      className="block h-1 w-full max-w-80 appearance-none overflow-hidden rounded-full bg-muted forced-colors:border [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-foreground/70 forced-colors:[&::-moz-progress-bar]:bg-[Highlight] [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-foreground/70 forced-colors:[&::-webkit-progress-value]:bg-[Highlight]"
       value={percent}
       max={100}
     />

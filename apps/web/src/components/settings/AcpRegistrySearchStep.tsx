@@ -328,7 +328,7 @@ function AcpRegistryAgentRow({
             displayName={agent.name}
             acpRegistryAgentId={agent.id}
             acpRegistryIconUrl={agent.icon ?? undefined}
-            iconClassName="size-6 rounded-md text-muted-foreground"
+            iconClassName="size-6 rounded-md text-foreground"
           />
           <h4 dir="auto" className="min-w-0 truncate text-sm font-medium text-foreground">
             {agent.name}

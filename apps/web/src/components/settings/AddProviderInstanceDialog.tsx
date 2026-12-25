@@ -154,7 +154,7 @@ function ProviderOptionGrid({
           <ProviderInstanceIcon
             driverKind={option.driverKind}
             displayName={option.label}
-            iconClassName="size-4"
+            iconClassName="size-4 text-foreground"
           />
           <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
             {option.label}

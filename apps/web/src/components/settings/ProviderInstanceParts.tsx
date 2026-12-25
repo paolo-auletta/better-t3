@@ -96,7 +96,7 @@ export function ProviderTitleIcon({ instance }: { readonly instance: ProviderIns
       showBadge={Boolean(accentColor)}
       className="h-5 min-w-5"
       size="compact"
-      iconClassName="size-4 text-foreground/80"
+      iconClassName="size-4 text-foreground"
     />
   );
 }
@@ -176,7 +176,7 @@ function ProjectOverrideInheritance({
           </>
         }
       >
-        <LayersIcon className="size-3 text-primary" />
+        <LayersIcon className="size-3 text-foreground" />
       </SharedTooltipTrigger>
       <PopoverPopup align="end" width="md" padding="none">
         <ol role="list" className="px-3 py-2.5 text-sm">
@@ -208,7 +208,7 @@ function ProjectOverrideInheritance({
                     ? gt({ context: "setting state" })`On`
                     : gt({ context: "setting state" })`Off`}
                 {layer.effective ? (
-                  <CheckIcon aria-hidden className="size-3.5 shrink-0 text-primary" />
+                  <CheckIcon aria-hidden className="size-3.5 shrink-0 text-foreground" />
                 ) : (
                   <span aria-hidden className="size-3.5 shrink-0" />
                 )}

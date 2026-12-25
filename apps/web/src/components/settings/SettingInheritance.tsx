@@ -398,7 +398,7 @@ export function SettingInheritance({
         <LayersIcon
           className={cn(
             "size-3",
-            state === "overridden" && "text-primary",
+            state === "overridden" && "text-foreground",
             state === "mixed" && "text-warning",
           )}
         />
@@ -441,7 +441,7 @@ export function SettingInheritance({
                         {layer.value}
                       </span>
                       {layer.effective ? (
-                        <CheckIcon aria-hidden className="size-3.5 shrink-0 text-primary" />
+                        <CheckIcon aria-hidden className="size-3.5 shrink-0 text-foreground" />
                       ) : (
                         <span aria-hidden className="size-3.5 shrink-0" />
                       )}
