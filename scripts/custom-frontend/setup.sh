@@ -12,7 +12,8 @@ set -euo pipefail
 
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 APP=${T3CODE_APP:-"/Applications/T3 Code (Nightly).app"}
-NODE_VERSION=${T3CODE_NODE_VERSION:-$(cat "$REPO/.nvmrc" 2>/dev/null || echo 26.14.0)}
+# The version the repo asks for: "engines": { "node": "…" } in package.json.
+NODE_VERSION=${T3CODE_NODE_VERSION:-$(plutil -extract engines.node raw -o - "$REPO/package.json")}
 NODE_VERSION=${NODE_VERSION#v}
 STATE="$HOME/Library/Application Support/T3 Code Custom Frontend"
 LOG="$HOME/Library/Logs/t3code-custom-frontend.log"
@@ -115,6 +116,6 @@ cat <<EOF
        $STATE/frontend
   3. Choose Trust and Use.
 
-  Switch between this frontend and the standard one with ⌃⌥⌘F (or run ~/.local/bin/t3-frontend).
+  Switch between this frontend and the standard one with ⇧⌘F (or run ~/.local/bin/t3-frontend).
   It rebuilds itself whenever T3 Code updates. Log: $LOG
 EOF

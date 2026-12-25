@@ -8,7 +8,7 @@
 # everything with uninstall.sh.
 #
 # Environment overrides: T3CODE_APP (default: the Nightly app), T3CODE_BRANCH (default: current
-# branch), T3CODE_NODE_VERSION (default: .nvmrc / 26.14.0), T3CODE_CONFLICT_PUSH (a git remote: an
+# branch), T3CODE_NODE_VERSION (default: engines.node in package.json), T3CODE_CONFLICT_PUSH (a git remote: an
 # agent then resolves conflicting updates itself and pushes there; default: keep the current choice,
 # or only explain the conflict and ask).
 set -euo pipefail
@@ -16,7 +16,8 @@ set -euo pipefail
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 APP=${T3CODE_APP:-"/Applications/T3 Code (Nightly).app"}
 BRANCH=${T3CODE_BRANCH:-$(git -C "$REPO" symbolic-ref --short HEAD)}
-NODE_VERSION=${T3CODE_NODE_VERSION:-$(cat "$REPO/.nvmrc" 2>/dev/null || echo 26.14.0)}
+# The version the repo asks for: "engines": { "node": "…" } in package.json.
+NODE_VERSION=${T3CODE_NODE_VERSION:-$(plutil -extract engines.node raw -o - "$REPO/package.json")}
 NODE_VERSION=${NODE_VERSION#v}
 NODE_BIN="$HOME/.nvm/versions/node/v$NODE_VERSION/bin/node"
 STATE="$HOME/Library/Application Support/T3 Code Custom Frontend"

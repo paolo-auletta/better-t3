@@ -42,7 +42,7 @@ you can see is missing:
 | Vite+ (`vp`)                                    | `test -f ~/.config/vite-plus/env` | `curl -fsSL https://vite.plus \| bash`                                             |
 | GitHub CLI (optional, for the sidebar calendar) | `gh auth status`                  | `brew install gh && gh auth login` (interactive: the person does this)             |
 
-Node 26.14.0 is installed by the script through nvm.
+The script installs the Node version the repo asks for through nvm.
 
 ## 3. Clone the fork and run the setup script
 
@@ -57,7 +57,7 @@ git clone --branch my-frontend https://github.com/paolo-auletta/better-t3.git ~/
 
 The script is safe to rerun. In order, it:
 
-1. checks macOS, the app and its version, the Command Line Tools, nvm, Node 26.14.0 and Vite+;
+1. checks macOS, the app and its version, the Command Line Tools, nvm, Node and Vite+;
 2. adds `https://github.com/pingdotgg/t3code.git` as the `upstream` remote and fetches its release
    tags;
 3. refuses an app older than the fork. The fix is to update T3 Code (Nightly) and rerun;
