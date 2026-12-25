@@ -16,14 +16,24 @@ export interface DitherSeries {
 }
 
 export interface DitherPlotOptions {
-  /** Side of one square cell, in CSS pixels. */
-  readonly cell?: number;
-  /** Draws the top edge as a solid, connected line of cells. */
-  readonly outline?: boolean;
-  /** How much of the fill is lit right under the edge, and at its base. */
-  readonly density?: readonly [edge: number, base: number];
-  readonly fillOpacity?: number;
+  /**
+   * Where the fill is densest: under its top edge, fading down, or at its base, thinning upward.
+   * Edge suits areas that overlap or stack, base suits bars.
+   */
+  readonly dense?: "edge" | "base";
+  /** Caps each filled column with a solid cell, for bars drawn without a line. */
+  readonly cap?: boolean;
 }
+
+/** Side of one square cell in CSS pixels: fine enough to read as a tone, not as a checkerboard. */
+const CELL = 2;
+/**
+ * Cells the pattern leaves unlit keep this much of the lit ones' opacity. Holes would show the
+ * page through the fill, which reads as noise. Two tiers over a 4x4 Bayer matrix, one color at
+ * varying opacity, is how Dither Kit draws its fills (MIT, Boring-Software-Inc/dither-kit).
+ */
+const UNLIT = 0.35;
+const LINE_WIDTH = 1.5;
 
 interface Shape {
   readonly color: string;
@@ -36,11 +46,18 @@ const DURATION = 520;
 const easeOut = (progress: number) => 1 - (1 - progress) ** 3;
 const EMPTY = new Float32Array(0);
 
-/** Draws areas and bars as square cells, one canvas pixel per cell, and moves between shapes. */
-export function createDitherPlot(canvas: HTMLCanvasElement, options: DitherPlotOptions = {}) {
-  const { cell = 4, outline = true, density = [0.7, 0.06], fillOpacity = 0.62 } = options;
+/**
+ * Fills shapes with dithered cells, one canvas pixel per cell, and moves between shapes. A smooth
+ * line along each top edge goes on `lineCanvas`, when given, so both move as one.
+ */
+export function createDitherPlot(
+  canvas: HTMLCanvasElement,
+  lineCanvas: HTMLCanvasElement | null,
+  { dense = "edge", cap = false }: DitherPlotOptions = {},
+) {
   const view = canvas.ownerDocument.defaultView;
   const context = canvas.getContext("2d", { willReadFrequently: true });
+  const lineContext = lineCanvas?.getContext("2d") ?? null;
   const reducedMotion = view?.matchMedia("(prefers-reduced-motion: reduce)");
   const colors = new Map<string, readonly [number, number, number]>();
   let series: readonly DitherSeries[] = [];
@@ -69,44 +86,73 @@ export function createDitherPlot(canvas: HTMLCanvasElement, options: DitherPlotO
     return resolved;
   };
 
-  const draw = () => {
-    if (!context || columns === 0 || rows === 0) return;
-    const shapes = [...current.values()];
+  const drawFill = (shapes: readonly Shape[]) => {
+    if (!context) return;
     const palette = shapes.map((shape) => resolveColor(shape.color));
     const image = context.createImageData(columns, rows);
     const { data } = image;
     shapes.forEach((shape, index) => {
       const [red, green, blue] = palette[index]!;
-      const at = (column: number) => {
-        const level = shape.top[Math.max(0, Math.min(columns - 1, column))] ?? 0;
-        // A small amount still gets a cell; only nothing at all leaves the column empty.
-        return level > 0.0005 ? Math.max(1, Math.round(level * rows)) : 0;
-      };
       for (let column = 0; column < columns; column++) {
-        const top = at(column);
+        const level = shape.top[column] ?? 0;
         const base = Math.round((shape.base[column] ?? 0) * rows);
-        if (top <= base) continue;
-        // Reaching down to the lower neighbor keeps a steep edge connected.
-        const edge = outline ? Math.min(top - 1, at(column - 1), at(column + 1)) : top;
-        for (let level = base; level < top; level++) {
-          const solid = level >= edge;
-          if (!solid) {
-            const height = (level - base + 0.5) / (top - base);
-            const lit = density[1] + (density[0] - density[1]) * height ** 1.6;
-            // Each series starts elsewhere in the pattern, so one shows through another's gaps.
-            const row = level + index * 2;
-            const threshold = ((BAYER[row % 4]?.[(column + index) % 4] ?? 0) + 0.5) / 16;
-            if (lit <= threshold) continue;
-          }
-          const pixel = ((rows - 1 - level) * columns + column) * 4;
-          data[pixel] = red;
-          data[pixel + 1] = green;
-          data[pixel + 2] = blue;
-          data[pixel + 3] = 255 * shape.strength * (solid ? 1 : fillOpacity);
+        // A small amount still gets a cell; only nothing at all leaves the column empty.
+        const top = Math.max(
+          Math.round(level * rows),
+          level > (shape.base[column] ?? 0) ? base + 1 : base,
+        );
+        // Short shapes fade over the same distance as tall ones, so low values stay solid.
+        const reach = Math.max(rows / 2, top - base);
+        for (let row = base; row < top; row++) {
+          const density =
+            dense === "edge"
+              ? 0.05 + 0.9 * (1 - (top - row - 1) / reach) ** 1.5
+              : 1 - (0.65 * (row - base + 0.5)) / (top - base);
+          const threshold = ((BAYER[row % 4]?.[column % 4] ?? 0) + 0.5) / 16;
+          const alpha =
+            cap && row === top - 1
+              ? 0.9
+              : (0.22 + 0.6 * density) * (density > threshold ? 1 : UNLIT);
+          const pixel = ((rows - 1 - row) * columns + column) * 4;
+          // Laid over what is already there, so an overlapped series still shows through.
+          const source = alpha * shape.strength;
+          const under = ((data[pixel + 3] ?? 0) / 255) * (1 - source);
+          const total = source + under;
+          if (total === 0) continue;
+          data[pixel] = (red * source + (data[pixel] ?? 0) * under) / total;
+          data[pixel + 1] = (green * source + (data[pixel + 1] ?? 0) * under) / total;
+          data[pixel + 2] = (blue * source + (data[pixel + 2] ?? 0) * under) / total;
+          data[pixel + 3] = total * 255;
         }
       }
     });
     context.putImageData(image, 0, 0);
+  };
+
+  const drawLines = (shapes: readonly Shape[]) => {
+    if (!lineCanvas || !lineContext) return;
+    const height = rows * CELL;
+    lineContext.clearRect(0, 0, columns * CELL, height);
+    lineContext.lineWidth = LINE_WIDTH;
+    lineContext.lineJoin = "round";
+    for (const shape of shapes) {
+      lineContext.strokeStyle = `rgb(${resolveColor(shape.color).join(" ")})`;
+      lineContext.globalAlpha = shape.strength;
+      lineContext.beginPath();
+      shape.top.forEach((level, column) => {
+        // Kept a hair inside, or a line at zero or at the top would be cut in half.
+        const y = Math.min(height - 1, Math.max(1, (1 - level) * height));
+        lineContext.lineTo((column + 0.5) * CELL, y);
+      });
+      lineContext.stroke();
+    }
+  };
+
+  const draw = () => {
+    if (columns === 0 || rows === 0) return;
+    const shapes = [...current.values()];
+    drawFill(shapes);
+    drawLines(shapes);
   };
 
   const sample = () => {
@@ -168,16 +214,24 @@ export function createDitherPlot(canvas: HTMLCanvasElement, options: DitherPlotO
 
   const unobserveSize = observeResize(canvas.parentElement ?? canvas, ([entry]) => {
     if (!entry) return;
-    const nextColumns = Math.ceil(entry.contentRect.width / cell);
-    const nextRows = Math.floor(entry.contentRect.height / cell);
+    const nextColumns = Math.ceil(entry.contentRect.width / CELL);
+    const nextRows = Math.floor(entry.contentRect.height / CELL);
     if (nextColumns === columns && nextRows === rows) return;
     const first = columns === 0;
     columns = nextColumns;
     rows = nextRows;
     canvas.width = columns;
     canvas.height = rows;
-    canvas.style.width = `${columns * cell}px`;
-    canvas.style.height = `${rows * cell}px`;
+    canvas.style.width = `${columns * CELL}px`;
+    canvas.style.height = `${rows * CELL}px`;
+    if (lineCanvas && lineContext) {
+      const ratio = view?.devicePixelRatio ?? 1;
+      lineCanvas.width = columns * CELL * ratio;
+      lineCanvas.height = rows * CELL * ratio;
+      lineCanvas.style.width = canvas.style.width;
+      lineCanvas.style.height = canvas.style.height;
+      lineContext.scale(ratio, ratio);
+    }
     to = sample();
     if (first && series.length > 0) start();
     else settle();

@@ -7,15 +7,21 @@ export function UsageDitherPlot({
   series,
   version,
   options,
+  line = true,
 }: {
   readonly series: readonly DitherSeries[];
   readonly version: string;
   /** Read once, when the plot mounts. */
   readonly options?: DitherPlotOptions;
+  /** Draws a smooth line along each series' top edge. */
+  readonly line?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const lineRef = useRef<HTMLCanvasElement>(null);
   const plotRef = useRef<ReturnType<typeof createDitherPlot>>(null);
-  const create = useEffectEvent((canvas: HTMLCanvasElement) => createDitherPlot(canvas, options));
+  const create = useEffectEvent((canvas: HTMLCanvasElement) =>
+    createDitherPlot(canvas, lineRef.current, options),
+  );
   const update = useEffectEvent((next: string) => plotRef.current?.setSeries(series, next));
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds the canvas renderer's frames and observers until unmount
@@ -37,6 +43,7 @@ export function UsageDitherPlot({
         ref={canvasRef}
         className="absolute bottom-0 left-0 max-w-none [image-rendering:pixelated]"
       />
+      {line ? <canvas ref={lineRef} className="absolute bottom-0 left-0 max-w-none" /> : null}
     </div>
   );
 }
