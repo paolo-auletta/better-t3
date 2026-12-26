@@ -98,12 +98,12 @@ export function UsageDateRangePicker({
   const rangeTo = (day: Date) =>
     start === null || day < start ? { from: day, to: start ?? day } : { from: start, to: day };
   const pointedWindow = pointedPreset === null ? window : makeWindow(pointedPreset, today);
-  const shown =
-    start === null
-      ? { from: parseDay(pointedWindow.sinceDay), to: parseDay(pointedWindow.untilDay) }
-      : rangeTo(pointedDay ?? start);
+  const pickingEnd = start !== null && pointedPreset === null;
+  const shown = !pickingEnd
+    ? { from: parseDay(pointedWindow.sinceDay), to: parseDay(pointedWindow.untilDay) }
+    : rangeTo(pointedDay ?? start);
   const shownDays = daysBetween(shown.from, shown.to);
-  const tooLong = start !== null && shownDays > MAX_RANGE_DAYS;
+  const tooLong = pickingEnd && shownDays > MAX_RANGE_DAYS;
 
   const openPicker = (nextOpen: boolean) => {
     if (nextOpen) {
@@ -136,7 +136,7 @@ export function UsageDateRangePicker({
       <span className={tooLong ? "text-destructive-foreground" : "text-muted-foreground"}>
         {tooLong
           ? gt`Pick at most ${{ days: MAX_RANGE_DAYS }} days`
-          : start !== null && shownDays === 1
+          : pickingEnd && shownDays === 1
             ? gt`Pick an end day`
             : shownDays === 1
               ? gt`1 day`
@@ -193,6 +193,11 @@ export function UsageDateRangePicker({
                   type="button"
                   aria-pressed={option.days === presetDays}
                   onClick={() => choosePreset(option.days)}
+                  onFocus={(event) => {
+                    if (event.currentTarget.matches(":focus-visible"))
+                      setPointedPreset(option.days);
+                  }}
+                  onBlur={() => setPointedPreset(null)}
                   onPointerEnter={() => setPointedPreset(option.days)}
                   onPointerLeave={() => setPointedPreset(null)}
                   className={cn(

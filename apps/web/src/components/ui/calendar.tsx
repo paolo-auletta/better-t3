@@ -131,7 +131,7 @@ export function Calendar({
     day_button: cn(
       "forced-colors:in-data-selected:bg-[Highlight]! forced-colors:in-data-selected:text-[HighlightText]! forced-colors:in-data-selected:forced-color-adjust-none",
       buttonClassNames,
-      "in-data-disabled:pointer-events-none in-[.range-middle]:in-data-selected:bg-transparent in-data-selected:bg-foreground in-[.range-middle]:in-data-selected:text-foreground in-data-disabled:text-muted-foreground/72 in-data-outside:text-muted-foreground/72 in-data-selected:in-data-outside:text-background in-data-selected:text-background in-data-disabled:line-through outline-none in-[[data-selected]:not(.range-middle)]:transition-[border-radius,box-shadow] focus-visible:z-1 focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/50",
+      "in-data-disabled:pointer-events-none in-[.range-middle]:in-data-selected:bg-transparent in-data-selected:bg-foreground in-[.range-middle]:in-data-selected:text-foreground in-data-disabled:text-muted-foreground/72 in-data-outside:text-muted-foreground/72 in-data-selected:in-data-outside:text-background in-data-selected:text-background in-data-disabled:line-through outline-none in-[[data-selected]:not(.range-middle)]:transition-[border-radius,box-shadow] focus-visible:z-1 focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring",
     ),
     dropdown: "absolute bg-popover inset-0 opacity-0",
     dropdown_root:

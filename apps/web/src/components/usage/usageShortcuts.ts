@@ -18,11 +18,11 @@ export const WINDOW_OPTIONS = [
   { days: 90, label: msg("90 days"), command: "usage.period.quarter", digit: "4" },
 ] as const;
 
-/** Whether a key pressed in this element belongs to it (typing, or a menu or dialog of its own). */
 /** Dialogs, menus and popovers that sit over the page and take their own keys. */
 const OVERLAY_SELECTOR =
   '[role="dialog"]:not([data-app-modal]), [aria-modal="true"]:not([data-app-modal]), [data-slot$="popup"]:not([data-app-modal])';
 
+/** Whether a key pressed in this element belongs to it (typing, or a menu or dialog of its own). */
 export function usageShortcutBlocked(target: EventTarget | null) {
   return (
     typeof HTMLElement !== "undefined" &&
