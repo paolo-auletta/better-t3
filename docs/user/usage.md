@@ -7,7 +7,7 @@ Track token usage, cache hit rates, estimated API-equivalent costs, and pooled s
 
 On web and desktop, open the period picker on Cost or Tokens to choose a custom range. Pick two dates in either order, or pick the same date twice for an hourly view. Press `Esc` to cancel.
 
-On web and desktop, hover over a provider to highlight its band in place. Click to pin it, then click again or press `Esc` to release it. For smooth fills, turn off **Dither usage charts and bars** in **Settings → General → Display**. This also changes the meters in thread details.
+On web and desktop, each provider’s line starts from the same zero baseline. Hover over a provider to highlight its line. Click to pin it, then click again or press `Esc` to release it. For smooth fills, turn off **Dither usage charts and bars** in **Settings → General → Display**. This also changes the meters in thread details.
 
 ## Understand your usage
 

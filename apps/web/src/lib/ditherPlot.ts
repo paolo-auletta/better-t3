@@ -40,7 +40,7 @@ const CELL = 2;
  * varying opacity, is how Dither Kit draws its fills (MIT, Boring-Software-Inc/dither-kit).
  */
 const UNLIT = 0.35;
-export const LINE_WIDTH = 1.5;
+export const LINE_WIDTH = 2;
 /** What is left of a fill another one covers. Mixed at full strength, the two make a third color. */
 const COVERED = 0.12;
 
@@ -133,7 +133,7 @@ export function createDitherPlot(
           const alpha = cap && row === top - 1 ? 0.9 : cellAlpha(density, column, row);
           const pixel = ((rows - 1 - row) * columns + column) * 4;
           // Cut by the front fill's strength, so a dimmed one hides nothing. The lines stay whole.
-          const source = alpha * shape.strength;
+          const source = alpha * shape.strength * (shapes.length > 1 ? 0.52 : 1);
           const kept = 1 - (1 - COVERED) * shape.strength;
           const under = ((data[pixel + 3] ?? 0) / 255) * (1 - source) * kept;
           const total = source + under;
@@ -167,22 +167,21 @@ export function createDitherPlot(
     lineContext.clearRect(0, 0, width, height);
     lineContext.lineWidth = LINE_WIDTH;
     lineContext.lineJoin = "round";
-    for (const shape of shapes) {
-      lineContext.strokeStyle = `rgb(${resolveColor(shape.color).join(" ")})`;
-      lineContext.globalAlpha = shape.strength;
-      if (!dither) {
-        const color = resolveColor(shape.color).join(" ");
-        const gradient = lineContext.createLinearGradient(0, 0, 0, height);
-        gradient.addColorStop(0, `rgb(${color} / 0.72)`);
-        gradient.addColorStop(1, `rgb(${color} / 0.23)`);
-        lineContext.fillStyle = gradient;
+    if (!dither) {
+      for (const shape of shapes) {
+        lineContext.fillStyle = `rgb(${resolveColor(shape.color).join(" ")})`;
+        lineContext.globalAlpha = shape.strength * 0.12;
         lineContext.beginPath();
+        lineContext.moveTo(0, height);
         shape.top.forEach((value, i) => lineContext.lineTo((i + 0.5) * CELL, (1 - value) * height));
-        for (let i = columns - 1; i >= 0; i--)
-          lineContext.lineTo((i + 0.5) * CELL, (1 - (shape.base[i] ?? 0)) * height);
+        lineContext.lineTo(width, height);
         lineContext.closePath();
         lineContext.fill();
       }
+    }
+    for (const shape of shapes) {
+      lineContext.strokeStyle = `rgb(${resolveColor(shape.color).join(" ")})`;
+      lineContext.globalAlpha = shape.strength;
       lineContext.beginPath();
       let connected = false;
       shape.top.forEach((level, column) => {

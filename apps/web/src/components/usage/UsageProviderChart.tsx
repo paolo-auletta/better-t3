@@ -193,7 +193,10 @@ function chartScale(
   loadingProviders: ReadonlySet<UsageProviderKind>,
   minStep: number,
 ) {
-  const peak = columns.reduce((max, column) => Math.max(max, column.total), 0);
+  const peak = columns.reduce(
+    (max, column) => column.bands.reduce((peak, band) => Math.max(peak, band.value), max),
+    0,
+  );
   return peak === 0 && loadingProviders.size > 0
     ? { max: TICK_COUNT, ticks: PLACEHOLDER_TICKS, labeled: false }
     : { ...niceScale(peak, TICK_COUNT, minStep), labeled: true };
@@ -226,9 +229,6 @@ function buildChart(
         ? (values[0] ?? 0) / scale.max
         : Math.max(0, 1 - curveAt(segments, x) / VIEW_HEIGHT);
   };
-  // Smooth cumulative totals so the skyline stays within the scale. Adjacent bands share one edge.
-  let running = columns.map(() => 0);
-  let below: (x: number) => number = () => 0;
   const paths = providers
     .map((provider) => {
       const slot = PROVIDER_ORDER.indexOf(provider);
@@ -237,20 +237,12 @@ function buildChart(
     })
     .filter((path) => path.total > 0)
     .toSorted((a, b) => b.total - a.total)
-    .map(({ provider, values }) => {
-      running = running.map((sum, index) => sum + (values[index] ?? 0));
-      const edge = curve(running);
-      const base = below;
-      const top = (x: number) => Math.max(base(x), edge(x));
-      below = top;
-      return {
-        provider,
-        values,
-        loading: loadingProviders.has(provider),
-        base,
-        top,
-      };
-    });
+    .map(({ provider, values }) => ({
+      provider,
+      values,
+      loading: loadingProviders.has(provider),
+      top: curve(values),
+    }));
   return { columns, scale, stepX, paths };
 }
 
@@ -559,15 +551,18 @@ export function UsageProviderChart({
                 scale.max,
                 highlighted,
               ])}
-              series={paths.map(({ provider, loading, top, base }) => ({
-                key: provider,
-                color: PROVIDER_PRESENTATION[provider].color,
-                top,
-                base,
-                strength:
-                  (loading ? 0.4 : 1) *
-                  (highlighted === null || highlighted === provider ? 1 : 0.22),
-              }))}
+              series={paths
+                .toSorted(
+                  (a, b) => Number(a.provider === highlighted) - Number(b.provider === highlighted),
+                )
+                .map(({ provider, loading, top }) => ({
+                  key: provider,
+                  color: PROVIDER_PRESENTATION[provider].color,
+                  top,
+                  strength:
+                    (loading ? 0.4 : 1) *
+                    (highlighted === null || highlighted === provider ? 1 : 0.22),
+                }))}
             />
           }
         >
