@@ -71,12 +71,7 @@ import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "../WorkspaceBreadc
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import type { UsageAccessPrompt } from "@t3tools/client-runtime/state/usage-access";
 import { UsageAccessQuestion } from "./UsageAccessDialog";
-import {
-  LimitChartMenu,
-  LimitDetailSwitch,
-  LimitProviderFilter,
-  LimitWindowMenu,
-} from "./UsageLimitControls";
+import { LimitProviderFilter, LimitViewMenu } from "./UsageLimitControls";
 import { UsageLimitsSection } from "./UsageLimits";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageModelDialog } from "./UsageModelDialog";
@@ -430,18 +425,12 @@ export function UsagePage() {
     </Button>
   );
   // One row like the pull requests toolbar: what to measure on the left, which slice of it on the
-  // right. Every choice that holds for the whole page stands here. Limits have their own period and
-  // chart, first on the right so the filters and refresh never move.
+  // right. Every choice that holds for the whole page stands here. Limits have one menu for
+  // how they look in the period's place, so the filters and refresh never move.
   // On a narrow page the row splits on purpose: the metric on top, the controls left-aligned below.
   const toolbar = (
     // Narrow: two rows of the same full width, the metric on top and the filters below.
-    <div
-      className={cn(
-        "flex flex-col gap-2 @xl/usage-page:flex-row",
-        // Limits can take a second row; the tabs stay on the first.
-        showingLimits ? "@xl/usage-page:items-start" : "@xl/usage-page:items-center",
-      )}
-    >
+    <div className="flex flex-col gap-2 @xl/usage-page:flex-row @xl/usage-page:items-center">
       <ToggleGroup
         className="w-full @xl/usage-page:w-auto"
         aria-label={gt`Usage metric`}
@@ -464,27 +453,14 @@ export function UsagePage() {
           </Toggle>
         ))}
       </ToggleGroup>
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 @xl/usage-page:ms-auto">
+      <div className="flex min-w-0 items-center justify-end gap-2 @xl/usage-page:ms-auto">
         {showingLimits ? (
-          <>
-            {/* Left of the switch, so it stays put as they come and go. Narrow: a row below. */}
-            {limitsDetail === "detailed" ? (
-              <div className="order-last flex basis-full justify-end gap-2 @4xl/usage-page:order-none @4xl/usage-page:basis-auto">
-                <LimitWindowMenu
-                  view={limitsView}
-                  onViewChange={(limits) => updatePreferences({ limits })}
-                />
-                <LimitChartMenu
-                  view={limitsView}
-                  onViewChange={(limits) => updatePreferences({ limits })}
-                />
-              </div>
-            ) : null}
-            <LimitDetailSwitch
-              detail={limitsDetail}
-              onDetailChange={(next) => updatePreferences({ limitsDetail: next })}
-            />
-          </>
+          <LimitViewMenu
+            detail={limitsDetail}
+            onDetailChange={(next) => updatePreferences({ limitsDetail: next })}
+            view={limitsView}
+            onViewChange={(limits) => updatePreferences({ limits })}
+          />
         ) : (
           <UsageDateRangePicker
             presetDays={windowDays}
