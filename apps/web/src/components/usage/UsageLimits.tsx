@@ -417,12 +417,14 @@ export function UsageLimitsSection({
   provider,
   now,
   view,
+  simple = false,
 }: {
   readonly presentations: LimitPresentations;
   readonly selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null;
   readonly provider: ServerProvider["driver"] | null;
   readonly now: number;
   readonly view: UsageLimitsView;
+  readonly simple?: boolean;
 }) {
   const usage = useLimitUsage(selectedEnvironmentIds);
   return (
@@ -432,6 +434,7 @@ export function UsageLimitsSection({
       now={now}
       usage={usage}
       view={view}
+      simple={simple}
     />
   );
 }

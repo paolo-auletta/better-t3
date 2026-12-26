@@ -7,7 +7,11 @@ import {
   remainingPercent,
   usageLimitDisplayPercent,
 } from "@t3tools/shared/usageLimits";
-import { cursorUsageWindowDetails, formatDuration } from "@t3tools/shared/usageLimitsCopy";
+import {
+  cursorUsageWindowDetails,
+  formatDuration,
+  formatResetsIn,
+} from "@t3tools/shared/usageLimitsCopy";
 import { useGT, useLocale, useMessages } from "gt-react";
 import type { ReactNode } from "react";
 
@@ -22,7 +26,7 @@ import { AccountName, CreditCount, LimitTrigger } from "./UsageLimitAccount";
 import { formatRate, UsageLimitChart, useMomentFormat } from "./UsageLimitChart";
 import { barColor } from "./UsageLimits";
 import { USAGE_GRID } from "./usageLayout";
-import type { UsageLimitsView } from "./usagePagePreferences";
+import { DEFAULT_LIMITS_VIEW, type UsageLimitsView } from "./usagePagePreferences";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -58,6 +62,36 @@ function mainWindow(pool: LimitPool, wanted: UsageLimitsView["window"]) {
     if (found) return found;
   }
   return undefined;
+}
+
+function forecastWindow(
+  { kind, members }: LimitPoolWindow,
+  usage: readonly UsageSpan[],
+  historyOf: ReturnType<typeof useLimitHistory>,
+  now: number,
+  view: UsageLimitsView,
+) {
+  const since = now - RANGE[kind].back;
+  const until = now + RANGE[kind].ahead;
+  const forecast = forecastLimits({
+    accounts: members.map(({ account, window }) => ({
+      key: account.key,
+      now: {
+        at: now,
+        remaining: 100 - window.usedPercent,
+        resetsAt: window.resetsAt ? Date.parse(window.resetsAt) : null,
+      },
+      periodMs: window.windowDurationMins ? window.windowDurationMins * MINUTE : null,
+      samples: historyOf(account.key, window.id),
+    })),
+    usage,
+    now,
+    since,
+    until,
+    burnHours: view.burnHours,
+    factor: FACTOR[view.future],
+  });
+  return { since, until, forecast };
 }
 
 function Figure({ label, children }: { readonly label: string; readonly children: ReactNode }) {
@@ -117,14 +151,18 @@ function Figures({
   );
 }
 
-function AccountRows({
+/** One account's limits beside each other, each opening its details. */
+function AccountMeters({
   pool,
-  name,
+  row,
   now,
+  plain = false,
 }: {
   readonly pool: LimitPool;
-  readonly name: string;
+  readonly row: number;
   readonly now: number;
+  /** Says what each figure is, for readers who do not know the page. */
+  readonly plain?: boolean;
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const gt = useGT();
@@ -134,82 +172,219 @@ function AccountRows({
     pool.driver === "cursor"
       ? (cursorUsageWindowDetails(window.id, pool, m)?.label ?? window.label)
       : window.label;
+  const account = pool.accounts[row]!;
+  const color = normalizeProviderAccentColor(account.accentColor) ?? barColor(pool.driver);
   return (
-    <div className="col-span-full flex flex-col gap-2">
-      {pool.accounts.map((account, row) => {
-        const color = normalizeProviderAccentColor(account.accentColor) ?? barColor(pool.driver);
-        return (
-          <div key={account.key} className={cn(USAGE_GRID, "items-center gap-y-0")}>
-            <span className="flex min-w-0 items-center gap-2 text-sm text-foreground">
-              {/* A lone account often has its provider's name, which already stands above. */}
-              {pool.accounts.length === 1 &&
-              (account.displayName === null || account.displayName === name) ? (
-                gt`Limits`
-              ) : (
-                <AccountName account={account} className="min-w-0 truncate" />
-              )}
-              <CreditCount account={account} />
+    // A lone limit leaves room beside it for its popover.
+    <div
+      className={cn(
+        "-mx-2 grid gap-x-4",
+        plain
+          ? "grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]"
+          : "grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]",
+        windows.length === 1 && "max-w-md",
+      )}
+    >
+      {windows.map((window) => {
+        const column = window.columns[row];
+        if (!column?.window) {
+          return (
+            <span key={window.id} className="px-2 py-1.5 text-xs text-muted-foreground">
+              {window.kind === "monthly" && account.limits.zeroSpendCap
+                ? `${labelFor(window)} · ${gt`$0 cap`}`
+                : null}
             </span>
-            {/* A lone limit leaves room beside it for its popover. */}
-            <div
-              className={cn(
-                "-mx-2 grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-x-4",
-                windows.length === 1 && "max-w-md",
-              )}
-            >
-              {windows.map((window) => {
-                const column = window.columns[row];
-                if (!column?.window) {
-                  return (
-                    <span key={window.id} className="px-2 py-1.5 text-xs text-muted-foreground">
-                      {window.kind === "monthly" && account.limits.zeroSpendCap
-                        ? `${labelFor(window)} · ${gt`$0 cap`}`
-                        : null}
-                    </span>
-                  );
-                }
-                const remaining = remainingPercent(column.window);
-                const reset = window.resets.find((entry) => entry.member === column);
-                return (
-                  <LimitTrigger
-                    key={`${window.kind}:${window.id}`}
-                    account={account}
-                    window={column.window}
-                    reset={reset}
-                    now={now}
-                    className="flex flex-col gap-2 px-2 py-2 text-xs tabular-nums"
-                  >
-                    <span className="flex items-baseline justify-between gap-2 text-muted-foreground">
-                      <span className="min-w-0 truncate">
-                        {labelFor(window)}{" "}
-                        <span
-                          className={cn(
-                            "font-medium",
-                            remaining === 0 ? "text-destructive-foreground" : "text-foreground",
-                          )}
-                        >
-                          {usageLimitDisplayPercent(remaining, showUsed)}%
-                        </span>
-                      </span>
-                      <span className="shrink-0">
-                        {reset
-                          ? reset.at > now
-                            ? formatDuration(reset.at - now, m)
-                            : gt`resets now`
-                          : null}
-                      </span>
-                    </span>
-                    <span className="relative h-2.5 rounded-xs" style={{ color }}>
-                      <UsageMeter fill={usageLimitDisplayPercent(remaining, showUsed)} track />
-                    </span>
-                  </LimitTrigger>
-                );
-              })}
-            </div>
-          </div>
+          );
+        }
+        const remaining = remainingPercent(column.window);
+        const reset = window.resets.find((entry) => entry.member === column);
+        return (
+          <LimitTrigger
+            key={`${window.kind}:${window.id}`}
+            account={account}
+            window={column.window}
+            reset={reset}
+            now={now}
+            className="flex flex-col gap-2 px-2 py-2 text-xs tabular-nums"
+          >
+            <span className="flex items-baseline justify-between gap-2 text-muted-foreground">
+              <span className="min-w-0 truncate">
+                {labelFor(window)}{" "}
+                <span
+                  className={cn(
+                    "font-medium",
+                    remaining === 0 ? "text-destructive-foreground" : "text-foreground",
+                  )}
+                >
+                  {usageLimitDisplayPercent(remaining, showUsed)}%
+                </span>
+                {plain ? ` ${showUsed ? gt`used` : gt`left`}` : null}
+              </span>
+              <span className="shrink-0">
+                {plain
+                  ? formatResetsIn(column.window, now, m)
+                  : reset
+                    ? reset.at > now
+                      ? formatDuration(reset.at - now, m)
+                      : gt`resets now`
+                    : null}
+              </span>
+            </span>
+            <span className="relative h-2.5 rounded-xs" style={{ color }}>
+              <UsageMeter fill={usageLimitDisplayPercent(remaining, showUsed)} track />
+            </span>
+          </LimitTrigger>
         );
       })}
     </div>
+  );
+}
+
+function AccountRows({
+  pool,
+  name,
+  now,
+}: {
+  readonly pool: LimitPool;
+  readonly name: string;
+  readonly now: number;
+}) {
+  const gt = useGT();
+  return (
+    <div className="col-span-full flex flex-col gap-2">
+      {pool.accounts.map((account, row) => (
+        <div key={account.key} className={cn(USAGE_GRID, "items-center gap-y-0")}>
+          <span className="flex min-w-0 items-center gap-2 text-sm text-foreground">
+            {/* A lone account often has its provider's name, which already stands above. */}
+            {pool.accounts.length === 1 &&
+            (account.displayName === null || account.displayName === name) ? (
+              gt`Limits`
+            ) : (
+              <AccountName account={account} className="min-w-0 truncate" />
+            )}
+            <CreditCount account={account} />
+          </span>
+          <AccountMeters pool={pool} row={row} now={now} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** When a pool with nothing usable comes back, or null while any account can still work. */
+function blockedUntil(pool: LimitPool, now: number) {
+  const mains = (["session", "weekly", "monthly"] as const).flatMap((kind) => {
+    const found = displayLimitWindows(pool).find(
+      (window) => window.kind === kind && !isScoped(window),
+    );
+    return found ? [found] : [];
+  });
+  const returns = pool.accounts.map((_, row) => {
+    const spent = mains.flatMap(({ columns }) => {
+      const window = columns[row]?.window;
+      return window && remainingPercent(window) === 0 ? [window] : [];
+    });
+    if (spent.length === 0) return now;
+    return Math.max(
+      ...spent.map(({ resetsAt }) => (resetsAt ? Date.parse(resetsAt) : Number.POSITIVE_INFINITY)),
+    );
+  });
+  const first = Math.min(...returns);
+  return first > now ? first : null;
+}
+
+/** The one thing worth knowing about a provider's limits, in a sentence. */
+function LimitVerdict({
+  pool,
+  usage,
+  now,
+}: {
+  readonly pool: LimitPool;
+  readonly usage: readonly UsageSpan[];
+  readonly now: number;
+}) {
+  const historyOf = useLimitHistory();
+  const gt = useGT();
+  const formatMoment = useMomentFormat(now);
+  const blocked = blockedUntil(pool, now);
+  if (blocked !== null) {
+    return (
+      <span className="text-destructive-foreground">
+        {Number.isFinite(blocked)
+          ? gt`Used up, back ${{ moment: formatMoment(blocked) }}`
+          : gt`Used up`}
+      </span>
+    );
+  }
+  const main = mainWindow(pool, DEFAULT_LIMITS_VIEW.window);
+  if (!main) return null;
+  const { emptyAt, burnPerHour } = forecastWindow(
+    main,
+    usage,
+    historyOf,
+    now,
+    DEFAULT_LIMITS_VIEW,
+  ).forecast;
+  if (emptyAt !== null) {
+    return (
+      <span className="text-warning-foreground">
+        {gt`At this pace, runs out ${{ moment: formatMoment(emptyAt) }}`}
+      </span>
+    );
+  }
+  return burnPerHour > 0 ? gt`Enough at this pace` : null;
+}
+
+/** A provider's limits without its chart: whether they last, and what each account has left. */
+export function SimpleLimitPool({
+  pool,
+  usage,
+  now,
+  aside,
+}: {
+  readonly pool: LimitPool;
+  readonly usage: readonly UsageSpan[];
+  readonly now: number;
+  readonly aside?: ReactNode;
+}) {
+  const name = providerClients.get(pool.driver)?.label ?? String(pool.driver);
+  const isLone = pool.accounts.length === 1;
+  return (
+    <section
+      aria-label={name}
+      className={cn(USAGE_GRID, "border-t border-border/60 py-4 last:border-b")}
+    >
+      <div className="flex min-w-0 items-start gap-2 py-1">
+        <ProviderInstanceIcon
+          driverKind={pool.driver}
+          displayName={name}
+          iconClassName="mt-0.5 size-4"
+        />
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h3 className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
+            <span className="truncate">{name}</span>
+            {isLone ? <CreditCount account={pool.accounts[0]!} /> : null}
+            {aside}
+          </h3>
+          <p className="min-h-4 text-xs text-muted-foreground tabular-nums">
+            <LimitVerdict pool={pool} usage={usage} now={now} />
+          </p>
+        </div>
+      </div>
+      <div className={cn("flex min-w-0 flex-col gap-3", !isLone && "pt-1")}>
+        {pool.accounts.map((account, row) => (
+          <div key={account.key} className="flex min-w-0 flex-col">
+            {isLone ? null : (
+              <span className="flex min-w-0 items-center gap-2 text-sm text-foreground">
+                <AccountName account={account} className="min-w-0 truncate" />
+                <CreditCount account={account} />
+              </span>
+            )}
+            <AccountMeters pool={pool} row={row} now={now} plain />
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -233,27 +408,7 @@ export function UsageLimitPool({
   const name = providerClients.get(pool.driver)?.label ?? String(pool.driver);
   const main = mainWindow(pool, view.window);
   if (!main) return null;
-  const { back, ahead } = RANGE[main.kind];
-  const since = now - back;
-  const until = now + ahead;
-  const forecast = forecastLimits({
-    accounts: main.members.map(({ account, window }) => ({
-      key: account.key,
-      now: {
-        at: now,
-        remaining: 100 - window.usedPercent,
-        resetsAt: window.resetsAt ? Date.parse(window.resetsAt) : null,
-      },
-      periodMs: window.windowDurationMins ? window.windowDurationMins * MINUTE : null,
-      samples: historyOf(account.key, window.id),
-    })),
-    usage,
-    now,
-    since,
-    until,
-    burnHours: view.burnHours,
-    factor: FACTOR[view.future],
-  });
+  const { since, until, forecast } = forecastWindow(main, usage, historyOf, now, view);
   const { capacity, current } = forecast;
   const left: Record<LimitPoolWindow["kind"], string> = {
     session: gt`left this session`,

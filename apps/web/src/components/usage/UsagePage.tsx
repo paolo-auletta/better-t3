@@ -37,7 +37,7 @@ import {
   useSetEnvironmentPinned,
 } from "../../hooks/useEnvironmentPin";
 import { useOrderWhileOpen } from "../../hooks/useOrderWhileOpen";
-import { usePrimarySettings } from "../../hooks/useSettings";
+import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { resolveHour12 } from "../../timestampFormat";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentPresentations } from "../../state/presentation";
@@ -102,6 +102,7 @@ import {
   readUsagePagePreferences,
   saveUsagePagePreferences,
   type UsageChartView,
+  type UsageDetail,
   type UsagePagePreferences,
 } from "./usagePagePreferences";
 
@@ -200,18 +201,23 @@ export function UsagePage() {
       preferences.windowDays === 1 ? "hour" : "day",
     ),
   }));
-  const metric = preferences.metric;
+  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
+  const isSimple = preferences.detail !== "detailed";
+  const metric = isSimple ? "cost" : preferences.metric;
   const showingLimits = metric === "limits";
+  const limitsVisible = isSimple || showingLimits;
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [limitsNow, setLimitsNow] = useState(() => Date.now());
   const refreshingRef = useRef(false);
   const navigateToMainApp = useNavigateToMainApp();
   const [pinned, setPinned] = useState<UsageProviderKind | null>(null);
   const [priceDialog, setPriceDialog] = useState<{ readonly model?: string } | null>(null);
-  const [selectedEnvironmentIds, setSelectedEnvironmentIds] =
+  const [pickedEnvironmentIds, setPickedEnvironmentIds] =
     useState<ReadonlySet<EnvironmentId> | null>(null);
+  // Simple shows no filters, so none may hide anything there.
+  const selectedEnvironmentIds = isSimple ? null : pickedEnvironmentIds;
   const [limitProvider, setLimitProvider] = useState<ProviderDriverKind | null>(null);
-  const hiddenProviders = new Set(preferences.hiddenProviders);
+  const hiddenProviders = new Set(isSimple ? [] : preferences.hiddenProviders);
   const { days: windowDays, range: customRange, window } = windowSelection;
   const isPast24Hours = windowDays === 1;
   const {
@@ -276,7 +282,12 @@ export function UsagePage() {
       setPinned(null);
       setLimitsNow(Date.now());
     }
-    updatePreferences({ metric: nextMetric });
+    updatePreferences({ metric: nextMetric, detail: "detailed" });
+  };
+  const selectDetail = (detail: UsageDetail) => {
+    setPinned(null);
+    setLimitsNow(Date.now());
+    updatePreferences({ detail });
   };
   const refreshLimits = (automatic = false) =>
     // Settled so the timestamp still advances when a refresh throws.
@@ -332,7 +343,7 @@ export function UsagePage() {
     // A shortcut someone bound to these keys wins over stepping through the tabs.
     const nextMetric =
       metricOption?.value ??
-      (command !== null || usageShortcutBlocked(event.target)
+      (isSimple || command !== null || usageShortcutBlocked(event.target)
         ? undefined
         : steppedMetric(event, metric));
     if (!nextMetric && !periodOption) return;
@@ -375,7 +386,10 @@ export function UsagePage() {
     }
     refreshingRef.current = true;
     setIsRefreshing(true);
-    void refresh(nextWindow).finally(() => {
+    void Promise.all([
+      canReadDiagnostics ? refresh(nextWindow) : null,
+      isSimple ? refreshLimits() : null,
+    ]).finally(() => {
       refreshingRef.current = false;
       setIsRefreshing(false);
     });
@@ -395,8 +409,8 @@ export function UsagePage() {
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refreshes provider limits from the server when the connected environment set changes
   useEffect(() => {
-    if (showingLimits && connectedLimitsEnvironments) autoRefreshLimits();
-  }, [showingLimits, connectedLimitsEnvironments]);
+    if (limitsVisible && connectedLimitsEnvironments) autoRefreshLimits();
+  }, [limitsVisible, connectedLimitsEnvironments]);
 
   const days = enumerateDays(shownWindow.sinceDay, shownWindow.untilDay);
   const hours =
@@ -416,12 +430,21 @@ export function UsagePage() {
       onClick={refreshWindow}
       aria-label={showingLimits ? gt`Refresh limits` : gt`Refresh usage`}
       aria-busy={isRefreshing}
-      disabled={isRefreshing || (!showingLimits && !canReadDiagnostics)}
-      size="icon"
-      variant="outline"
+      disabled={isRefreshing || (!limitsVisible && !canReadDiagnostics)}
+      size={isSimple ? "icon-sm" : "icon"}
+      variant={isSimple ? "ghost" : "outline"}
     >
       <RefreshIcon size="md" refreshing={isRefreshing} />
     </Button>
+  );
+  const periodPicker = (
+    <UsageDateRangePicker
+      presetDays={windowDays}
+      window={shownWindow}
+      keybindings={keybindings}
+      onSelectPreset={selectWindow}
+      onSelectRange={selectRange}
+    />
   );
   // One row like the pull requests toolbar: what to measure on the left, which slice of it on the
   // right. Every choice that holds for the whole page stands here. Limits have their own period and
@@ -465,13 +488,7 @@ export function UsagePage() {
             />
           </>
         ) : (
-          <UsageDateRangePicker
-            presetDays={windowDays}
-            window={shownWindow}
-            keybindings={keybindings}
-            onSelectPreset={selectWindow}
-            onSelectRange={selectRange}
-          />
+          periodPicker
         )}
         <UsageEnvironmentFilter
           environments={environments}
@@ -479,7 +496,7 @@ export function UsagePage() {
           selectedEnvironmentIds={selectedEnvironmentIds}
           onSelectionChange={(ids) => {
             setPinned(null);
-            setSelectedEnvironmentIds(ids);
+            setPickedEnvironmentIds(ids);
           }}
           showUsageStatus={!showingLimits}
           refreshing={refreshingUsage}
@@ -509,6 +526,41 @@ export function UsagePage() {
     </div>
   );
 
+  const usage =
+    shown === null ? (
+      <UsageSkeleton simple={isSimple} />
+    ) : !canReadDiagnostics ? (
+      <div className="space-y-2 py-12 text-center text-sm text-muted-foreground">
+        {selectedEnvironments.map((environment) => (
+          <p key={environment.environmentId}>
+            {selectedEnvironments.length > 1
+              ? gt`${{ environment: environment.label }}: ${{ error: environment.error }}`
+              : environment.error}
+          </p>
+        ))}
+      </div>
+    ) : (
+      <UsageOverview
+        pinned={pinned}
+        setPinned={setPinned}
+        simple={isSimple}
+        chartView={preferences.chartView ?? "share"}
+        onChartViewChange={(chartView) => updatePreferences({ chartView })}
+        merged={merged}
+        shownWindow={shownWindow}
+        hour12={hour12}
+        days={days}
+        hours={hours}
+        showingKept={showingKept}
+        metric={metric === "tokens" ? "tokens" : "cost"}
+        selectedEnvironments={selectedEnvironments}
+        hiddenProviders={hiddenProviders}
+        refreshingUsage={refreshingUsage}
+        showChatGptSharing={showChatGptSharing}
+        onSelectModel={selectUsageModel}
+      />
+    );
+
   return (
     // Laid out like the pull requests page: a full page in the workspace, not a modal.
     <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
@@ -532,6 +584,18 @@ export function UsagePage() {
               className="absolute top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] z-50 mr-px flex h-[var(--workspace-topbar-height)] items-center gap-1 [-webkit-app-region:no-drag]"
               data-workspace-titlebar-controls
             >
+              {isSimple ? refreshButton : null}
+              <ToggleGroup
+                aria-label={gt`Usage detail`}
+                value={[isSimple ? "simple" : "detailed"]}
+                onValueChange={(next) => {
+                  const value = next[0];
+                  if (value === "simple" || value === "detailed") selectDetail(value);
+                }}
+              >
+                <Toggle value="simple">{gt`Simple`}</Toggle>
+                <Toggle value="detailed">{gt`Detailed`}</Toggle>
+              </ToggleGroup>
               <PanelLayoutControls
                 showTerminalControl={false}
                 showThreadPanelControl={false}
@@ -554,7 +618,7 @@ export function UsagePage() {
 
           <div className="@container/usage-page topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
             <WorkspacePageContainer width="expanded" className="min-h-full gap-8">
-              {toolbar}
+              {isSimple ? null : toolbar}
               {accessPrompts.length > 0 ? (
                 <UsageAccessQuestion prompts={accessPrompts} />
               ) : selectedEnvironments.length === 0 ? (
@@ -575,37 +639,31 @@ export function UsagePage() {
                   now={limitsNow}
                   view={limitsView}
                 />
-              ) : shown === null ? (
-                <UsageSkeleton />
-              ) : !canReadDiagnostics ? (
-                <div className="space-y-2 py-12 text-center text-sm text-muted-foreground">
-                  {selectedEnvironments.map((environment) => (
-                    <p key={environment.environmentId}>
-                      {selectedEnvironments.length > 1
-                        ? gt`${{ environment: environment.label }}: ${{ error: environment.error }}`
-                        : environment.error}
-                    </p>
-                  ))}
-                </div>
+              ) : isSimple ? (
+                <>
+                  <section className="flex flex-col gap-4">
+                    <h2 className="text-base font-medium text-foreground">
+                      {showUsed ? gt`What you have used of your limits` : gt`What is left`}
+                    </h2>
+                    <UsageLimitsSection
+                      presentations={limitPresentations}
+                      selectedEnvironmentIds={null}
+                      provider={null}
+                      now={limitsNow}
+                      view={DEFAULT_LIMITS_VIEW}
+                      simple
+                    />
+                  </section>
+                  <section className="flex flex-col gap-6">
+                    <div className="flex items-center justify-between gap-4">
+                      <h2 className="text-base font-medium text-foreground">{gt`What you used`}</h2>
+                      <div className="flex shrink-0">{periodPicker}</div>
+                    </div>
+                    {usage}
+                  </section>
+                </>
               ) : (
-                <UsageOverview
-                  pinned={pinned}
-                  setPinned={setPinned}
-                  chartView={preferences.chartView ?? "share"}
-                  onChartViewChange={(chartView) => updatePreferences({ chartView })}
-                  merged={merged}
-                  shownWindow={shownWindow}
-                  hour12={hour12}
-                  days={days}
-                  hours={hours}
-                  showingKept={showingKept}
-                  metric={metric === "tokens" ? "tokens" : "cost"}
-                  selectedEnvironments={selectedEnvironments}
-                  hiddenProviders={hiddenProviders}
-                  refreshingUsage={refreshingUsage}
-                  showChatGptSharing={showChatGptSharing}
-                  onSelectModel={selectUsageModel}
-                />
+                usage
               )}
             </WorkspacePageContainer>
           </div>
@@ -642,6 +700,7 @@ export function UsagePage() {
 }
 
 function UsageOverview({
+  simple,
   pinned,
   setPinned,
   chartView,
@@ -659,6 +718,7 @@ function UsageOverview({
   showChatGptSharing,
   onSelectModel,
 }: {
+  readonly simple: boolean;
   readonly chartView: UsageChartView;
   readonly onChartViewChange: (view: UsageChartView) => void;
   readonly merged: MergedUsage;
@@ -710,8 +770,9 @@ function UsageOverview({
       <UsageSummary
         pinned={pinned}
         setPinned={setPinned}
-        chartView={chartView}
-        onChartViewChange={onChartViewChange}
+        simple={simple}
+        chartView={simple ? "daily" : chartView}
+        onChartViewChange={simple ? undefined : onChartViewChange}
         merged={merged}
         metric={metric}
         shownWindow={shownWindow}
@@ -724,20 +785,24 @@ function UsageOverview({
         loading={loadingPartial}
         showChatGptSharing={showChatGptSharing}
       />
-      {merged.totalTokens > 0 ? (
-        <UsageTotals merged={merged} metric={metric} loading={loadingPartial} />
-      ) : null}
-      <UsageBreakdown
-        merged={merged}
-        metric={metric}
-        shownWindow={shownWindow}
-        hours={hours}
-        hour12={hour12}
-        activeProviders={rankProvidersByMetric(activeProviders, merged.providers, metric)}
-        loadingProviders={loadingProviders}
-        loading={loadingPartial}
-        onSelectModel={onSelectModel}
-      />
+      {simple ? null : (
+        <>
+          {merged.totalTokens > 0 ? (
+            <UsageTotals merged={merged} metric={metric} loading={loadingPartial} />
+          ) : null}
+          <UsageBreakdown
+            merged={merged}
+            metric={metric}
+            shownWindow={shownWindow}
+            hours={hours}
+            hour12={hour12}
+            activeProviders={rankProvidersByMetric(activeProviders, merged.providers, metric)}
+            loadingProviders={loadingProviders}
+            loading={loadingPartial}
+            onSelectModel={onSelectModel}
+          />
+        </>
+      )}
     </div>
   );
 }

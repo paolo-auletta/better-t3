@@ -18,6 +18,7 @@ import { AlertTriangleIcon, ExternalLinkIcon, InfoIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { useClientSettings } from "../../hooks/useSettings";
+import { cn } from "../../lib/utils";
 import { ensureLocalApi } from "../../localApi";
 import { useLimitHistory } from "../../state/limitHistory";
 import { UsageMeter } from "../chat/UsageMeter";
@@ -31,7 +32,7 @@ import {
   SegmentPopoverContext,
   type SegmentPayload,
 } from "./UsageLimitAccount";
-import { LIMIT_VIEW_BACK_MS, UsageLimitPool } from "./UsageLimitPool";
+import { LIMIT_VIEW_BACK_MS, SimpleLimitPool, UsageLimitPool } from "./UsageLimitPool";
 import { DEFAULT_LIMITS_VIEW, type UsageLimitsView } from "./usagePagePreferences";
 import type { LimitUsage } from "./useLimitUsage";
 
@@ -101,6 +102,7 @@ export function UsageLimitsPooled({
   provider = null,
   usage = NO_USAGE,
   view = DEFAULT_LIMITS_VIEW,
+  simple = false,
 }: {
   readonly presentations: LimitPresentations;
   readonly now: number;
@@ -108,6 +110,8 @@ export function UsageLimitsPooled({
   readonly provider?: LimitPool["driver"] | null;
   readonly usage?: LimitUsage;
   readonly view?: UsageLimitsView;
+  /** What is left in a sentence and meters, without charts. */
+  readonly simple?: boolean;
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const gt = useGT();
@@ -131,36 +135,53 @@ export function UsageLimitsPooled({
   const unplacedLinks = externalLinks.filter(
     (link) => !pools.some((pool) => pool.driver === link.driver),
   );
+  const shownPools = pools.filter(({ driver }) => selected === null || driver === selected);
+  const asideOf = (pool: LimitPool) =>
+    externalLinks
+      .filter((link) => link.driver === pool.driver)
+      .map((link) => <ExternalUsageInfo key={`${link.driver}:${link.url}`} link={link} />);
   return (
-    <div className="flex flex-col gap-10">
+    <div className={cn("flex flex-col", simple ? "gap-6" : "gap-10")}>
       {pools.length === 0 &&
       notices.length === 0 &&
       externalLinks.length === 0 &&
       quotaSources.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          <T>No provider on the selected environments reports subscription limits.</T>
+          {simple ? (
+            <T>None of your providers report subscription limits.</T>
+          ) : (
+            <T>No provider on the selected environments reports subscription limits.</T>
+          )}
         </p>
       ) : null}
       <SegmentPopoverContext value={segmentPopover}>
-        {pools.length > 0 ? (
+        {simple ? (
+          shownPools.length > 0 && (
+            <div className="flex flex-col">
+              {shownPools.map((pool) => (
+                <SimpleLimitPool
+                  key={pool.driver}
+                  pool={pool}
+                  usage={usage.get(pool.driver) ?? []}
+                  now={now}
+                  aside={asideOf(pool)}
+                />
+              ))}
+            </div>
+          )
+        ) : pools.length > 0 ? (
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-8">
-              {pools
-                .filter(({ driver }) => selected === null || driver === selected)
-                .map((pool) => (
-                  <UsageLimitPool
-                    key={pool.driver}
-                    pool={pool}
-                    view={view}
-                    usage={usage.get(pool.driver) ?? []}
-                    now={now}
-                    aside={externalLinks
-                      .filter((link) => link.driver === pool.driver)
-                      .map((link) => (
-                        <ExternalUsageInfo key={`${link.driver}:${link.url}`} link={link} />
-                      ))}
-                  />
-                ))}
+              {shownPools.map((pool) => (
+                <UsageLimitPool
+                  key={pool.driver}
+                  pool={pool}
+                  view={view}
+                  usage={usage.get(pool.driver) ?? []}
+                  now={now}
+                  aside={asideOf(pool)}
+                />
+              ))}
             </div>
             {isYoung ? (
               <p className="text-xs text-muted-foreground">
