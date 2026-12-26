@@ -60,21 +60,10 @@ function mainWindow(pool: LimitPool, wanted: UsageLimitsView["window"]) {
   return undefined;
 }
 
-function Figure({
-  label,
-  detail,
-  children,
-}: {
-  readonly label: string;
-  readonly detail?: ReactNode;
-  readonly children: ReactNode;
-}) {
+function Figure({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-4 py-2">
-      <dt className="flex items-baseline gap-1.5 text-xs text-muted-foreground">
-        {label}
-        {detail}
-      </dt>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="text-end text-sm font-medium text-foreground tabular-nums">{children}</dd>
     </div>
   );
@@ -118,7 +107,7 @@ function Figures({
           <span className="font-normal">{formatMoment(nextReset.at)}</span>
         </Figure>
       ) : null}
-      <Figure label={gt`Burn rate`} detail={gt`last ${{ hours: view.burnHours }}h`}>
+      <Figure label={gt`Burn rate, last ${{ hours: view.burnHours }}h`}>
         {gt`${{ rate: formatRate(burnPerHour, locale) }}%/h`}
       </Figure>
       {view.future === "same" ? null : (
