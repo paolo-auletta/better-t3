@@ -167,13 +167,18 @@ function niceScale(
 ): { max: number; ticks: readonly number[] } {
   if (peak <= 0) return { max: 0, ticks: [0] };
 
-  const rawStep = peak / count;
+  // One step more than asked for beats a coarser step: a peak of 205 ends at 250, not at 300.
+  const rawStep = Math.max(peak / (count + 1), minStep);
   const magnitude = 10 ** Math.floor(Math.log10(rawStep));
-  const normalized = rawStep / magnitude;
-  const step = Math.max(
-    (normalized > 5 ? 10 : normalized > 2 ? 5 : normalized > 1 ? 2 : 1) * magnitude,
-    minStep,
-  );
+  const step =
+    [1, 2, 2.5, 5, 10]
+      .map((nice) => nice * magnitude)
+      .find(
+        (nice) =>
+          nice >= rawStep * (1 - 1e-9) &&
+          // Finer than the labels can show, 2.5 would repeat or skip one.
+          Math.abs(nice / minStep - Math.round(nice / minStep)) < 1e-6,
+      ) ?? 10 * magnitude;
 
   const max = Math.ceil(peak / step) * step;
   const ticks: number[] = [];
@@ -213,7 +218,7 @@ function buildChart(
   // Labels show whole tokens or whole cents, so finer steps would repeat a label.
   const scale = chartScale(columns, loadingProviders, metric === "tokens" ? 1 : 0.01);
   const stepX = periods.length < 2 ? 0 : VIEW_WIDTH / (periods.length - 1);
-  const paths = providers.map((provider) => {
+  const allPaths = providers.map((provider) => {
     const slot = PROVIDER_ORDER.indexOf(provider);
     const segments = smoothCurve(
       columns.map((column, periodIndex) => ({
@@ -225,11 +230,16 @@ function buildChart(
       provider,
       loading: loadingProviders.has(provider),
       total: columns.reduce((sum, column) => sum + (column.bands[slot]?.value ?? 0), 0),
-      level: (x: number) => 1 - curveAt(segments, x) / VIEW_HEIGHT,
+      // Between two empty periods rounding leaves a trace that is not usage.
+      level: (x: number) => {
+        const level = 1 - curveAt(segments, x) / VIEW_HEIGHT;
+        return level < 1e-6 ? 0 : level;
+      },
     };
   });
 
-  return { columns, scale, stepX, paths: paths.toSorted((a, b) => b.total - a.total) };
+  const paths = allPaths.filter((path) => path.total > 0).toSorted((a, b) => b.total - a.total);
+  return { columns, scale, stepX, paths };
 }
 
 function UsageChartTooltip({
@@ -382,7 +392,7 @@ function UsageChartPlot({
   return (
     <div
       ref={plotRef}
-      className="relative h-60 flex-1"
+      className="relative min-w-0 flex-1"
       onMouseMove={handleMove}
       onMouseLeave={() => {
         hoverPositionRef.current = null;
@@ -390,7 +400,7 @@ function UsageChartPlot({
       }}
     >
       <svg
-        className="h-full w-full"
+        className="absolute inset-0 h-full w-full"
         viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
         preserveAspectRatio="none"
         aria-hidden
@@ -506,9 +516,10 @@ export function UsageProviderChart({
       : formatPeriod(period);
 
   return (
-    <div className="@container/usage-chart flex flex-col gap-1">
-      <div className="flex gap-2">
-        <div aria-hidden className="relative h-60 w-12 shrink-0">
+    <div className="@container/usage-chart flex h-full flex-col gap-1">
+      {/* Grows with a longer list beside it, so both end on one line. */}
+      <div className="flex max-h-96 min-h-52 flex-1 gap-2">
+        <div aria-hidden className="relative w-12 shrink-0">
           {scale.labeled
             ? scale.ticks.map((tick) => (
                 <span

@@ -13,9 +13,12 @@ import {
 } from "@t3tools/shared/usageMerge";
 import { ChevronDownIcon } from "lucide-react";
 import { T, useGT, useLocale } from "gt-react";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 
+import { BAR_MAX_WIDTH, ditherBarMask, LINE_WIDTH } from "~/lib/ditherPlot";
+import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import {
   breakdownHourLabel,
@@ -35,7 +38,7 @@ const ROW =
  * it. The fill hangs off a cell because a row's own pseudo-element would take a column.
  */
 const FIRST_CELL =
-  "text-left before:absolute before:-inset-x-2 before:inset-y-0 before:-z-10 before:rounded-md before:transition-colors group-hover/row:before:bg-muted/50 group-has-focus-visible/row:before:bg-muted/50";
+  "text-left before:absolute before:-inset-x-2 before:inset-y-0 before:-z-10 before:rounded-md before:transition-colors group-hover/row:before:bg-muted/50 group-has-focus-visible/row:before:ring-2 group-has-focus-visible/row:before:ring-ring group-has-focus-visible/row:before:ring-inset";
 const HEAD = "h-9 border-b border-border text-right text-xs text-muted-foreground";
 /** The first column ends where the page's drawings begin. */
 const NAME_COLUMN = "text-left font-normal @4xl/usage-page:w-90";
@@ -106,6 +109,7 @@ function ModelTable({
   const { main, minor } = splitMinorModels(
     metric === "tokens" ? sortModelsByTokens(merged.models) : merged.models,
   );
+  const peak = Math.max(...merged.models.map((model) => modelShare(model, metric) ?? 0));
   const costClass = metric === "cost" && "text-foreground";
   const tokensClass = metric === "tokens" && "text-foreground";
 
@@ -117,14 +121,13 @@ function ModelTable({
             <th className={NAME_COLUMN}>
               <T>Model</T>
             </th>
-            <th className="hidden text-left font-normal @4xl/usage-page:table-cell">
+            <th className="w-14 font-normal @xl/usage-page:w-2/5 @xl/usage-page:text-left @4xl/usage-page:w-auto">
               <T context="column heading, percentage share">Share</T>
             </th>
-            <td className="hidden w-20 @4xl/usage-page:table-cell" />
-            <th className="w-24 font-normal @4xl/usage-page:w-32">
+            <th className="w-22 font-normal @xl/usage-page:w-24 @4xl/usage-page:w-32">
               <T>Cost</T>
             </th>
-            <th className="w-18 font-normal @4xl/usage-page:w-28">
+            <th className="w-16 font-normal @xl/usage-page:w-18 @4xl/usage-page:w-28">
               <T>Tokens</T>
             </th>
           </tr>
@@ -137,29 +140,20 @@ function ModelTable({
             return (
               <tr key={key} className={ROW}>
                 <td className={FIRST_CELL}>
-                  <button
-                    type="button"
+                  <ModelButton
+                    provider={model.provider}
+                    name={model.model}
                     onClick={() => onSelectModel(key)}
-                    className="flex max-w-full items-center gap-2 text-left text-foreground outline-none after:absolute after:-inset-x-2 after:inset-y-0"
-                  >
-                    <UsageProviderMark provider={model.provider} className="size-4" />
-                    <span className="truncate">{model.model}</span>
-                  </button>
+                  />
                 </td>
-                <td className={cn("hidden @4xl/usage-page:table-cell", rowFigures)}>
+                <td className={rowFigures}>
                   {share === null ? null : (
-                    <div
-                      aria-hidden
-                      className="h-2 rounded-xs"
-                      style={{
-                        width: `max(2px, ${share * 100}%)`,
-                        backgroundColor: PROVIDER_PRESENTATION[model.provider].color,
-                      }}
+                    <ShareBar
+                      share={share}
+                      peak={peak}
+                      color={PROVIDER_PRESENTATION[model.provider].color}
                     />
                   )}
-                </td>
-                <td className={cn("hidden @4xl/usage-page:table-cell", rowFigures)}>
-                  {share === null ? "" : formatPercent(share, undefined, locale)}
                 </td>
                 <td className={cn(costClass, rowFigures)}>
                   {isModelCostUnknown(model) ? (
@@ -189,12 +183,87 @@ function ModelTable({
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
-          className="relative isolate flex h-10 w-full items-center gap-2 border-b border-border/50 text-sm text-muted-foreground outline-none before:absolute before:-inset-x-2 before:inset-y-0 before:-z-10 before:rounded-md before:transition-colors hover:before:bg-muted/50 focus-visible:before:bg-muted/50"
+          className="relative isolate flex h-10 w-full items-center gap-2 border-b border-border/50 text-sm text-muted-foreground outline-none before:absolute before:-inset-x-2 before:inset-y-0 before:-z-10 before:rounded-md before:transition-colors hover:before:bg-muted/50 focus-visible:before:ring-2 focus-visible:before:ring-ring focus-visible:before:ring-inset"
         >
           <ChevronDownIcon aria-hidden className={cn("size-4", expanded && "rotate-180")} />
           {expanded ? gt`Show less` : gt`Show ${{ count: minor.length }} more`}
         </button>
       ) : null}
+    </div>
+  );
+}
+
+function ModelButton({
+  provider,
+  name,
+  onClick,
+}: {
+  readonly provider: UsageProviderKind;
+  readonly name: string;
+  readonly onClick: () => void;
+}) {
+  const [cutOff, setCutOff] = useState(false);
+  return (
+    <SharedTooltipTrigger
+      render={
+        <button
+          type="button"
+          onClick={onClick}
+          className="flex max-w-full items-center gap-2 pr-3 text-left text-foreground outline-none after:absolute after:-inset-x-2 after:inset-y-0 @4xl/usage-page:pr-8"
+        />
+      }
+      label={name}
+      align="start"
+      disabled={!cutOff}
+    >
+      <UsageProviderMark provider={provider} className="size-4" />
+      <span
+        ref={(label) => {
+          if (label === null) return;
+          return observeResize(label, () => setCutOff(label.scrollWidth > label.clientWidth));
+        }}
+        className="truncate"
+      >
+        {name}
+      </span>
+    </SharedTooltipTrigger>
+  );
+}
+
+/** A piece of the chart on its side: its dithered fill, its line at the tip, then the share. */
+function ShareBar({
+  share,
+  peak,
+  color,
+}: {
+  readonly share: number;
+  /** The largest share, which gets the longest bar. */
+  readonly peak: number;
+  readonly color: string;
+}) {
+  const locale = useLocale();
+  return (
+    <div className="flex items-center justify-end gap-2 @xl/usage-page:justify-start">
+      {share > 0 ? (
+        <span
+          aria-hidden
+          className="hidden h-2.5 shrink-0 border-(--bar-color) @xl/usage-page:block"
+          style={
+            {
+              "--bar-color": color,
+              borderRightWidth: LINE_WIDTH,
+              // Whole cells, and room left for the percentage after the longest bar.
+              width: `round(down, calc(min(100% - 4rem, ${BAR_MAX_WIDTH}px) * ${share / peak}), 2px)`,
+            } as CSSProperties
+          }
+        >
+          <span
+            className="block h-full bg-(--bar-color) opacity-75"
+            style={{ mask: ditherBarMask() }}
+          />
+        </span>
+      ) : null}
+      {formatPercent(share, undefined, locale)}
     </div>
   );
 }

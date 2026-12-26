@@ -33,7 +33,18 @@ const CELL = 2;
  * varying opacity, is how Dither Kit draws its fills (MIT, Boring-Software-Inc/dither-kit).
  */
 const UNLIT = 0.35;
-const LINE_WIDTH = 1.5;
+export const LINE_WIDTH = 1.5;
+/** What is left of a fill another one covers. Mixed at full strength, the two make a third color. */
+const COVERED = 0.12;
+
+/** Density under an edge, by the distance from it as a fraction of the fill's full reach. */
+const edgeDensity = (distance: number) => 0.05 + 0.9 * (1 - distance) ** 1.5;
+
+/** One cell's opacity: the denser the fill, the more cells of the pattern are fully lit. */
+function cellAlpha(density: number, column: number, row: number) {
+  const threshold = ((BAYER[row % 4]?.[column % 4] ?? 0) + 0.5) / 16;
+  return (0.22 + 0.6 * density) * (density > threshold ? 1 : UNLIT);
+}
 
 interface Shape {
   readonly color: string;
@@ -109,17 +120,14 @@ export function createDitherPlot(
         for (let row = base; row < top; row++) {
           const density =
             dense === "edge"
-              ? 0.05 + 0.9 * (1 - (top - row - 1) / reach) ** 1.5
+              ? edgeDensity((top - row - 1) / reach)
               : 1 - (0.65 * (row - base + 0.5)) / (top - base);
-          const threshold = ((BAYER[row % 4]?.[column % 4] ?? 0) + 0.5) / 16;
-          const alpha =
-            cap && row === top - 1
-              ? 0.9
-              : (0.22 + 0.6 * density) * (density > threshold ? 1 : UNLIT);
+          const alpha = cap && row === top - 1 ? 0.9 : cellAlpha(density, column, row);
           const pixel = ((rows - 1 - row) * columns + column) * 4;
-          // Laid over what is already there, so an overlapped series still shows through.
+          // Cut by the front fill's strength, so a dimmed one hides nothing. The lines stay whole.
           const source = alpha * shape.strength;
-          const under = ((data[pixel + 3] ?? 0) / 255) * (1 - source);
+          const kept = 1 - (1 - COVERED) * shape.strength;
+          const under = ((data[pixel + 3] ?? 0) / 255) * (1 - source) * kept;
           const total = source + under;
           if (total === 0) continue;
           data[pixel] = (red * source + (data[pixel] ?? 0) * under) / total;
@@ -134,18 +142,37 @@ export function createDitherPlot(
 
   const drawLines = (shapes: readonly Shape[]) => {
     if (!lineCanvas || !lineContext) return;
+    const width = columns * CELL;
     const height = rows * CELL;
-    lineContext.clearRect(0, 0, columns * CELL, height);
+    // Read each time: moving to another display changes the ratio without a resize.
+    const ratio = view?.devicePixelRatio ?? 1;
+    if (lineCanvas.width !== Math.floor(width * ratio)) {
+      lineCanvas.width = width * ratio;
+      lineCanvas.height = height * ratio;
+      lineCanvas.style.width = `${width}px`;
+      lineCanvas.style.height = `${height}px`;
+    }
+    lineContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+    lineContext.clearRect(0, 0, width, height);
     lineContext.lineWidth = LINE_WIDTH;
     lineContext.lineJoin = "round";
     for (const shape of shapes) {
       lineContext.strokeStyle = `rgb(${resolveColor(shape.color).join(" ")})`;
       lineContext.globalAlpha = shape.strength;
       lineContext.beginPath();
+      let connected = false;
       shape.top.forEach((level, column) => {
+        // Nothing used, nothing drawn: the baseline belongs to the axis.
+        if ((level - (shape.base[column] ?? 0)) * height < 0.5) {
+          connected = false;
+          return;
+        }
         // Kept a hair inside, or a line at zero or at the top would be cut in half.
         const y = Math.min(height - 1, Math.max(1, (1 - level) * height));
-        lineContext.lineTo((column + 0.5) * CELL, y);
+        const x = (column + 0.5) * CELL;
+        if (connected) lineContext.lineTo(x, y);
+        else lineContext.moveTo(x, y);
+        connected = true;
       });
       lineContext.stroke();
     }
@@ -227,14 +254,8 @@ export function createDitherPlot(
     canvas.height = rows;
     canvas.style.width = `${columns * CELL}px`;
     canvas.style.height = `${rows * CELL}px`;
-    if (lineCanvas && lineContext) {
-      const ratio = view?.devicePixelRatio ?? 1;
-      lineCanvas.width = columns * CELL * ratio;
-      lineCanvas.height = rows * CELL * ratio;
-      lineCanvas.style.width = canvas.style.width;
-      lineCanvas.style.height = canvas.style.height;
-      lineContext.scale(ratio, ratio);
-    }
+    // Emptied, so the next draw sizes it even when only the height changed.
+    if (lineCanvas) lineCanvas.width = 0;
     to = sample();
     if (first && series.length > 0) start();
     else settle();
@@ -283,4 +304,35 @@ export function createDitherPlot(
       unsubscribeThemeCss();
     },
   };
+}
+
+/** Cells in the bar mask, so also the longest a bar may be. */
+const BAR_REACH = 150;
+const BAR_ROWS = 5;
+/** Canvas pixels per cell, so the mask stays sharp up to a device pixel ratio of 2. */
+const BAR_SCALE = 4;
+export const BAR_MAX_WIDTH = BAR_REACH * CELL;
+let barMask: string | undefined;
+
+/**
+ * The plot's fill turned on its side, as a CSS mask: dense at the right end, dissolving to the left.
+ * One image serves every bar, so a table of them needs no canvas and takes its colors from CSS.
+ */
+export function ditherBarMask() {
+  if (barMask !== undefined) return barMask;
+  const canvas = document.createElement("canvas");
+  canvas.width = BAR_REACH * BAR_SCALE;
+  canvas.height = BAR_ROWS * BAR_SCALE;
+  const context = canvas.getContext("2d");
+  if (!context) return (barMask = "none");
+  for (let distance = 0; distance < BAR_REACH; distance++) {
+    for (let row = 0; row < BAR_ROWS; row++) {
+      context.globalAlpha = cellAlpha(edgeDensity(distance / BAR_REACH), distance, row);
+      const x = (BAR_REACH - 1 - distance) * BAR_SCALE;
+      context.fillRect(x, row * BAR_SCALE, BAR_SCALE, BAR_SCALE);
+    }
+  }
+  // The second layer fades a bar over its own length, so a short one dissolves as well.
+  const cells = `url(${canvas.toDataURL()}) right center / ${BAR_MAX_WIDTH}px ${BAR_ROWS * CELL}px no-repeat`;
+  return (barMask = `${cells} intersect, linear-gradient(to right, rgb(0 0 0 / 20%), #000 70%)`);
 }

@@ -1,8 +1,9 @@
 import type { UsageProviderKind, UsageSummaryInput } from "@t3tools/contracts/usage";
 import { formatCount, formatPercent, formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
+import { formatCacheSavings } from "@t3tools/shared/usageFormatCopy";
 import type { MergedUsage } from "@t3tools/shared/usageMerge";
 import { InfoIcon } from "lucide-react";
-import { T, useGT, useLocale, Var, plural, part } from "gt-react";
+import { T, useGT, useLocale, useMessages, Var, plural, part } from "gt-react";
 import { useState } from "react";
 
 import { cn } from "~/lib/utils";
@@ -12,7 +13,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { figureClass, USAGE_GRID } from "./usageLayout";
 import { UsageProviderChart, type UsageChartMetric } from "./UsageProviderChart";
 import { UsageProviderMark } from "./UsageProviderMark";
-import { PROVIDER_PRESENTATION, rankProvidersByMetric } from "./usageProviders";
+import { LOGO_IS_CHART_KEY, PROVIDER_PRESENTATION, rankProvidersByMetric } from "./usageProviders";
 
 /** The total and each provider beside the chart they key. */
 export function UsageSummary({
@@ -41,6 +42,7 @@ export function UsageSummary({
   readonly showChatGptSharing: boolean;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const locale = useLocale();
   const [pointed, setPointed] = useState<UsageProviderKind | null>(null);
   // A click keeps the provider in front, which is also the way to do it by touch.
@@ -61,7 +63,7 @@ export function UsageSummary({
 
   return (
     <section className={cn(USAGE_GRID, "gap-y-8")}>
-      <div className="flex min-w-0 flex-col gap-6">
+      <div className="flex min-w-0 flex-col gap-4">
         {/* Raised by its line's empty top, so the figures reach the plot's top line. */}
         <div className="-mt-1 flex flex-col gap-1">
           <p
@@ -96,6 +98,22 @@ export function UsageSummary({
               </Popover>
             )}
           </p>
+          <p className={cn("flex text-xs", figureClass(loading))}>
+            <Popover>
+              <PopoverTrigger
+                openOnHover
+                nativeButton={false}
+                render={
+                  <span className="-mx-1 cursor-default rounded-xs px-1 text-muted-foreground tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset" />
+                }
+              >
+                {gt`Cache savings`} {formatCacheSavings(merged.costQuality, m, locale)}
+              </PopoverTrigger>
+              <PopoverPopup side="bottom" tooltipStyle>
+                {gt`Saved by cached input, at API prices`}
+              </PopoverPopup>
+            </Popover>
+          </p>
         </div>
 
         {showChatGptSharing ? (
@@ -107,8 +125,8 @@ export function UsageSummary({
           </div>
         ) : null}
 
-        {/* Sits on the plot's baseline beside the chart. */}
-        <ul className="-mx-2 flex flex-col @4xl/usage-page:mt-auto @4xl/usage-page:mb-3">
+        {/* The last row ends on the plot's baseline. */}
+        <ul className="-mx-2 flex flex-col @4xl/usage-page:mt-auto @4xl/usage-page:mb-2">
           {rankedProviders.map((provider) => {
             const totals = merged.providers.find((entry) => entry.provider === provider);
             const share = metric === "cost" ? (totals?.costShare ?? 0) : (totals?.tokenShare ?? 0);
@@ -134,13 +152,20 @@ export function UsageSummary({
                   }}
                   onBlur={() => setPointed(null)}
                   className={cn(
-                    "grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 rounded-md px-2 py-2 text-start transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    "grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 rounded-md px-2 py-3 text-start transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                     highlighted !== null && highlighted !== provider && "opacity-50",
                   )}
                 >
                   <UsageProviderMark provider={provider} className="size-4" />
-                  <span className="truncate text-sm text-foreground">
-                    {PROVIDER_PRESENTATION[provider].label}
+                  <span className="flex min-w-0 items-center gap-2 pe-2 text-sm text-foreground">
+                    <span className="truncate">{PROVIDER_PRESENTATION[provider].label}</span>
+                    {LOGO_IS_CHART_KEY.has(provider) ? null : (
+                      <span
+                        aria-hidden
+                        className="size-2 shrink-0 rounded-xs"
+                        style={{ backgroundColor: PROVIDER_PRESENTATION[provider].color }}
+                      />
+                    )}
                   </span>
                   <span
                     className={cn(
@@ -154,12 +179,9 @@ export function UsageSummary({
                         ? formatUsd(totals?.costUsd ?? 0, locale)
                         : formatTokens(totals?.totalTokens ?? 0, locale)}
                   </span>
-                  <span
-                    aria-hidden
-                    className="size-2 justify-self-center rounded-xs"
-                    style={{ backgroundColor: PROVIDER_PRESENTATION[provider].color }}
-                  />
-                  <span className={detailClass}>{sessionsLabel(totals?.sessions ?? 0)}</span>
+                  <span className={cn("col-start-2", detailClass)}>
+                    {sessionsLabel(totals?.sessions ?? 0)}
+                  </span>
                   <span className={cn("text-end", detailClass)}>
                     {formatPercent(share, undefined, locale)}
                   </span>

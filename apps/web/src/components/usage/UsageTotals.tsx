@@ -1,7 +1,6 @@
 import { formatPercent, formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
-import { formatCacheSavings } from "@t3tools/shared/usageFormatCopy";
 import type { MergedUsage } from "@t3tools/shared/usageMerge";
-import { useGT, useLocale, useMessages } from "gt-react";
+import { useGT, useLocale } from "gt-react";
 import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
@@ -22,7 +21,6 @@ export function UsageTotals({
   readonly loading: boolean;
 }) {
   const gt = useGT();
-  const m = useMessages();
   const locale = useLocale();
   const cached = gt`${{ cached: formatPercent(merged.cachedInputTokens / merged.totalTokens, undefined, locale) }} read from cache`;
   const usd = (value: number) => formatUsd(value, locale);
@@ -39,7 +37,6 @@ export function UsageTotals({
       />
       <TotalsRow
         label={gt`Cost by type`}
-        detail={`${gt`Cache savings`} ${formatCacheSavings(merged.costQuality, m, locale)}`}
         segments={costTypeSegments(merged.categoryCost)}
         format={usd}
       />
@@ -62,15 +59,16 @@ function TotalsRow({
   format,
 }: {
   readonly label: string;
-  readonly detail: ReactNode;
+  readonly detail?: ReactNode;
   readonly segments: readonly ShareSegment[];
   readonly format: (value: number) => string;
 }) {
+  if (!segments.some((segment) => segment.value > 0)) return null;
   return (
     <div className={USAGE_GRID}>
       <div className="flex min-w-0 flex-col gap-1">
         <h2 className="text-sm font-medium text-foreground">{label}</h2>
-        <p className="text-xs text-muted-foreground tabular-nums">{detail}</p>
+        {detail ? <p className="text-xs text-muted-foreground tabular-nums">{detail}</p> : null}
       </div>
       <div className="flex min-w-0 flex-col gap-2.5 @4xl/usage-page:pt-1.5">
         <UsageShareTrack segments={segments} format={format} />
