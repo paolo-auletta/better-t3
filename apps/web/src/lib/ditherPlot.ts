@@ -327,12 +327,16 @@ export function ditherBarMask() {
   if (!context) return (barMask = "none");
   for (let distance = 0; distance < BAR_REACH; distance++) {
     for (let row = 0; row < BAR_ROWS; row++) {
-      context.globalAlpha = cellAlpha(edgeDensity(distance / BAR_REACH), distance, row);
+      context.globalAlpha = cellAlpha(
+        Math.max(0.4, edgeDensity(distance / BAR_REACH)),
+        distance,
+        row,
+      );
       const x = (BAR_REACH - 1 - distance) * BAR_SCALE;
       context.fillRect(x, row * BAR_SCALE, BAR_SCALE, BAR_SCALE);
     }
   }
   // The second layer fades a bar over its own length, so a short one dissolves as well.
   const cells = `url(${canvas.toDataURL()}) right center / ${BAR_MAX_WIDTH}px ${BAR_ROWS * CELL}px no-repeat`;
-  return (barMask = `${cells} intersect, linear-gradient(to right, rgb(0 0 0 / 20%), #000 70%)`);
+  return (barMask = `${cells} intersect, linear-gradient(to right, rgb(0 0 0 / 65%), #000 70%)`);
 }

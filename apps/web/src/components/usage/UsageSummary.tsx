@@ -126,7 +126,12 @@ export function UsageSummary({
         ) : null}
 
         {/* The last row ends on the plot's baseline. */}
-        <ul className="-mx-2 flex flex-col @4xl/usage-page:mt-auto @4xl/usage-page:mb-2">
+        <ul
+          className={cn(
+            "-mx-2 flex flex-col @4xl/usage-page:mb-2",
+            rankedProviders.length > 1 && "@4xl/usage-page:mt-auto",
+          )}
+        >
           {rankedProviders.map((provider) => {
             const totals = merged.providers.find((entry) => entry.provider === provider);
             const share = metric === "cost" ? (totals?.costShare ?? 0) : (totals?.tokenShare ?? 0);
