@@ -46,7 +46,6 @@ const DURATION = 520;
 /** A change of strength alone answers a pointer, so it is quicker. */
 const DIM_DURATION = 160;
 const easeOut = (progress: number) => 1 - (1 - progress) ** 3;
-const EMPTY = new Float32Array(0);
 
 /**
  * Fills shapes and moves between them: with dithered cells, one canvas pixel each, or solid at the
@@ -247,15 +246,16 @@ export function createDitherPlot(
     current = new Map(
       Array.from(to, ([key, shape]) => {
         const origin = from.get(key);
-        const strength = origin?.strength ?? shape.strength;
+        // One that was not there fades in where it belongs.
+        const strength = origin?.strength ?? 0;
         return [
           key,
           {
             color: shape.color,
             dashed: shape.dashed,
             strength: strength + (shape.strength - strength) * progress,
-            top: mix(origin?.top ?? EMPTY, shape.top),
-            base: mix(origin?.base ?? EMPTY, shape.base),
+            top: origin ? mix(origin.top, shape.top) : shape.top,
+            base: origin ? mix(origin.base, shape.base) : shape.base,
           },
         ];
       }),
@@ -277,7 +277,6 @@ export function createDitherPlot(
     const nextColumns = Math.ceil(entry.contentRect.width / CELL);
     const nextRows = Math.floor(entry.contentRect.height / CELL);
     if (nextColumns === columns && nextRows === rows) return;
-    const first = columns === 0;
     columns = nextColumns;
     rows = nextRows;
     if (dither) {
@@ -287,8 +286,7 @@ export function createDitherPlot(
     canvas.style.width = `${columns * CELL}px`;
     canvas.style.height = `${rows * CELL}px`;
     to = sample();
-    if (first && series.length > 0) start();
-    else settle();
+    settle();
   });
 
   const keepsShape = () =>
@@ -302,15 +300,21 @@ export function createDitherPlot(
       );
     });
 
-  function start() {
+  const isBlank = () =>
+    Array.from(from.values()).every(({ top, base }) =>
+      top.every((level, column) => level <= (base[column] ?? 0)),
+    );
+
+  const start = () => {
     stop();
     from = current;
     to = sample();
-    if (!view || reducedMotion?.matches || columns === 0) return settle();
+    // The first drawing is simply there. Only a change from one to the next moves.
+    if (!view || reducedMotion?.matches || columns === 0 || isBlank()) return settle();
     elapsed = 0;
     duration = keepsShape() ? DIM_DURATION : DURATION;
     frame = view.requestAnimationFrame(step);
-  }
+  };
 
   const recolor = () => {
     colors.clear();

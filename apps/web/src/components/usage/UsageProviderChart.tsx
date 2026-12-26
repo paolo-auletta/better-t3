@@ -14,6 +14,7 @@ import {
 import { formatRelativeHourShort } from "@t3tools/shared/usageFormatCopy";
 import { cn } from "~/lib/utils";
 import { PROVIDER_ORDER, PROVIDER_PRESENTATION } from "./usageProviders";
+import { DITHER_CELL } from "~/lib/ditherCells";
 import type { DitherSeries } from "~/lib/ditherPlot";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import type { UsageChartView } from "./usagePagePreferences";
@@ -202,14 +203,27 @@ interface ProviderValues {
   readonly loading: boolean;
 }
 
-/** The period a plot column falls in. Its first cells stay empty, so periods stand apart. */
-function periodAt(x: number, columns: number, count: number): number | null {
-  const column = Math.floor(x * columns);
-  const index = Math.min(count - 1, Math.floor(x * count));
-  const start = Math.round((index / count) * columns);
+/** The plot columns a period fills. Its first ones stay empty, so periods stand apart. */
+function periodCells(index: number, columns: number, count: number) {
   const width = columns / count;
   const gap = index === 0 || width < 3 ? 0 : width < 10 ? 1 : 2;
-  return column - start < gap ? null : index;
+  return {
+    start: Math.round((index / count) * columns) + gap,
+    end: Math.round(((index + 1) / count) * columns),
+  };
+}
+
+function periodAt(x: number, columns: number, count: number): number | null {
+  const index = Math.min(count - 1, Math.floor(x * count));
+  return Math.floor(x * columns) < periodCells(index, columns, count).start ? null : index;
+}
+
+/** Softens every period but the hovered one, cut on the same cells as the bars. */
+function focusMask(index: number, count: number, width: number) {
+  const { start, end } = periodCells(index, Math.ceil(width / DITHER_CELL), count);
+  const [from, to] = [`${start * DITHER_CELL}px`, `${end * DITHER_CELL}px`];
+  const soft = "rgb(0 0 0 / 0.6)";
+  return `linear-gradient(to right, ${soft} ${from}, black ${from}, black ${to}, ${soft} ${to})`;
 }
 
 /** Reads a smooth line through the middle of every period, flat before the first and after the last. */
@@ -370,6 +384,17 @@ function UsageChartTooltip({
   );
 }
 
+const FOCUS = "--usage-focus";
+
+/** What the hovered period stands out of. */
+function Focusable({ children }: { readonly children: React.ReactNode }) {
+  return (
+    <div className="absolute inset-0" style={{ maskImage: `var(${FOCUS}, none)` }}>
+      {children}
+    </div>
+  );
+}
+
 function UsageChartPlot({
   periods,
   columns,
@@ -388,14 +413,14 @@ function UsageChartPlot({
   readonly children: React.ReactNode;
 }) {
   // The pointer's x as a fraction of the plot, so a period change re-derives the hovered bucket.
-  const [hoverFraction, setHoverFraction] = useState<number | null>(null);
+  const [hover, setHover] = useState<{ fraction: number; width: number } | null>(null);
   const plotRef = useRef<HTMLDivElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
   const hoverPositionRef = useRef<{ x: number; y: number } | null>(null);
   const hoverIndex =
-    hoverFraction === null || periods.length === 0
+    hover === null || periods.length === 0
       ? null
-      : Math.min(periods.length - 1, Math.floor(hoverFraction * periods.length));
+      : Math.min(periods.length - 1, Math.floor(hover.fraction * periods.length));
 
   const positionTooltip = () => {
     const plot = plotRef.current;
@@ -443,7 +468,7 @@ function UsageChartPlot({
     const localY = Math.min(bounds.height, Math.max(0, event.clientY - bounds.top));
     hoverPositionRef.current = { x: localX, y: localY };
     positionTooltip();
-    setHoverFraction(localX / bounds.width);
+    setHover({ fraction: localX / bounds.width, width: bounds.width });
   };
 
   const hoveredPeriod = hoverIndex === null ? undefined : periods[hoverIndex];
@@ -451,35 +476,19 @@ function UsageChartPlot({
   return (
     <div
       ref={plotRef}
-      className="relative flex min-w-0 flex-1 flex-col gap-4"
+      className="group/plot relative flex min-w-0 flex-1 flex-col gap-4"
+      style={
+        hover === null || hoverIndex === null
+          ? undefined
+          : ({ [FOCUS]: focusMask(hoverIndex, periods.length, hover.width) } as React.CSSProperties)
+      }
       onMouseMove={handleMove}
       onMouseLeave={() => {
         hoverPositionRef.current = null;
-        setHoverFraction(null);
+        setHover(null);
       }}
     >
-      {hoverIndex === null ? null : (
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -inset-y-1 rounded-sm bg-foreground/8"
-          style={{
-            left: `${(hoverIndex / periods.length) * 100}%`,
-            width: `${100 / periods.length}%`,
-          }}
-        />
-      )}
       {children}
-      {hoverIndex === null ? null : (
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -inset-y-1 border-x border-foreground/50"
-          style={{
-            left: `${(hoverIndex / periods.length) * 100}%`,
-            width: `${100 / periods.length}%`,
-          }}
-        />
-      )}
-
       {hoverIndex === null || hoveredPeriod === undefined ? null : (
         <UsageChartTooltip
           tooltipRef={tooltipRef}
@@ -658,21 +667,24 @@ export function UsageProviderChart({
                   />
                 ))
               : null}
-            <UsageDitherPlot
-              version={version}
-              series={buildSeries(view, stacked, totalValues, scale.max).map((entry, index) => ({
-                ...entry,
-                strength: strength(stacked[index]!),
-              }))}
-            />
+            <Focusable>
+              <UsageDitherPlot
+                version={version}
+                series={buildSeries(view, stacked, totalValues, scale.max).map((entry, index) => ({
+                  ...entry,
+                  strength: strength(stacked[index]!),
+                }))}
+              />
+            </Focusable>
             {view === "share"
               ? bandLabels(stacked, totalValues).map(({ provider, x, y }) => (
                   <span
                     key={provider}
                     aria-hidden
                     className={cn(
-                      "pointer-events-none absolute hidden -translate-1/2 items-center gap-1.5 rounded-md bg-background/90 px-1.5 py-1 text-2xs whitespace-nowrap text-foreground transition-opacity @xl/usage-chart:flex",
-                      highlighted !== null && highlighted !== provider && "opacity-0",
+                      "pointer-events-none absolute hidden -translate-1/2 items-center gap-1.5 rounded-md bg-background/90 px-1.5 py-1 text-2xs whitespace-nowrap text-foreground opacity-0 transition-opacity @xl/usage-chart:flex",
+                      (highlighted === null || highlighted === provider) &&
+                        "group-hover/plot:opacity-100",
                     )}
                     style={{ left: `${x * 100}%`, top: `${y * 100}%` }}
                   >
@@ -684,23 +696,25 @@ export function UsageProviderChart({
           </div>
           {view === "share" ? (
             <div className="relative h-12 border-b border-border">
-              <UsageDitherPlot
-                version={version}
-                series={[
-                  {
-                    key: "total",
-                    color: strip
-                      ? PROVIDER_PRESENTATION[strip.provider].color
-                      : "var(--muted-foreground)",
-                    top: (x, plotColumns) => {
-                      const period = periodAt(x, plotColumns, periods.length);
-                      return period === null || stripPeak === 0
-                        ? 0
-                        : (stripValues[period] ?? 0) / stripPeak;
+              <Focusable>
+                <UsageDitherPlot
+                  version={version}
+                  series={[
+                    {
+                      key: "total",
+                      color: strip
+                        ? PROVIDER_PRESENTATION[strip.provider].color
+                        : "var(--muted-foreground)",
+                      top: (x, plotColumns) => {
+                        const period = periodAt(x, plotColumns, periods.length);
+                        return period === null || stripPeak === 0
+                          ? 0
+                          : (stripValues[period] ?? 0) / stripPeak;
+                      },
                     },
-                  },
-                ]}
-              />
+                  ]}
+                />
+              </Focusable>
             </div>
           ) : null}
         </UsageChartPlot>

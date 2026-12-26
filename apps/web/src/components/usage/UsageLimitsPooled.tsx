@@ -31,7 +31,7 @@ import {
   SegmentPopoverContext,
   type SegmentPayload,
 } from "./UsageLimitAccount";
-import { LimitControls, LimitProviderTabs } from "./UsageLimitControls";
+import { LimitControls } from "./UsageLimitControls";
 import { LIMIT_VIEW_BACK_MS, UsageLimitPool } from "./UsageLimitPool";
 import { DEFAULT_LIMITS_VIEW, type UsageLimitsView } from "./usagePagePreferences";
 import type { LimitUsage } from "./useLimitUsage";
@@ -99,17 +99,19 @@ const NO_USAGE: LimitUsage = new Map();
 export function UsageLimitsPooled({
   presentations,
   now,
+  provider = null,
   usage = NO_USAGE,
   view = DEFAULT_LIMITS_VIEW,
   onViewChange,
 }: {
   readonly presentations: LimitPresentations;
   readonly now: number;
+  /** Leaves only this one. */
+  readonly provider?: LimitPool["driver"] | null;
   readonly usage?: LimitUsage;
   readonly view?: UsageLimitsView;
   readonly onViewChange?: (view: UsageLimitsView) => void;
 }) {
-  const [picked, setPicked] = useState<LimitPool["driver"] | null>(null);
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const gt = useGT();
   const m = useMessages();
@@ -117,7 +119,7 @@ export function UsageLimitsPooled({
   const segmentPopoverActions = useRef<PopoverPrimitive.Root.Actions | null>(null);
   const pools = collectLimitPools(collectLimitAccounts(presentations), now);
   // The picked provider can leave with its environment.
-  const selected = pools.some(({ driver }) => driver === picked) ? picked : null;
+  const selected = pools.some(({ driver }) => driver === provider) ? provider : null;
   const historyOf = useLimitHistory();
   const isYoung = pools.some(({ accounts }) =>
     accounts.some(({ key, limits }) =>
@@ -145,9 +147,6 @@ export function UsageLimitsPooled({
       <SegmentPopoverContext value={segmentPopover}>
         {pools.length > 0 ? (
           <div className="flex flex-col gap-4">
-            {pools.length > 1 ? (
-              <LimitProviderTabs pools={pools} selected={selected} onSelect={setPicked} />
-            ) : null}
             {onViewChange ? <LimitControls view={view} onViewChange={onViewChange} /> : null}
             <div className="mt-4 flex flex-col gap-8">
               {pools

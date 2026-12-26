@@ -2,6 +2,7 @@ import { usesChatGptSharing } from "@t3tools/shared/usageLimits";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import * as Atom from "effect/reactivity/Atom";
 import {
   USAGE_CONTRACT_VERSION,
@@ -70,6 +71,7 @@ import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "../WorkspaceBreadc
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import type { UsageAccessPrompt } from "@t3tools/client-runtime/state/usage-access";
 import { UsageAccessQuestion } from "./UsageAccessDialog";
+import { LimitProviderFilter } from "./UsageLimitControls";
 import { UsageLimitsSection } from "./UsageLimits";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageModelDialog } from "./UsageModelDialog";
@@ -208,6 +210,7 @@ export function UsagePage() {
   const [priceDialog, setPriceDialog] = useState<{ readonly model?: string } | null>(null);
   const [selectedEnvironmentIds, setSelectedEnvironmentIds] =
     useState<ReadonlySet<EnvironmentId> | null>(null);
+  const [limitProvider, setLimitProvider] = useState<ProviderDriverKind | null>(null);
   const hiddenProviders = new Set(preferences.hiddenProviders);
   const { days: windowDays, range: customRange, window } = windowSelection;
   const isPast24Hours = windowDays === 1;
@@ -227,6 +230,11 @@ export function UsagePage() {
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
   const presentationsWithProviders = useAtomValue(
     environmentPresentations.presentationsWithProvidersAtom,
+  );
+  const limitPresentations = new Map(
+    [...presentationsWithProviders].filter(
+      ([id]) => selectedEnvironmentIds === null || selectedEnvironmentIds.has(id),
+    ),
   );
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
@@ -468,13 +476,22 @@ export function UsagePage() {
           contractMismatches={merged.contractMismatches}
           onOpenModelPrices={() => setPriceDialog({})}
         />
-        <UsageProviderFilter
-          hiddenProviders={hiddenProviders}
-          onChange={(next) => {
-            setPinned(null);
-            updatePreferences({ hiddenProviders: next });
-          }}
-        />
+        {showingLimits ? (
+          <LimitProviderFilter
+            presentations={limitPresentations}
+            now={limitsNow}
+            selected={limitProvider}
+            onSelect={setLimitProvider}
+          />
+        ) : (
+          <UsageProviderFilter
+            hiddenProviders={hiddenProviders}
+            onChange={(next) => {
+              setPinned(null);
+              updatePreferences({ hiddenProviders: next });
+            }}
+          />
+        )}
         {refreshButton}
       </div>
     </div>
@@ -540,8 +557,9 @@ export function UsagePage() {
                 </p>
               ) : showingLimits ? (
                 <UsageLimitsSection
+                  presentations={limitPresentations}
                   selectedEnvironmentIds={selectedEnvironmentIds}
-                  hiddenProviders={hiddenProviders}
+                  provider={limitProvider}
                   now={limitsNow}
                   view={preferences.limits ?? DEFAULT_LIMITS_VIEW}
                   onViewChange={(limits) => updatePreferences({ limits })}
