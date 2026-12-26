@@ -97,6 +97,8 @@ export function UsageBreakdown({
   );
 }
 
+const SECOND_FIGURE = "hidden @xl/usage-page:table-cell";
+
 function ModelTable({
   merged,
   metric,
@@ -110,8 +112,9 @@ function ModelTable({
     metric === "tokens" ? sortModelsByTokens(merged.models) : merged.models,
   );
   const peak = Math.max(...merged.models.map((model) => modelShare(model, metric) ?? 0));
-  const costClass = metric === "cost" && "text-foreground";
-  const tokensClass = metric === "tokens" && "text-foreground";
+  // A narrow page keeps only the tab's own figure, so names that differ at the end stay apart.
+  const costClass = metric === "cost" ? "text-foreground" : SECOND_FIGURE;
+  const tokensClass = metric === "tokens" ? "text-foreground" : SECOND_FIGURE;
 
   return (
     <div>
@@ -124,10 +127,20 @@ function ModelTable({
             <th className="w-14 font-normal @xl/usage-page:w-2/5 @xl/usage-page:text-left @4xl/usage-page:w-auto">
               <T context="column heading, percentage share">Share</T>
             </th>
-            <th className="w-22 font-normal @xl/usage-page:w-24 @4xl/usage-page:w-32">
+            <th
+              className={cn(
+                "w-22 font-normal @xl/usage-page:w-24 @4xl/usage-page:w-32",
+                metric !== "cost" && SECOND_FIGURE,
+              )}
+            >
               <T>Cost</T>
             </th>
-            <th className="w-16 font-normal @xl/usage-page:w-18 @4xl/usage-page:w-28">
+            <th
+              className={cn(
+                "w-16 font-normal @xl/usage-page:w-18 @4xl/usage-page:w-28",
+                metric !== "tokens" && SECOND_FIGURE,
+              )}
+            >
               <T>Tokens</T>
             </th>
           </tr>
