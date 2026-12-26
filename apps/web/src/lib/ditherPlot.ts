@@ -17,6 +17,8 @@ export interface DitherSeries {
   readonly base?: (x: number, columns: number) => number;
   /** 0 to 1. Dims a series without redrawing its shape. */
   readonly strength?: number;
+  /** Draws a dashed line along the top, at full strength. */
+  readonly dashed?: boolean;
 }
 
 export interface DitherPlotOptions {
@@ -27,10 +29,15 @@ const CELL = DITHER_CELL;
 const SOLID = 0.88;
 /** The least height a fill fades over, as a share of the plot. */
 const SHORTEST_REACH = 0.3;
+/** In cells. */
+const DASH = 3;
+const DASH_GAP = 2;
+const JUMP = 4;
 
 interface Shape {
   readonly color: string;
   readonly strength: number;
+  readonly dashed: boolean;
   readonly top: Float32Array;
   readonly base: Float32Array;
 }
@@ -90,23 +97,41 @@ export function createDitherPlot(
     const { data } = image;
     shapes.forEach((shape, index) => {
       const [red, green, blue] = palette[index]!;
+      const paint = (column: number, row: number, alpha: number) => {
+        const pixel = ((rows - 1 - row) * columns + column) * 4;
+        data[pixel] = red;
+        data[pixel + 1] = green;
+        data[pixel + 2] = blue;
+        data[pixel + 3] = alpha * 255;
+      };
+      let edge: number | null = null;
+      let walked = 0;
+      const dash = (column: number, row: number) => {
+        if (walked++ % (DASH + DASH_GAP) < DASH) paint(column, row, 1);
+      };
       for (let column = 0; column < columns; column++) {
         const from = shape.base[column] ?? 0;
         const to = shape.top[column] ?? 0;
-        if (to <= from) continue;
+        if (to <= from) {
+          edge = null;
+          continue;
+        }
         const base = Math.round(from * rows);
         // A small amount still gets a cell.
         const top = Math.min(rows, Math.max(Math.round(to * rows), base + 1));
         // A short fill is the end of a tall one, so small amounts stay solid.
         const reach = Math.max(top - base, rows * SHORTEST_REACH);
         for (let row = base; row < top; row++) {
-          const alpha = cellAlpha(top - 1 - row, reach, column, row);
-          const pixel = ((rows - 1 - row) * columns + column) * 4;
-          data[pixel] = red;
-          data[pixel + 1] = green;
-          data[pixel + 2] = blue;
-          data[pixel + 3] = alpha * shape.strength * 255;
+          paint(column, row, cellAlpha(top - 1 - row, reach, column, row) * shape.strength);
         }
+        if (!shape.dashed) continue;
+        // A drop is drawn on the taller column, so the line never leaves the fill.
+        if (edge !== null) {
+          for (let row = edge - 1; row >= top; row--) dash(column - 1, row);
+          for (let row = edge; row < top - 1; row++) dash(column, row);
+        }
+        dash(column, top - 1);
+        edge = top - 1;
       }
     });
     context.putImageData(image, 0, 0);
@@ -131,6 +156,19 @@ export function createDitherPlot(
     const baseY = (shape: Shape, column: number) => height * (1 - (shape.base[column] ?? 0));
     const topY = (shape: Shape, column: number) =>
       Math.min(height * (1 - (shape.top[column] ?? 0)), baseY(shape, column) - 1);
+    const traceTop = (shape: Shape, start: number, end: number, highest = 0) => {
+      let previous: number | null = null;
+      for (let column = start; column <= end; column++) {
+        const y = Math.max(topY(shape, column), highest);
+        // A jump rises straight up between two columns instead of leaning across them.
+        if (shape.dashed && previous !== null && Math.abs(y - previous) > JUMP * CELL) {
+          context.lineTo(column * CELL, previous);
+          context.lineTo(column * CELL, y);
+        }
+        context.lineTo((column + 0.5) * CELL, y);
+        previous = y;
+      }
+    };
     shapes.forEach((shape, index) => {
       context.fillStyle = `rgb(${palette[index]!.join(" ")})`;
       const filled = (column: number) =>
@@ -143,14 +181,23 @@ export function createDitherPlot(
         context.beginPath();
         context.moveTo(start * CELL, baseY(shape, start));
         context.lineTo(start * CELL, topY(shape, start));
-        for (let column = start; column <= end; column++)
-          context.lineTo((column + 0.5) * CELL, topY(shape, column));
+        traceTop(shape, start, end);
         context.lineTo((end + 1) * CELL, topY(shape, end));
         context.lineTo((end + 1) * CELL, baseY(shape, end));
         for (let column = end; column >= start; column--)
           context.lineTo((column + 0.5) * CELL, baseY(shape, column));
         context.closePath();
         context.fill();
+        if (shape.dashed) {
+          context.globalAlpha = 1;
+          context.strokeStyle = context.fillStyle;
+          context.lineWidth = CELL;
+          context.lineJoin = "round";
+          context.setLineDash([DASH * CELL, DASH_GAP * CELL]);
+          context.beginPath();
+          traceTop(shape, start, end, CELL / 2);
+          context.stroke();
+        }
         start = end;
       }
     });
@@ -163,7 +210,7 @@ export function createDitherPlot(
 
   const sample = () => {
     const next = new Map<string, Shape>();
-    for (const { key, color, top, base, strength = 1 } of series) {
+    for (const { key, color, top, base, strength = 1, dashed = false } of series) {
       const read = (at: (x: number, columns: number) => number) =>
         Float32Array.from({ length: columns }, (_, column) =>
           at((column + 0.5) / columns, columns),
@@ -171,6 +218,7 @@ export function createDitherPlot(
       next.set(key, {
         color,
         strength,
+        dashed,
         top: read(top),
         base: base ? read(base) : new Float32Array(columns),
       });
@@ -204,6 +252,7 @@ export function createDitherPlot(
           key,
           {
             color: shape.color,
+            dashed: shape.dashed,
             strength: strength + (shape.strength - strength) * progress,
             top: mix(origin?.top ?? EMPTY, shape.top),
             base: mix(origin?.base ?? EMPTY, shape.base),

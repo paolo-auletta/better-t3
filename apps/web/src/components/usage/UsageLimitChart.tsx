@@ -1,18 +1,17 @@
 import { type LimitForecast, type LimitPoint, limitValueAt } from "@t3tools/shared/limitForecast";
 import type { LimitAccount } from "@t3tools/shared/usageLimits";
 import { T, useGT, useLocale } from "gt-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { formatShortTimestamp } from "../../timestampFormat";
+import { UsageDitherPlot } from "./UsageDitherPlot";
 import { AccountName } from "./UsageLimitAccount";
 import type { UsageLimitsView } from "./usagePagePreferences";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-/** The drawing's own units. It stretches to its box, and strokes keep their width. */
-const SIZE = 1000;
 
 /** Rates round to what the figure can carry: 12, 2.4, 0.35. */
 export function formatRate(rate: number, locale: string) {
@@ -33,19 +32,6 @@ export function useMomentFormat(now: number) {
       ? day
       : `${day} ${formatShortTimestamp(new Date(at).toISOString(), timestampFormat)}`;
   };
-}
-
-function slice(points: readonly LimitPoint[], from: number, to: number): readonly LimitPoint[] {
-  if (to <= from) return [];
-  const edge = (at: number, side: "before" | "after") => {
-    const value = limitValueAt(points, at, side);
-    return value === null ? [] : [{ at, value }];
-  };
-  return [
-    ...edge(from, "after"),
-    ...points.filter(({ at }) => at > from && at < to),
-    ...edge(to, "before"),
-  ];
 }
 
 interface Tick {
@@ -115,7 +101,6 @@ export function UsageLimitChart({
 }) {
   const gt = useGT();
   const locale = useLocale();
-  const gradient = useId();
   const formatMoment = useMomentFormat(now);
   const [hovered, setHovered] = useState<number | null>(null);
   const isRate = chart === "rate";
@@ -130,22 +115,35 @@ export function UsageLimitChart({
   const format = (value: number) =>
     isRate ? gt`${{ rate: formatRate(value, locale) }}%/h` : `${Math.round(value)}%`;
 
-  const line = (points: readonly LimitPoint[]) =>
-    points
-      .map(
-        ({ at, value }, index) =>
-          `${index === 0 ? "M" : "L"}${(x(at) * SIZE).toFixed(2)} ${(y(value) * SIZE).toFixed(2)}`,
-      )
-      .join("");
-  const area = (points: readonly LimitPoint[]) =>
-    points.length < 2
-      ? ""
-      : `${line(points)}L${x(points.at(-1)!.at) * SIZE} ${SIZE}L${x(points[0]!.at) * SIZE} ${SIZE}Z`;
-
   const measuredFrom = Math.max(since, forecast.measuredFrom);
-  const estimated = slice(past, since, Math.min(now, measuredFrom));
-  const measured = slice(past, measuredFrom, now);
-  const ahead = slice(future, now, until);
+  const fill = (points: readonly LimitPoint[], from: number, to: number) => (position: number) => {
+    const at = since + position * (until - since);
+    const value = at < from || at >= to ? null : limitValueAt(points, at);
+    return value === null ? 0 : shown(value) / max;
+  };
+  // Less certain, less ink: what was read, what is worked out from activity, what may come.
+  const series = [
+    { key: "estimated", from: since, to: Math.min(now, measuredFrom), strength: 0.72 },
+    { key: "measured", from: measuredFrom, to: now, strength: 1 },
+    { key: "ahead", from: now, to: until, strength: 0.34 },
+  ].map(({ key, from, to, strength }) => ({
+    key,
+    color,
+    strength,
+    dashed: key === "ahead",
+    top: fill(key === "ahead" ? future : past, from, to),
+  }));
+  const version = JSON.stringify([
+    color,
+    chart,
+    showUsed,
+    max,
+    since,
+    until,
+    measuredFrom,
+    past,
+    future,
+  ]);
   const ticks = timeTicks(since, until, locale);
   const emptyAt =
     !isRate && forecast.emptyAt !== null && forecast.emptyAt < until ? forecast.emptyAt : null;
@@ -166,8 +164,8 @@ export function UsageLimitChart({
 
   return (
     <div className="flex flex-col gap-2 text-xs text-muted-foreground tabular-nums">
-      <div className="flex gap-3 pt-6">
-        <div aria-hidden className="relative h-52 w-10 shrink-0 @2xl/usage-page:h-60">
+      <div className="flex gap-2 pt-6">
+        <div aria-hidden className="relative h-56 w-12 shrink-0 text-2xs">
           {[1, 0.5, 0].map((share) => (
             <span
               key={share}
@@ -186,47 +184,25 @@ export function UsageLimitChart({
           }}
           onPointerLeave={() => setHovered(null)}
         >
-          <svg
-            aria-hidden
-            viewBox={`0 0 ${SIZE} ${SIZE}`}
-            preserveAspectRatio="none"
-            className="absolute inset-0 size-full overflow-visible [&_path]:[vector-effect:non-scaling-stroke]"
-            style={{ color }}
-          >
-            <defs>
-              <linearGradient
-                id={gradient}
-                x1="0"
-                y1="0"
-                x2="0"
-                y2={SIZE}
-                gradientUnits="userSpaceOnUse"
-              >
-                <stop offset="0" stopColor="currentColor" stopOpacity="0.36" />
-                <stop offset="0.95" stopColor="currentColor" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-            <g className="stroke-border" fill="none">
-              {[0, 0.5, 1].map((share) => (
-                <path key={share} d={`M0 ${share * SIZE}H${SIZE}`} />
-              ))}
-              {ticks
-                .filter(({ at }) => at > since)
-                .map(({ at }) => (
-                  <path key={at} d={`M${x(at) * SIZE} 0V${SIZE}`} opacity="0.5" />
-                ))}
-            </g>
-            <g fill={`url(#${gradient})`}>
-              <path d={area(estimated)} opacity="0.6" />
-              <path d={area(measured)} />
-              <path d={area(ahead)} opacity="0.35" />
-            </g>
-            <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
-              <path d={line(estimated)} opacity="0.55" />
-              <path d={line(measured)} />
-              <path d={line(ahead)} strokeDasharray="6 5" />
-            </g>
-          </svg>
+          {[0, 0.5, 1].map((share) => (
+            <div
+              key={share}
+              aria-hidden
+              className="absolute inset-x-0 border-t border-border"
+              style={{ top: `${share * 100}%` }}
+            />
+          ))}
+          {ticks
+            .filter(({ at }) => at > since)
+            .map(({ at }) => (
+              <div
+                key={at}
+                aria-hidden
+                className="absolute inset-y-0 border-s border-border/50"
+                style={{ left: `${x(at) * 100}%` }}
+              />
+            ))}
+          <UsageDitherPlot series={series} version={version} />
           <div aria-hidden className="pointer-events-none absolute inset-0">
             <div
               className="absolute -top-1.5 -bottom-1.5 w-px -translate-x-1/2 bg-foreground/45"
@@ -237,15 +213,18 @@ export function UsageLimitChart({
               </span>
             </div>
             <span
-              className="absolute size-3 -translate-1/2 rounded-full border-2 border-card"
+              className="absolute size-3 -translate-1/2 rounded-full border-2 border-background transition-[top] duration-520 ease-out motion-reduce:transition-none"
               style={{ ...place(now, nowValue), backgroundColor: color }}
             />
             {emptyAt === null ? null : (
-              <span className="absolute" style={place(emptyAt, 0)}>
-                <span className="absolute size-3 -translate-1/2 rounded-full border-2 border-foreground bg-card" />
+              <span
+                className="absolute transition-opacity delay-300 duration-200 motion-reduce:transition-none starting:opacity-0"
+                style={place(emptyAt, 0)}
+              >
+                <span className="absolute size-3 -translate-1/2 rounded-full border-2 border-foreground bg-background" />
                 <span
                   className={cn(
-                    "absolute rounded-md bg-card/85 px-1 whitespace-nowrap text-foreground",
+                    "absolute rounded-md bg-background/90 px-1 whitespace-nowrap text-foreground",
                     showUsed ? "top-3" : "bottom-3",
                     x(emptyAt) > 0.85
                       ? "right-0"
@@ -315,7 +294,7 @@ export function UsageLimitChart({
           )}
         </div>
       </div>
-      <div aria-hidden className="relative ms-13 h-4">
+      <div aria-hidden className="relative ms-14 h-4 text-2xs">
         {ticks.map(({ at, labelAt, label }, index) =>
           x(labelAt) < 0.02 || x(labelAt) > 0.98 ? null : (
             <span

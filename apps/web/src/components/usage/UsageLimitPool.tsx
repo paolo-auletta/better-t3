@@ -14,11 +14,13 @@ import type { ReactNode } from "react";
 import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { useLimitHistory } from "../../state/limitHistory";
+import { UsageMeter } from "../chat/UsageMeter";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { providerClients } from "../settings/providerDriverMeta";
 import { AccountName, CreditCount, LimitTrigger } from "./UsageLimitAccount";
 import { formatRate, UsageLimitChart, useMomentFormat } from "./UsageLimitChart";
 import { barColor } from "./UsageLimits";
+import { USAGE_GRID } from "./usageLayout";
 import type { UsageLimitsView } from "./usagePagePreferences";
 
 const MINUTE = 60_000;
@@ -59,9 +61,9 @@ function mainWindow(pool: LimitPool, wanted: UsageLimitsView["window"]) {
 
 function Figure({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-0.5">
+    <div className="flex items-baseline justify-between gap-4 py-2">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-sm font-medium text-foreground tabular-nums">{children}</dd>
+      <dd className="text-end text-sm font-medium text-foreground tabular-nums">{children}</dd>
     </div>
   );
 }
@@ -82,7 +84,7 @@ function Figures({
   const formatMoment = useMomentFormat(now);
   const { emptyAt, nextReset, burnPerHour } = forecast;
   return (
-    <dl className="flex flex-wrap gap-x-8 gap-y-2">
+    <dl className="flex flex-col divide-y divide-border/60 @4xl/usage-page:mt-auto @4xl/usage-page:mb-4">
       <Figure label={gt`Runs out`}>
         {emptyAt === null ? (
           isIdle ? (
@@ -117,14 +119,11 @@ function AccountRows({ pool, now }: { readonly pool: LimitPool; readonly now: nu
       ? (cursorUsageWindowDetails(window.id, pool, m)?.label ?? window.label)
       : window.label;
   return (
-    <div className="flex flex-col gap-1 border-t border-border/60 pt-3">
+    <div className="col-span-full flex flex-col gap-2">
       {pool.accounts.map((account, row) => {
         const color = normalizeProviderAccentColor(account.accentColor) ?? barColor(pool.driver);
         return (
-          <div
-            key={account.key}
-            className="grid items-center gap-x-4 gap-y-1 @2xl/usage-page:grid-cols-[minmax(0,11rem)_minmax(0,1fr)]"
-          >
+          <div key={account.key} className={cn(USAGE_GRID, "items-center gap-y-0")}>
             <span className="flex min-w-0 items-center gap-2 text-sm text-foreground">
               <AccountName account={account} className="min-w-0 truncate" />
               <CreditCount account={account} />
@@ -156,7 +155,7 @@ function AccountRows({ pool, now }: { readonly pool: LimitPool; readonly now: nu
                     window={column.window}
                     reset={reset}
                     now={now}
-                    className="flex flex-col gap-1.5 px-2 py-1.5 text-xs tabular-nums"
+                    className="flex flex-col gap-2 px-2 py-2 text-xs tabular-nums"
                   >
                     <span className="flex items-baseline justify-between gap-2 text-muted-foreground">
                       <span className="min-w-0 truncate">
@@ -178,14 +177,8 @@ function AccountRows({ pool, now }: { readonly pool: LimitPool; readonly now: nu
                           : null}
                       </span>
                     </span>
-                    <span className="relative h-1 overflow-hidden rounded-full bg-foreground/10">
-                      <span
-                        className="absolute inset-y-0 left-0 rounded-full forced-colors:bg-[Highlight]!"
-                        style={{
-                          width: `${usageLimitDisplayPercent(remaining, showUsed)}%`,
-                          backgroundColor: color,
-                        }}
-                      />
+                    <span className="relative h-2.5 rounded-xs" style={{ color }}>
+                      <UsageMeter fill={usageLimitDisplayPercent(remaining, showUsed)} track />
                     </span>
                   </LimitTrigger>
                 );
@@ -245,44 +238,40 @@ export function UsageLimitPool({
   return (
     <section
       aria-label={name}
-      className="flex flex-col gap-4 rounded-2xl border bg-card p-4 @2xl/usage-page:p-5"
+      className={cn(USAGE_GRID, "gap-y-6 not-first:border-t not-first:pt-8")}
     >
-      <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
-        <div className="flex flex-col gap-2">
-          <h2 className="flex items-center gap-2 text-sm font-medium text-foreground">
-            <ProviderInstanceIcon
-              driverKind={pool.driver}
-              displayName={name}
-              iconClassName="size-4"
-            />
-            {name}
-            <span className="font-normal text-muted-foreground">
-              {main.label}
-              {count > 1
-                ? ` · ${gt`${plural(
-                    { count },
-                    {
-                      one: part`${{ count }} account`,
-                      other: part`${{ count }} accounts`,
-                    },
-                  )}`}`
-                : null}
-            </span>
-            {aside}
-          </h2>
-          <p className="flex items-baseline gap-2 tabular-nums">
-            <span className="text-4xl leading-none font-semibold tracking-tight text-foreground">
-              {headline}%
-            </span>
-            <span className="text-sm text-muted-foreground">
-              {showUsed
-                ? count > 1
-                  ? gt`used of ${{ capacity }}%`
-                  : gt`used`
-                : count > 1
-                  ? gt`left of ${{ capacity }}%`
-                  : gt`left`}
-            </span>
+      <div className="flex min-w-0 flex-col gap-4">
+        <h2 className="flex items-center gap-2 text-sm font-medium text-foreground">
+          <ProviderInstanceIcon
+            driverKind={pool.driver}
+            displayName={name}
+            iconClassName="size-4"
+          />
+          {name}
+          {aside}
+        </h2>
+        <div className="flex flex-col gap-1.5">
+          <p className="text-4xl leading-none font-semibold text-foreground tabular-nums">
+            {headline}%
+          </p>
+          <p className="text-xs text-muted-foreground tabular-nums">
+            {showUsed
+              ? count > 1
+                ? gt`used of ${{ capacity }}%`
+                : gt`used`
+              : count > 1
+                ? gt`left of ${{ capacity }}%`
+                : gt`left`}
+            {`, ${main.label}`}
+            {count > 1
+              ? `, ${gt`${plural(
+                  { count },
+                  {
+                    one: part`${{ count }} account`,
+                    other: part`${{ count }} accounts`,
+                  },
+                )}`}`
+              : null}
           </p>
         </div>
         <Figures
@@ -292,16 +281,19 @@ export function UsageLimitPool({
           isIdle={forecast.burnPerHour === 0 || view.future === "none"}
         />
       </div>
-      <UsageLimitChart
-        forecast={forecast}
-        accounts={main.members.map(({ account }) => account)}
-        chart={view.chart}
-        showUsed={showUsed}
-        color={barColor(pool.driver)}
-        now={now}
-        since={since}
-        until={until}
-      />
+      {/* Moved into the gap so the plot, not its axis labels, starts on the shared line. */}
+      <div className="min-w-0 @4xl/usage-page:-ms-14">
+        <UsageLimitChart
+          forecast={forecast}
+          accounts={main.members.map(({ account }) => account)}
+          chart={view.chart}
+          showUsed={showUsed}
+          color={barColor(pool.driver)}
+          now={now}
+          since={since}
+          until={until}
+        />
+      </div>
       <AccountRows pool={pool} now={now} />
     </section>
   );

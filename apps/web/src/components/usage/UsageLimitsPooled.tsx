@@ -149,22 +149,24 @@ export function UsageLimitsPooled({
               <LimitProviderTabs pools={pools} selected={selected} onSelect={setPicked} />
             ) : null}
             {onViewChange ? <LimitControls view={view} onViewChange={onViewChange} /> : null}
-            {pools
-              .filter(({ driver }) => selected === null || driver === selected)
-              .map((pool) => (
-                <UsageLimitPool
-                  key={pool.driver}
-                  pool={pool}
-                  view={view}
-                  usage={usage.get(pool.driver) ?? []}
-                  now={now}
-                  aside={externalLinks
-                    .filter((link) => link.driver === pool.driver)
-                    .map((link) => (
-                      <ExternalUsageInfo key={`${link.driver}:${link.url}`} link={link} />
-                    ))}
-                />
-              ))}
+            <div className="mt-4 flex flex-col gap-8">
+              {pools
+                .filter(({ driver }) => selected === null || driver === selected)
+                .map((pool) => (
+                  <UsageLimitPool
+                    key={pool.driver}
+                    pool={pool}
+                    view={view}
+                    usage={usage.get(pool.driver) ?? []}
+                    now={now}
+                    aside={externalLinks
+                      .filter((link) => link.driver === pool.driver)
+                      .map((link) => (
+                        <ExternalUsageInfo key={`${link.driver}:${link.url}`} link={link} />
+                      ))}
+                  />
+                ))}
+            </div>
             {isYoung ? (
               <p className="text-xs text-muted-foreground">
                 <T>
