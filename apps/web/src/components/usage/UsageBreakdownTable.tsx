@@ -13,9 +13,9 @@ import {
 } from "@t3tools/shared/usageMerge";
 import { ChevronDownIcon } from "lucide-react";
 import { T, useGT, useLocale } from "gt-react";
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 
-import { BAR_MAX_WIDTH, ditherBarMask, LINE_WIDTH } from "~/lib/ditherPlot";
+import { UsageMeter } from "../chat/UsageMeter";
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -260,20 +260,10 @@ function ShareBar({
       {share > 0 ? (
         <span
           aria-hidden
-          className="hidden h-2.5 shrink-0 border-(--bar-color) @xl/usage-page:block"
-          style={
-            {
-              "--bar-color": color,
-              borderRightWidth: LINE_WIDTH,
-              // Whole cells, and room left for the percentage after the longest bar.
-              width: `round(down, calc(min(100% - 4rem, ${BAR_MAX_WIDTH}px) * ${share / peak}), 2px)`,
-            } as CSSProperties
-          }
+          className="relative hidden h-2.5 shrink-0 rounded-xs @xl/usage-page:block"
+          style={{ color, width: `max(2px, calc(min(100% - 4rem, 300px) * ${share / peak}))` }}
         >
-          <span
-            className="block h-full bg-(--bar-color) opacity-75"
-            style={{ mask: ditherBarMask() }}
-          />
+          <UsageMeter fill={100} />
         </span>
       ) : null}
       {formatPercent(share, undefined, locale)}

@@ -1,6 +1,5 @@
-import { useEffect, useRef, type CSSProperties } from "react";
-
-import { createDitherMeter, DITHER_SHADES } from "~/lib/ditherMeter";
+import { useClientSettings } from "~/hooks/useSettings";
+import { cn } from "~/lib/utils";
 
 export function UsageMeter({
   fill,
@@ -8,45 +7,26 @@ export function UsageMeter({
   cellOpacity,
 }: {
   fill: number;
-  /** Lays a faint checker over the part the solid fill has not reached, following it as it moves. */
   track?: boolean;
   cellOpacity?: number;
 }) {
-  const svgRef = useRef<SVGSVGElement>(null);
-  const trackRef = useRef<HTMLSpanElement>(null);
-  const meterRef = useRef<ReturnType<typeof createDitherMeter>>(null);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds the SVG renderer's frames and observers until unmount
-  useEffect(() => {
-    if (!svgRef.current) return;
-    // Starts empty; the effect below supplies the level.
-    // Clipped rather than moved, so the checker stays put while the edge slides over it.
-    const meter = createDitherMeter(svgRef.current, 0, (width) => {
-      trackRef.current?.style.setProperty("clip-path", `inset(0 0 0 ${width}px)`);
-    });
-    meterRef.current = meter;
-    return () => meter.destroy();
-  }, []);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands the level to the SVG renderer, which animates from what it last drew
-  useEffect(() => {
-    meterRef.current?.setFill(fill);
-  }, [fill]);
-
+  const dither = useClientSettings((s) => s.usageDither);
   return (
-    <>
-      {track ? <span ref={trackRef} aria-hidden className="usage-pool-rest" /> : null}
-      <svg
-        ref={svgRef}
-        className="usage-cells"
-        style={{ "--usage-fill": `${fill}%`, opacity: cellOpacity } as CSSProperties}
-        shapeRendering="crispEdges"
-        fill="currentColor"
-      >
-        {DITHER_SHADES.map((opacity) => (
-          <path key={opacity} opacity={opacity} />
-        ))}
-      </svg>
-    </>
+    <span
+      aria-hidden
+      className={cn(
+        "pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]",
+        track && "bg-current/10",
+      )}
+    >
+      <span
+        className={cn(
+          "absolute inset-y-0 left-0 rounded-[inherit] bg-current motion-safe:transition-[width] motion-safe:duration-300 forced-colors:bg-[Highlight]",
+          dither &&
+            "[mask-image:repeating-conic-gradient(#000_0_25%,#0006_0_50%),linear-gradient(to_right,#0009,#000)] [mask-size:4px_4px,100%_100%] [mask-composite:intersect] forced-colors:[mask-image:none]",
+        )}
+        style={{ width: `${Math.min(100, Math.max(0, fill))}%`, opacity: cellOpacity }}
+      />
+    </span>
   );
 }

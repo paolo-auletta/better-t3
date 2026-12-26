@@ -1,21 +1,22 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 
+import { useClientSettings } from "~/hooks/useSettings";
 import { createDitherPlot, type DitherPlotOptions, type DitherSeries } from "~/lib/ditherPlot";
 
 /** Fills its positioned parent with dithered series. `version` names the data: a new one redraws. */
-export function UsageDitherPlot({
-  series,
-  version,
-  options,
-  line = true,
-}: {
+interface PlotProps {
   readonly series: readonly DitherSeries[];
   readonly version: string;
   /** Read once, when the plot mounts. */
   readonly options?: DitherPlotOptions;
   /** Draws a smooth line along each series' top edge. */
   readonly line?: boolean;
-}) {
+}
+export function UsageDitherPlot(props: PlotProps) {
+  const dither = useClientSettings((s) => s.usageDither);
+  return <Plot key={String(dither)} {...props} options={{ ...props.options, dither }} />;
+}
+function Plot({ series, version, options, line = true }: PlotProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const lineRef = useRef<HTMLCanvasElement>(null);
   const plotRef = useRef<ReturnType<typeof createDitherPlot>>(null);

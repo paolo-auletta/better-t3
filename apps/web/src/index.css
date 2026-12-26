@@ -3075,28 +3075,6 @@ code {
   }
 }
 
-.usage-cells {
-  position: absolute;
-  inset: 1px 0;
-  width: 100%;
-  height: 6px;
-  border-radius: 3px;
-  overflow: hidden;
-  /* Its own layer: Chromium leaves slivers of old cells when a bar sits between device pixels. */
-  will-change: transform;
-  mask-image: linear-gradient(to right, rgb(0 0 0 / 64%), #000 var(--usage-fill));
-}
-.usage-track {
-  height: 8px;
-  & .usage-pool-rest {
-    inset: 1px 0;
-    border-radius: 3px;
-    /* Too thin for the big bar's cells: finer ones, over the soft base that bar gets from its fill. */
-    background-color: color-mix(in srgb, currentColor 55%, transparent);
-    background-size: 2px 2px;
-    opacity: var(--usage-rest-opacity, 0.16);
-  }
-}
 /* Cuts a gap at the pace mark's two ends, so they need no painted notch over a hover tint. */
 .usage-notched {
   position: absolute;
@@ -3115,30 +3093,6 @@ code {
   mask-position: center;
   mask-repeat: no-repeat;
 }
-.usage-pool .usage-cells {
-  inset: 0;
-  height: 100%;
-  border-radius: 0;
-}
-/* What the level has not reached: one faint checker in the bar's color across the whole track. */
-.usage-pool-rest {
-  position: absolute;
-  inset: 0;
-  background-image: repeating-conic-gradient(currentColor 0 25%, transparent 0 50%);
-  background-size: 4px 4px;
-  opacity: var(--usage-rest-opacity, 0.1);
-}
-@media (forced-colors: active) {
-  .usage-cells {
-    color: Highlight;
-    outline: 1px solid;
-    mask-image: none;
-  }
-  .usage-pool-rest {
-    display: none;
-  }
-}
-
 /* One frame of the loading mosaic, for media that cannot be shown. Inlined, so it never fails too. */
 .media-still {
   background:

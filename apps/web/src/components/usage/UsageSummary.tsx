@@ -2,7 +2,7 @@ import type { UsageProviderKind, UsageSummaryInput } from "@t3tools/contracts/us
 import { formatCount, formatPercent, formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
 import { formatCacheSavings } from "@t3tools/shared/usageFormatCopy";
 import type { MergedUsage } from "@t3tools/shared/usageMerge";
-import { InfoIcon } from "lucide-react";
+import { InfoIcon, PinIcon } from "lucide-react";
 import { T, useGT, useLocale, useMessages, Var, plural, part } from "gt-react";
 import { useState } from "react";
 
@@ -17,6 +17,8 @@ import { LOGO_IS_CHART_KEY, PROVIDER_PRESENTATION, rankProvidersByMetric } from 
 
 /** The total and each provider beside the chart they key. */
 export function UsageSummary({
+  pinned,
+  setPinned,
   merged,
   metric,
   shownWindow,
@@ -29,6 +31,8 @@ export function UsageSummary({
   loading,
   showChatGptSharing,
 }: {
+  readonly pinned: UsageProviderKind | null;
+  readonly setPinned: (value: UsageProviderKind | null) => void;
   readonly merged: MergedUsage;
   readonly metric: UsageChartMetric;
   readonly shownWindow: UsageSummaryInput;
@@ -45,9 +49,8 @@ export function UsageSummary({
   const m = useMessages();
   const locale = useLocale();
   const [pointed, setPointed] = useState<UsageProviderKind | null>(null);
-  // A click keeps the provider in front, which is also the way to do it by touch.
-  const [pinned, setPinned] = useState<UsageProviderKind | null>(null);
-  const front = pointed ?? pinned;
+
+  const front = pinned && activeProviders.includes(pinned) ? pinned : pointed;
   // One provider has nothing to stand out from.
   const highlighted =
     front !== null && activeProviders.length > 1 && activeProviders.includes(front) ? front : null;
@@ -147,23 +150,31 @@ export function UsageSummary({
                 <button
                   type="button"
                   aria-pressed={pinned === provider}
-                  onClick={() => setPinned(pinned === provider ? null : provider)}
+                  disabled={activeProviders.length < 2}
+                  onClick={() => {
+                    setPointed(null);
+                    setPinned(pinned === provider ? null : provider);
+                  }}
                   onPointerEnter={(event) => {
-                    if (event.pointerType === "mouse") setPointed(provider);
+                    if (pinned === null && event.pointerType === "mouse") setPointed(provider);
                   }}
                   onPointerLeave={() => setPointed(null)}
                   onFocus={(event) => {
-                    if (event.currentTarget.matches(":focus-visible")) setPointed(provider);
+                    if (pinned === null && event.currentTarget.matches(":focus-visible"))
+                      setPointed(provider);
                   }}
                   onBlur={() => setPointed(null)}
                   className={cn(
-                    "grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 rounded-md px-2 py-3 text-start transition-opacity outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    "grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 rounded-md px-2 py-3 text-start enabled:cursor-pointer transition-[opacity,background-color] enabled:hover:bg-muted/50 aria-pressed:bg-accent aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-border outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                     highlighted !== null && highlighted !== provider && "opacity-50",
                   )}
                 >
                   <UsageProviderMark provider={provider} className="size-4" />
                   <span className="flex min-w-0 items-center gap-2 pe-2 text-sm text-foreground">
                     <span className="truncate">{PROVIDER_PRESENTATION[provider].label}</span>
+                    {pinned === provider ? (
+                      <PinIcon aria-hidden className="size-3 shrink-0" />
+                    ) : null}
                     {LOGO_IS_CHART_KEY.has(provider) ? null : (
                       <span
                         aria-hidden

@@ -7,6 +7,8 @@ Track token usage, cache hit rates, estimated API-equivalent costs, and pooled s
 
 On web and desktop, open the period picker on Cost or Tokens to choose a custom range. Pick two dates in either order, or pick the same date twice for an hourly view. Press `Esc` to cancel.
 
+On web and desktop, hover over a provider to highlight its band in place. Click to pin it, then click again or press `Esc` to release it. For smooth fills, turn off **Dither usage charts and bars** in **Settings → General → Display**. This also changes the meters in thread details.
+
 ## Understand your usage
 
 Usage aggregates history across Codex, Claude Code, Grok Build, OpenCode, Antigravity, GitHub Copilot, Pi, and Muse Code from your selected environments. Estimates reflect API-equivalent rates (not your subscription bill); **Premium** shows Fast/Ultrafast surcharge, and **Other** shows unsplit provider-reported costs.

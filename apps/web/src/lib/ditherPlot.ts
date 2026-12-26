@@ -1,6 +1,6 @@
 import { subscribeRenderedAppearance } from "../hooks/useTheme";
 import { subscribeThemeCss } from "../themeCss";
-import { BAYER } from "./ditherMeter";
+
 import { observeResize } from "./observeResize";
 
 /** One filled shape. Positions and levels are fractions of the plot, measured from its bottom left. */
@@ -16,6 +16,7 @@ export interface DitherSeries {
 }
 
 export interface DitherPlotOptions {
+  readonly dither?: boolean;
   /**
    * Where the fill is densest: under its top edge, fading down, or at its base, thinning upward.
    * Edge suits areas that overlap or stack, base suits bars.
@@ -25,7 +26,13 @@ export interface DitherPlotOptions {
   readonly cap?: boolean;
 }
 
-/** Side of one square cell in CSS pixels: fine enough to read as a tone, not as a checkerboard. */
+const BAYER = [
+  [0, 8, 2, 10],
+  [12, 4, 14, 6],
+  [3, 11, 1, 9],
+  [15, 7, 13, 5],
+] as const;
+
 const CELL = 2;
 /**
  * Cells the pattern leaves unlit keep this much of the lit ones' opacity. Holes would show the
@@ -66,7 +73,7 @@ const EMPTY = new Float32Array(0);
 export function createDitherPlot(
   canvas: HTMLCanvasElement,
   lineCanvas: HTMLCanvasElement | null,
-  { dense = "edge", cap = false }: DitherPlotOptions = {},
+  { dense = "edge", cap = false, dither = true }: DitherPlotOptions = {},
 ) {
   const view = canvas.ownerDocument.defaultView;
   const context = canvas.getContext("2d", { willReadFrequently: true });
@@ -95,6 +102,7 @@ export function createDitherPlot(
     context.fillStyle = view.getComputedStyle(canvas).color;
     context.fillRect(0, 0, 1, 1);
     const [red = 0, green = 0, blue = 0] = context.getImageData(0, 0, 1, 1).data;
+    context.clearRect(0, 0, 1, 1);
     const resolved = [red, green, blue] as const;
     colors.set(color, resolved);
     return resolved;
@@ -146,7 +154,10 @@ export function createDitherPlot(
     const height = rows * CELL;
     // Read each time: moving to another display changes the ratio without a resize.
     const ratio = view?.devicePixelRatio ?? 1;
-    if (lineCanvas.width !== Math.floor(width * ratio)) {
+    if (
+      lineCanvas.width !== Math.floor(width * ratio) ||
+      lineCanvas.height !== Math.floor(height * ratio)
+    ) {
       lineCanvas.width = width * ratio;
       lineCanvas.height = height * ratio;
       lineCanvas.style.width = `${width}px`;
@@ -159,6 +170,19 @@ export function createDitherPlot(
     for (const shape of shapes) {
       lineContext.strokeStyle = `rgb(${resolveColor(shape.color).join(" ")})`;
       lineContext.globalAlpha = shape.strength;
+      if (!dither) {
+        const color = resolveColor(shape.color).join(" ");
+        const gradient = lineContext.createLinearGradient(0, 0, 0, height);
+        gradient.addColorStop(0, `rgb(${color} / 0.72)`);
+        gradient.addColorStop(1, `rgb(${color} / 0.23)`);
+        lineContext.fillStyle = gradient;
+        lineContext.beginPath();
+        shape.top.forEach((value, i) => lineContext.lineTo((i + 0.5) * CELL, (1 - value) * height));
+        for (let i = columns - 1; i >= 0; i--)
+          lineContext.lineTo((i + 0.5) * CELL, (1 - (shape.base[i] ?? 0)) * height);
+        lineContext.closePath();
+        lineContext.fill();
+      }
       lineContext.beginPath();
       let connected = false;
       shape.top.forEach((level, column) => {
@@ -181,7 +205,7 @@ export function createDitherPlot(
   const draw = () => {
     if (columns === 0 || rows === 0) return;
     const shapes = [...current.values()];
-    drawFill(shapes);
+    if (dither || !lineContext) drawFill(shapes);
     drawLines(shapes);
   };
 
@@ -304,39 +328,4 @@ export function createDitherPlot(
       unsubscribeThemeCss();
     },
   };
-}
-
-/** Cells in the bar mask, so also the longest a bar may be. */
-const BAR_REACH = 150;
-const BAR_ROWS = 5;
-/** Canvas pixels per cell, so the mask stays sharp up to a device pixel ratio of 2. */
-const BAR_SCALE = 4;
-export const BAR_MAX_WIDTH = BAR_REACH * CELL;
-let barMask: string | undefined;
-
-/**
- * The plot's fill turned on its side, as a CSS mask: dense at the right end, dissolving to the left.
- * One image serves every bar, so a table of them needs no canvas and takes its colors from CSS.
- */
-export function ditherBarMask() {
-  if (barMask !== undefined) return barMask;
-  const canvas = document.createElement("canvas");
-  canvas.width = BAR_REACH * BAR_SCALE;
-  canvas.height = BAR_ROWS * BAR_SCALE;
-  const context = canvas.getContext("2d");
-  if (!context) return (barMask = "none");
-  for (let distance = 0; distance < BAR_REACH; distance++) {
-    for (let row = 0; row < BAR_ROWS; row++) {
-      context.globalAlpha = cellAlpha(
-        Math.max(0.4, edgeDensity(distance / BAR_REACH)),
-        distance,
-        row,
-      );
-      const x = (BAR_REACH - 1 - distance) * BAR_SCALE;
-      context.fillRect(x, row * BAR_SCALE, BAR_SCALE, BAR_SCALE);
-    }
-  }
-  // The second layer fades a bar over its own length, so a short one dissolves as well.
-  const cells = `url(${canvas.toDataURL()}) right center / ${BAR_MAX_WIDTH}px ${BAR_ROWS * CELL}px no-repeat`;
-  return (barMask = `${cells} intersect, linear-gradient(to right, rgb(0 0 0 / 65%), #000 70%)`);
 }

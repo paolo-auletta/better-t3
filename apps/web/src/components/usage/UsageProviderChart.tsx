@@ -249,7 +249,6 @@ function buildChart(
         loading: loadingProviders.has(provider),
         base,
         top,
-        solo: curve(values),
       };
     });
   return { columns, scale, stepX, paths };
@@ -511,11 +510,6 @@ export function UsageProviderChart({
     loadingProviders,
   );
 
-  const drawn = paths
-    .map((path) =>
-      path.provider === highlighted ? { ...path, top: path.solo, base: () => 0 } : path,
-    )
-    .toSorted((a, b) => Number(a.provider === highlighted) - Number(b.provider === highlighted));
   const toY = (value: number) => valueToY(value, scale.max);
   const format = (value: number) =>
     metric === "tokens" ? formatTokens(value, locale) : formatUsd(value, locale);
@@ -550,7 +544,7 @@ export function UsageProviderChart({
         <UsageChartPlot
           periods={periods}
           columns={columns}
-          paths={drawn}
+          paths={paths}
           stepX={stepX}
           providers={providers}
           loadingProviders={loadingProviders}
@@ -565,14 +559,14 @@ export function UsageProviderChart({
                 scale.max,
                 highlighted,
               ])}
-              series={drawn.map(({ provider, loading, top, base }) => ({
+              series={paths.map(({ provider, loading, top, base }) => ({
                 key: provider,
                 color: PROVIDER_PRESENTATION[provider].color,
                 top,
                 base,
                 strength:
                   (loading ? 0.4 : 1) *
-                  (highlighted === null || highlighted === provider ? 1 : 0.2),
+                  (highlighted === null || highlighted === provider ? 1 : 0.22),
               }))}
             />
           }

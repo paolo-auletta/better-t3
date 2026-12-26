@@ -1,6 +1,7 @@
 import { formatPercent } from "@t3tools/shared/usageFormat";
 import { useLocale, useMessages, type Msg } from "gt-react";
 import type { ReactNode } from "react";
+import { UsageMeter } from "../chat/UsageMeter";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export interface ShareSegment {
@@ -25,19 +26,21 @@ export function UsageShareTrack({ segments, format }: ShareProps) {
   const locale = useLocale();
   const { visible, total } = visibleShares(segments);
   return (
-    <div aria-hidden className="flex h-2 gap-0.5">
+    <div aria-hidden className="flex h-2.5 gap-0.5">
       {visible.map((segment) => (
         <SharedTooltipTrigger
           key={m(segment.label)}
           render={
             <div
-              className="h-full min-w-1 rounded-xs"
+              className="relative h-full min-w-1 rounded-xs"
               // Grow by percent share: flex-grow values summing under 1 leave part of the track empty.
               style={{
                 flex: `${(segment.value / total) * 100} 1 0`,
-                backgroundColor: segment.color,
+                color: segment.color,
               }}
-            />
+            >
+              <UsageMeter fill={100} />
+            </div>
           }
           label={
             <>

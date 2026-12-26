@@ -202,6 +202,7 @@ export function UsagePage() {
   const [limitsNow, setLimitsNow] = useState(() => Date.now());
   const refreshingRef = useRef(false);
   const navigateToMainApp = useNavigateToMainApp();
+  const [pinned, setPinned] = useState<UsageProviderKind | null>(null);
   const [priceDialog, setPriceDialog] = useState<{ readonly model?: string } | null>(null);
   const [selectedEnvironmentIds, setSelectedEnvironmentIds] =
     useState<ReadonlySet<EnvironmentId> | null>(null);
@@ -260,7 +261,10 @@ export function UsagePage() {
   const selectRange = (range: UsageDayRange) =>
     setWindowSelection({ days: null, range, window: makeRangeWindow(range) });
   const selectMetric = (nextMetric: UsageMetric) => {
-    if (nextMetric === "limits") setLimitsNow(Date.now());
+    if (nextMetric === "limits") {
+      setPinned(null);
+      setLimitsNow(Date.now());
+    }
     updatePreferences({ metric: nextMetric });
   };
   const refreshLimits = (automatic = false) =>
@@ -297,6 +301,12 @@ export function UsagePage() {
       return;
 
     const command = resolveUsageShortcut(event, keybindings);
+    if (pinned !== null && usageEscapeCloses(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      setPinned(null);
+      return;
+    }
     // Escape leaves the page like pressing its toggle shortcut again.
     if (command === "usage.open" || usageEscapeCloses(event)) {
       event.preventDefault();
@@ -445,7 +455,10 @@ export function UsagePage() {
           environments={environments}
           selectedEnvironments={selectedEnvironments}
           selectedEnvironmentIds={selectedEnvironmentIds}
-          onSelectionChange={setSelectedEnvironmentIds}
+          onSelectionChange={(ids) => {
+            setPinned(null);
+            setSelectedEnvironmentIds(ids);
+          }}
           showUsageStatus={!showingLimits}
           refreshing={refreshingUsage}
           isPartial={isPartial}
@@ -455,7 +468,10 @@ export function UsagePage() {
         />
         <UsageProviderFilter
           hiddenProviders={hiddenProviders}
-          onChange={(next) => updatePreferences({ hiddenProviders: next })}
+          onChange={(next) => {
+            setPinned(null);
+            updatePreferences({ hiddenProviders: next });
+          }}
         />
         {refreshButton}
       </div>
@@ -540,6 +556,8 @@ export function UsagePage() {
                 </div>
               ) : (
                 <UsageOverview
+                  pinned={pinned}
+                  setPinned={setPinned}
                   merged={merged}
                   shownWindow={shownWindow}
                   hour12={hour12}
@@ -589,6 +607,8 @@ export function UsagePage() {
 }
 
 function UsageOverview({
+  pinned,
+  setPinned,
   merged,
   shownWindow,
   hour12,
@@ -613,6 +633,8 @@ function UsageOverview({
   readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
   readonly refreshingUsage: boolean;
   readonly showChatGptSharing: boolean;
+  readonly pinned: UsageProviderKind | null;
+  readonly setPinned: (value: UsageProviderKind | null) => void;
   readonly onSelectModel: (key: string) => void;
 }) {
   const m = useMessages();
@@ -647,6 +669,8 @@ function UsageOverview({
         </p>
       ))}
       <UsageSummary
+        pinned={pinned}
+        setPinned={setPinned}
         merged={merged}
         metric={metric}
         shownWindow={shownWindow}

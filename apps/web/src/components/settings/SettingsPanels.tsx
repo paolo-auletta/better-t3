@@ -519,6 +519,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       ? [gt`Environment identification`]
       : []),
     ...(settings.language !== DEFAULT_UNIFIED_SETTINGS.language ? [gt`Language`] : []),
+    ...(!settings.usageDither ? [gt`Dither usage charts and bars`] : []),
     ...(settings.usageLimitsShowUsed ? [gt`Show usage consumed`] : []),
     ...(settings.timestampFormat !== DEFAULT_UNIFIED_SETTINGS.timestampFormat
       ? [gt`Time format`]
@@ -728,6 +729,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       effortDisplay: DEFAULT_UNIFIED_SETTINGS.effortDisplay,
       mathRenderingEnabled: DEFAULT_UNIFIED_SETTINGS.mathRenderingEnabled,
       language: DEFAULT_UNIFIED_SETTINGS.language,
+      usageDither: DEFAULT_UNIFIED_SETTINGS.usageDither,
       usageLimitsShowUsed: DEFAULT_UNIFIED_SETTINGS.usageLimitsShowUsed,
       timestampFormat: DEFAULT_UNIFIED_SETTINGS.timestampFormat,
       notificationMode: DEFAULT_UNIFIED_SETTINGS.notificationMode,
@@ -1202,6 +1204,31 @@ export function GeneralSettingsPanel() {
       </SettingsSection>
 
       <SettingsSection id="display" title={gt`Display`}>
+        <SettingsRow
+          {...setting("usage-dither")}
+          description={
+            <T>
+              Use a fine pixel pattern in Usage and thread details. Turn it off for smooth fills.
+            </T>
+          }
+          resetAction={
+            !settings.usageDither ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset usage chart style to default`}
+                onClick={() =>
+                  updateSettings({ usageDither: DEFAULT_UNIFIED_SETTINGS.usageDither })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.usageDither}
+              onCheckedChange={(usageDither) => updateSettings({ usageDither })}
+              aria-label={gt`Dither usage charts and bars`}
+            />
+          }
+        />
         <SettingsRow
           {...setting("usage-limits-show-used")}
           description={
