@@ -17,7 +17,7 @@ export interface DitherSeries {
   readonly base?: (x: number, columns: number) => number;
   /** 0 to 1. Dims a series without redrawing its shape. */
   readonly strength?: number;
-  /** Draws a dashed line along the top, at full strength. */
+  /** Dashes the line along the top, and draws it at full strength. */
   readonly dashed?: boolean;
 }
 
@@ -32,6 +32,8 @@ const SHORTEST_REACH = 0.3;
 const DASH = 3;
 const DASH_GAP = 2;
 const JUMP = 4;
+/** How strong dithered cells are under the line along their top. */
+const UNDER_LINE = 0.68;
 /** A smooth fill's opacity at its top and its base, light enough for the line along the top to show. */
 const SMOOTH = { top: 0.68, base: 0.43 } as const;
 /** In CSS pixels. */
@@ -133,9 +135,11 @@ export function createDitherPlot(
       };
       let edge: number | null = null;
       let walked = 0;
-      const dash = (column: number, row: number) => {
-        if (walked++ % (DASH + DASH_GAP) < DASH) paint(column, row, 1);
+      const line = (column: number, row: number) => {
+        if (!shape.dashed) paint(column, row, shape.strength);
+        else if (walked++ % (DASH + DASH_GAP) < DASH) paint(column, row, 1);
       };
+      let floor = 0;
       for (let column = 0; column < columns; column++) {
         const from = shape.base[column] ?? 0;
         const to = shape.top[column] ?? 0;
@@ -149,16 +153,20 @@ export function createDitherPlot(
         // A short fill is the end of a tall one, so small amounts stay solid.
         const reach = Math.max(top - base, rows * SHORTEST_REACH);
         for (let row = base; row < top; row++) {
-          paint(column, row, cellAlpha(top - 1 - row, reach, column, row) * shape.strength);
+          paint(
+            column,
+            row,
+            cellAlpha(top - 1 - row, reach, column, row) * shape.strength * UNDER_LINE,
+          );
         }
-        if (!shape.dashed) continue;
         // A drop is drawn on the taller column, so the line never leaves the fill.
         if (edge !== null) {
-          for (let row = edge - 1; row >= top; row--) dash(column - 1, row);
-          for (let row = edge; row < top - 1; row++) dash(column, row);
+          for (let row = edge - 1; row >= Math.max(top, floor); row--) line(column - 1, row);
+          for (let row = Math.max(edge, base); row < top - 1; row++) line(column, row);
         }
-        dash(column, top - 1);
+        line(column, top - 1);
         edge = top - 1;
+        floor = base;
       }
     });
     context.putImageData(image, 0, 0);
