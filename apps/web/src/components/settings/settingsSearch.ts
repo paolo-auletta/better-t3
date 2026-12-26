@@ -945,6 +945,12 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "usage-dither",
+    title: msg("Dither usage charts and bars"),
+    to: "/settings/general",
+    searchTerms: [msg("usage chart texture smooth solid meters thread details")],
+  },
+  {
     id: "usage-limits-show-used",
     title: msg("Show usage consumed"),
     to: "/settings/general",

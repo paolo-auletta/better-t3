@@ -3,7 +3,11 @@
 Track token usage, cache hit rates, estimated API-equivalent costs, and pooled subscription quotas across all connected environments.
 
 - **Open Usage**: Click **Usage** in the sidebar, press `mod+u` (web/desktop outside terminals), or pick **Usage** on mobile.
-- **Quick shortcuts** (web/desktop on Usage): `C` (Cost), `T` (Tokens), `L` (Limits), `mod+Shift+1/2/3/4` (24h / 7d / 30d / 90d), `Esc` (back).
+- **Quick shortcuts** (web/desktop on Usage): `C` (Cost), `T` (Tokens), `L` (Limits), `mod+Shift+←/→` (previous / next tab), `1/2/3/4` (24h / 7d / 30d / 90d), `Esc` (back).
+
+On web and desktop, open the period picker on Cost or Tokens to choose a custom range. Pick two dates in either order, or pick the same date twice for an hourly view. Press `Esc` to cancel.
+
+On web and desktop, the chart shows how each period splits between providers (**Share**) or what it adds up to (**Amount**). Click a provider beside it to pin it, then click again or press `Esc` to release it. For smooth fills, turn off **Dither usage charts and bars** in **Settings → General → Display**. This also changes the meters in thread details.
 
 ## Understand your usage
 
@@ -58,6 +62,7 @@ t3 usage cost --since 2026-09-01 --until 2026-09-26
 
 **Usage → Limits** pools subscription quotas per provider across connected environments and hubs (deduplicating the same account signed in on multiple machines).
 
+- **Simple or Detailed** (web/desktop): **Simple** says whether each provider lasts at your current pace, beside what every account has left. **Detailed** adds charts of past and expected use, and the menu then also sets the limit, the burn rate and the future usage they assume.
 - **In chat**: Run `/usage-limits` in the composer to view the current model's snapshot without running the agent, or enable **Settings → Appearance → Thread details → Usage limits** (web/desktop). Drag the grip at an item's left edge to move it on the thread details card.
 - **Reset credits**: Click an account segment/row to inspect plan details and redeem banked Codex/Claude reset credits via **Use reset** (Claude resets unavailable on macOS Keychain logins).
 - **Provider notes**:
