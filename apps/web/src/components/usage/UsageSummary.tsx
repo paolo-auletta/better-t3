@@ -20,7 +20,6 @@ import { LOGO_IS_CHART_KEY, PROVIDER_PRESENTATION, rankProvidersByMetric } from 
 export function UsageSummary({
   pinned,
   setPinned,
-  simple = false,
   chartView,
   onChartViewChange,
   merged,
@@ -37,10 +36,8 @@ export function UsageSummary({
 }: {
   readonly pinned: UsageProviderKind | null;
   readonly setPinned: (value: UsageProviderKind | null) => void;
-  /** Only what each provider would cost, without sessions, shares or savings. */
-  readonly simple?: boolean;
   readonly chartView: UsageChartView;
-  readonly onChartViewChange?: ((view: UsageChartView) => void) | undefined;
+  readonly onChartViewChange: (view: UsageChartView) => void;
   readonly merged: MergedUsage;
   readonly metric: UsageChartMetric;
   readonly shownWindow: UsageSummaryInput;
@@ -88,14 +85,10 @@ export function UsageSummary({
               : formatTokens(merged.totalTokens, locale)}
           </p>
           <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-            {simple ? (
-              gt`At API prices, not your bill`
-            ) : (
-              <span>
-                <span className={figureClass(loading)}>{sessionsLabel(merged.sessions)}</span>
-                {metric === "cost" && `, ${gt`API estimate`}`}
-              </span>
-            )}
+            <span>
+              <span className={figureClass(loading)}>{sessionsLabel(merged.sessions)}</span>
+              {metric === "cost" && `, ${gt`API estimate`}`}
+            </span>
             {metric === "cost" && merged.costQuality.unpricedShare > 0 && (
               <Popover>
                 <PopoverTrigger
@@ -113,24 +106,22 @@ export function UsageSummary({
               </Popover>
             )}
           </p>
-          {simple ? null : (
-            <p className={cn("flex text-xs", figureClass(loading))}>
-              <Popover>
-                <PopoverTrigger
-                  openOnHover
-                  nativeButton={false}
-                  render={
-                    <span className="-mx-1 cursor-default rounded-xs px-1 text-muted-foreground tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset" />
-                  }
-                >
-                  {gt`Cache savings`} {formatCacheSavings(merged.costQuality, m, locale)}
-                </PopoverTrigger>
-                <PopoverPopup side="bottom" tooltipStyle>
-                  {gt`Saved by cached input, at API prices`}
-                </PopoverPopup>
-              </Popover>
-            </p>
-          )}
+          <p className={cn("flex text-xs", figureClass(loading))}>
+            <Popover>
+              <PopoverTrigger
+                openOnHover
+                nativeButton={false}
+                render={
+                  <span className="-mx-1 cursor-default rounded-xs px-1 text-muted-foreground tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset" />
+                }
+              >
+                {gt`Cache savings`} {formatCacheSavings(merged.costQuality, m, locale)}
+              </PopoverTrigger>
+              <PopoverPopup side="bottom" tooltipStyle>
+                {gt`Saved by cached input, at API prices`}
+              </PopoverPopup>
+            </Popover>
+          </p>
         </div>
 
         {showChatGptSharing ? (
@@ -209,16 +200,12 @@ export function UsageSummary({
                         ? formatUsd(totals?.costUsd ?? 0, locale)
                         : formatTokens(totals?.totalTokens ?? 0, locale)}
                   </span>
-                  {simple ? null : (
-                    <>
-                      <span className={cn("col-start-2", detailClass)}>
-                        {sessionsLabel(totals?.sessions ?? 0)}
-                      </span>
-                      <span className={cn("text-end", detailClass)}>
-                        {formatPercent(share, undefined, locale)}
-                      </span>
-                    </>
-                  )}
+                  <span className={cn("col-start-2", detailClass)}>
+                    {sessionsLabel(totals?.sessions ?? 0)}
+                  </span>
+                  <span className={cn("text-end", detailClass)}>
+                    {formatPercent(share, undefined, locale)}
+                  </span>
                 </button>
               </li>
             );
@@ -231,7 +218,7 @@ export function UsageSummary({
         <UsageProviderChart
           providers={rankedProviders}
           view={chartView}
-          {...(onChartViewChange ? { onViewChange: onChartViewChange } : {})}
+          onViewChange={onChartViewChange}
           highlighted={highlighted}
           loadingProviders={
             new Set(activeProviders.filter((provider) => loadingProviders.has(provider)))

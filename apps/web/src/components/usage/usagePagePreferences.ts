@@ -11,8 +11,8 @@ const UsageLimitsViewSchema = Schema.Struct({
   future: Schema.Literals(["same", "double", "half", "none"]),
 });
 const UsagePagePreferencesSchema = Schema.Struct({
-  /** Missing is simple. */
-  detail: Schema.optional(Schema.Literals(["simple", "detailed"])),
+  /** How much Limits shows. Missing is simple. */
+  limitsDetail: Schema.optional(Schema.Literals(["simple", "detailed"])),
   metric: Schema.Literals(["cost", "tokens", "limits"]),
   windowDays: Schema.Literals([1, 7, 30, 90]),
   hiddenProviders: Schema.optional(Schema.Array(UsageProviderKind)),
@@ -20,7 +20,7 @@ const UsagePagePreferencesSchema = Schema.Struct({
   limits: Schema.optional(UsageLimitsViewSchema),
 });
 export type UsagePagePreferences = typeof UsagePagePreferencesSchema.Type;
-export type UsageDetail = NonNullable<UsagePagePreferences["detail"]>;
+export type UsageLimitsDetail = NonNullable<UsagePagePreferences["limitsDetail"]>;
 export type UsageChartView = NonNullable<UsagePagePreferences["chartView"]>;
 export type UsageLimitsView = typeof UsageLimitsViewSchema.Type;
 

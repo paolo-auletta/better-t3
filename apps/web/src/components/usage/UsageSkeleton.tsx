@@ -8,7 +8,8 @@ const PROVIDER_ROWS = [0, 1];
 const MODEL_ROWS = [0, 1, 2, 3, 4, 5];
 
 /** The page's own grid and heights, so nothing moves when the figures arrive. */
-export function UsageSkeleton({ simple = false }: { readonly simple?: boolean }) {
+export function UsageSkeleton() {
+  const gt = useGT();
   return (
     <div className="flex flex-col gap-10">
       <section className={cn(USAGE_GRID, "gap-y-8")}>
@@ -18,15 +19,13 @@ export function UsageSkeleton({ simple = false }: { readonly simple?: boolean })
             <span className="flex h-4 items-center">
               <Skeleton className="h-3 w-40" />
             </span>
-            {simple ? null : (
-              <span className="flex h-4 items-center">
-                <Skeleton className="h-3 w-44" />
-              </span>
-            )}
+            <span className="flex h-4 items-center">
+              <Skeleton className="h-3 w-44" />
+            </span>
           </div>
           <div className="flex flex-col @4xl/usage-page:mt-auto @4xl/usage-page:mb-2">
             {PROVIDER_ROWS.map((row) => (
-              <div key={row} className={cn("flex items-center gap-2", simple ? "h-11" : "h-15.5")}>
+              <div key={row} className="flex h-15.5 items-center gap-2">
                 <Skeleton shape="pill" className="size-4" />
                 <Skeleton className="h-3.5 w-24" />
                 <Skeleton className="ms-auto h-3.5 w-18" />
@@ -38,15 +37,7 @@ export function UsageSkeleton({ simple = false }: { readonly simple?: boolean })
           <Skeleton className="h-52" />
         </div>
       </section>
-      {simple ? null : <DetailSkeleton />}
-    </div>
-  );
-}
 
-function DetailSkeleton() {
-  const gt = useGT();
-  return (
-    <>
       <section className="flex flex-col gap-8">
         {/* On a narrow page the two legends wrap to three lines and two. */}
         {[
@@ -89,6 +80,6 @@ function DetailSkeleton() {
           ))}
         </div>
       </section>
-    </>
+    </div>
   );
 }

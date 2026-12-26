@@ -20,7 +20,8 @@ import {
   MenuTrigger,
 } from "../ui/menu";
 import type { LimitPresentations } from "./UsageLimitAccount";
-import type { UsageLimitsView } from "./usagePagePreferences";
+import { Toggle, ToggleGroup } from "../ui/toggle-group";
+import type { UsageLimitsDetail, UsageLimitsView } from "./usagePagePreferences";
 
 const ALL = "all";
 const WINDOWS = ["weekly", "session"] as const;
@@ -116,6 +117,33 @@ export function useFutureUsageLabels(): Record<UsageLimitsView["future"], string
   };
 }
 
+/** Whether Limits says what is left in a sentence, or draws and forecasts it. */
+export function LimitDetailSwitch({
+  detail,
+  onDetailChange,
+}: {
+  readonly detail: UsageLimitsDetail;
+  readonly onDetailChange: (detail: UsageLimitsDetail) => void;
+}) {
+  const gt = useGT();
+  return (
+    <ToggleGroup
+      className="flex-1 @xl/usage-page:flex-none"
+      aria-label={gt`Limits view`}
+      variant="segmented"
+      size="toolbar"
+      value={[detail]}
+      onValueChange={(next) => {
+        const value = next[0];
+        if (value === "simple" || value === "detailed") onDetailChange(value);
+      }}
+    >
+      <Toggle value="simple" className="flex-1 @xl/usage-page:flex-none">{gt`Simple`}</Toggle>
+      <Toggle value="detailed" className="flex-1 @xl/usage-page:flex-none">{gt`Detailed`}</Toggle>
+    </ToggleGroup>
+  );
+}
+
 /** Stands where the other tabs pick their period. */
 export function LimitWindowMenu({ view, onViewChange }: LimitViewProps) {
   const gt = useGT();
@@ -168,7 +196,7 @@ export function LimitChartMenu({ view, onViewChange }: LimitViewProps) {
         className="min-w-0"
       >
         <SlidersHorizontalIcon aria-hidden className="size-4" />
-        <span className="hidden min-w-0 truncate @5xl/usage-page:inline">{label}</span>
+        <span className="hidden min-w-0 truncate @7xl/usage-page:inline">{label}</span>
         <ChevronDownIcon aria-hidden className="size-3 shrink-0 text-muted-foreground/70" />
       </MenuTrigger>
       <MenuPopup align="end">

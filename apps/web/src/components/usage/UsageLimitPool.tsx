@@ -352,7 +352,7 @@ export function SimpleLimitPool({
   return (
     <section
       aria-label={name}
-      className={cn(USAGE_GRID, "border-t border-border/60 py-4 last:border-b")}
+      className={cn(USAGE_GRID, "py-5 not-first:border-t not-first:border-border/60 first:pt-0")}
     >
       <div className="flex min-w-0 items-start gap-2 py-1">
         <ProviderInstanceIcon
