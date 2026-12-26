@@ -163,9 +163,9 @@ export function UsageLimitChart({
   });
 
   return (
-    <div className="flex flex-col gap-2 text-xs text-muted-foreground tabular-nums">
-      <div className="flex gap-2 pt-6">
-        <div aria-hidden className="relative h-56 w-12 shrink-0 text-2xs">
+    <div className="flex flex-col gap-1 text-xs text-muted-foreground tabular-nums">
+      <div className="flex gap-2">
+        <div aria-hidden className="relative h-64 w-12 shrink-0 text-2xs">
           {[1, 0.5, 0].map((share) => (
             <span
               key={share}
@@ -205,10 +205,10 @@ export function UsageLimitChart({
           <UsageDitherPlot series={series} version={version} />
           <div aria-hidden className="pointer-events-none absolute inset-0">
             <div
-              className="absolute -top-1.5 -bottom-1.5 w-px -translate-x-1/2 bg-foreground/45"
+              className="absolute top-0 -bottom-1.5 w-px -translate-x-1/2 bg-foreground/45"
               style={{ left: `${x(now) * 100}%` }}
             >
-              <span className="absolute bottom-full left-1/2 -translate-x-1/2 pb-0.5">
+              <span className="absolute top-1 left-1.5 rounded-md bg-background/90 px-1">
                 {gt`Now`}
               </span>
             </div>
@@ -296,7 +296,7 @@ export function UsageLimitChart({
       </div>
       <div aria-hidden className="relative ms-14 h-4 text-2xs">
         {ticks.map(({ at, labelAt, label }, index) =>
-          x(labelAt) < 0.02 || x(labelAt) > 0.98 ? null : (
+          x(labelAt) < 0.02 || x(labelAt) > 0.96 ? null : (
             <span
               key={at}
               className={cn(

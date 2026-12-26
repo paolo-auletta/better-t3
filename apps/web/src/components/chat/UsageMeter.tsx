@@ -5,41 +5,31 @@ import { cn } from "~/lib/utils";
 /** How far a bar fades, in cells. A wide one fades longer, so its start never runs flat. */
 const REACH = { bar: 144, wide: 320 } as const;
 const ROWS = 8;
-const TILE = 8;
+/** Longer than any bar, so one image draws the whole fill and nothing meets halfway. */
+const LENGTH = 1024;
 /** Drawn above its size, so cells stay square on dense displays. */
 const SCALE = 4;
 
 const masks = new Map<number, string>();
 
-/**
- * The end of a bar and the sparse tile that runs on behind it. Anchored to the end, a short bar is
- * the solid part of a long one. One image serves every bar at any width.
- */
-function ditherMask(cells: number) {
-  const known = masks.get(cells);
+/** Anchored to the end, a short bar is the solid part of a long one, and one image serves them all. */
+function ditherMask(reach: number) {
+  const known = masks.get(reach);
   if (known !== undefined) return known;
-  const paint = (columns: number, distanceAt: (column: number) => number) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = columns * SCALE;
-    canvas.height = ROWS * SCALE;
-    const context = canvas.getContext("2d");
-    if (!context) return null;
-    for (let column = 0; column < columns; column++)
+  const canvas = document.createElement("canvas");
+  canvas.width = LENGTH * SCALE;
+  canvas.height = ROWS * SCALE;
+  const context = canvas.getContext("2d");
+  if (context)
+    for (let column = 0; column < LENGTH; column++)
       for (let row = 0; row < ROWS; row++) {
-        context.globalAlpha = cellAlpha(distanceAt(column), cells, row, column);
+        context.globalAlpha = cellAlpha(LENGTH - 1 - column, reach, row, column);
         context.fillRect(column * SCALE, row * SCALE, SCALE, SCALE);
       }
-    return `url("${canvas.toDataURL()}")`;
-  };
-  const end = paint(cells, (column) => cells - 1 - column);
-  const rest = paint(TILE, () => cells);
-  const height = `${ROWS * DITHER_CELL}px`;
-  const reach = `${cells * DITHER_CELL}px`;
-  const mask =
-    end && rest
-      ? `${end} right top / ${reach} ${height} repeat-y, ${rest} right ${reach} top / ${TILE * DITHER_CELL}px ${height}`
-      : "";
-  masks.set(cells, mask);
+  const mask = context
+    ? `url("${canvas.toDataURL()}") right top / ${LENGTH * DITHER_CELL}px ${ROWS * DITHER_CELL}px repeat-y`
+    : "";
+  masks.set(reach, mask);
   return mask;
 }
 

@@ -318,6 +318,7 @@ function UsageChartTooltip({
   column,
   providers,
   loadingProviders,
+  pointed,
   format,
 }: {
   readonly tooltipRef: React.Ref<HTMLDivElement>;
@@ -325,6 +326,8 @@ function UsageChartTooltip({
   readonly column: DayColumn | undefined;
   readonly providers: readonly UsageProviderKind[];
   readonly loadingProviders: ReadonlySet<UsageProviderKind>;
+  /** The band under the pointer. Its row stands out, as the tooltip can cover its name. */
+  readonly pointed: UsageProviderKind | null;
   readonly format: (value: number) => string;
 }) {
   const locale = useLocale();
@@ -344,7 +347,13 @@ function UsageChartTooltip({
       {providers.map((provider) => {
         const { label: providerLabel, driverKind } = PROVIDER_PRESENTATION[provider];
         return (
-          <div key={provider} className="flex items-center justify-between gap-3">
+          <div
+            key={provider}
+            className={cn(
+              "flex items-center justify-between gap-3",
+              pointed !== null && pointed !== provider && "opacity-50",
+            )}
+          >
             <span className="flex items-center gap-1.5 text-foreground">
               <ProviderInstanceIcon
                 driverKind={driverKind}
@@ -400,6 +409,7 @@ function UsageChartPlot({
   columns,
   providers,
   loadingProviders,
+  pointed,
   format,
   formatTooltipPeriod,
   children,
@@ -408,6 +418,7 @@ function UsageChartPlot({
   readonly columns: readonly DayColumn[];
   readonly providers: readonly UsageProviderKind[];
   readonly loadingProviders: ReadonlySet<UsageProviderKind>;
+  readonly pointed: UsageProviderKind | null;
   readonly format: (value: number) => string;
   readonly formatTooltipPeriod: (period: string) => string;
   readonly children: React.ReactNode;
@@ -476,7 +487,7 @@ function UsageChartPlot({
   return (
     <div
       ref={plotRef}
-      className="group/plot relative flex min-w-0 flex-1 flex-col gap-4"
+      className="relative flex min-w-0 flex-1 flex-col gap-4"
       style={
         hover === null || hoverIndex === null
           ? undefined
@@ -496,6 +507,7 @@ function UsageChartPlot({
           column={columns[hoverIndex]}
           providers={providers}
           loadingProviders={loadingProviders}
+          pointed={pointed}
           format={format}
         />
       )}
@@ -545,6 +557,7 @@ export function UsageProviderChart({
   const gt = useGT();
   const locale = useLocale();
   const m = useMessages();
+  const [pointed, setPointed] = useState<UsageProviderKind | null>(null);
   const periods = resolution === "hour" ? hours : days;
   const totals: readonly (DailyTotals | HourlyTotals)[] = resolution === "hour" ? hourly : daily;
   const byPeriod = new Map(
@@ -580,6 +593,14 @@ export function UsageProviderChart({
   const strip = stacked.find((entry) => entry.provider === highlighted);
   const stripValues = strip?.values ?? totalValues;
   const stripPeak = Math.max(...stripValues, 0);
+  const series = buildSeries(view, stacked, totalValues, scale.max);
+  const pointAt = (event: React.MouseEvent<HTMLDivElement>) => {
+    const { left, bottom, width, height } = event.currentTarget.getBoundingClientRect();
+    const x = (event.clientX - left) / width;
+    const level = (bottom - event.clientY) / height;
+    const band = series.findIndex((entry) => level < entry.top(x, width));
+    setPointed(stacked[band]?.provider ?? null);
+  };
   const version = JSON.stringify([view, metric, periods, stacked, scale.max, highlighted]);
 
   const format = (value: number) =>
@@ -653,10 +674,15 @@ export function UsageProviderChart({
           columns={columns}
           providers={providers}
           loadingProviders={loadingProviders}
+          pointed={pointed}
           format={format}
           formatTooltipPeriod={formatTooltipPeriod}
         >
-          <div className="relative min-h-0 flex-1">
+          <div
+            className="relative min-h-0 flex-1"
+            onMouseMove={view === "share" ? pointAt : undefined}
+            onMouseLeave={() => setPointed(null)}
+          >
             {view === "daily"
               ? scale.ticks.map((tick) => (
                   <div
@@ -670,7 +696,7 @@ export function UsageProviderChart({
             <Focusable>
               <UsageDitherPlot
                 version={version}
-                series={buildSeries(view, stacked, totalValues, scale.max).map((entry, index) => ({
+                series={series.map((entry, index) => ({
                   ...entry,
                   strength: strength(stacked[index]!),
                 }))}
@@ -683,8 +709,7 @@ export function UsageProviderChart({
                     aria-hidden
                     className={cn(
                       "pointer-events-none absolute hidden -translate-1/2 items-center gap-1.5 rounded-md bg-background/90 px-1.5 py-1 text-2xs whitespace-nowrap text-foreground opacity-0 transition-opacity @xl/usage-chart:flex",
-                      (highlighted === null || highlighted === provider) &&
-                        "group-hover/plot:opacity-100",
+                      pointed === provider && "opacity-100",
                     )}
                     style={{ left: `${x * 100}%`, top: `${y * 100}%` }}
                   >

@@ -11,19 +11,21 @@ import { providerClients } from "../settings/providerDriverMeta";
 import { Button } from "../ui/button";
 import {
   Menu,
+  MenuGroup,
+  MenuGroupLabel,
   MenuPopup,
   MenuRadioGroup,
   MenuRadioItem,
   MenuSeparator,
   MenuTrigger,
 } from "../ui/menu";
-import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import type { LimitPresentations } from "./UsageLimitAccount";
 import type { UsageLimitsView } from "./usagePagePreferences";
 
 const ALL = "all";
 const BURN_HOURS = [1, 3, 6, 24] as const;
+const FUTURES = ["same", "double", "half", "none"] as const;
 
 /** Takes the provider filter's place on Limits: one provider or all, each with its accounts. */
 export function LimitProviderFilter({
@@ -112,10 +114,9 @@ export function LimitControls({
     half: gt`Half as much`,
     none: gt`No usage`,
   };
-  const isFuture = (value: string | null): value is UsageLimitsView["future"] =>
-    value !== null && value in future;
+  const hoursLabel = (hours: number) => gt`${{ hours }}h`;
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+    <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-2">
       <ToggleGroup
         aria-label={gt`Chart`}
         value={[view.chart]}
@@ -126,45 +127,50 @@ export function LimitControls({
         <Toggle value="remaining">{gt`Remaining`}</Toggle>
         <Toggle value="rate">{gt`Drain rate`}</Toggle>
       </ToggleGroup>
-      <div className="flex items-center gap-2">
-        <span aria-hidden className="whitespace-nowrap">{gt`Burn rate`}</span>
-        <ToggleGroup
-          aria-label={gt`Hours the burn rate averages over`}
-          value={[String(view.burnHours)]}
-          onValueChange={([value]) => {
-            const burnHours = BURN_HOURS.find((hours) => String(hours) === value);
-            if (burnHours) onViewChange({ ...view, burnHours });
-          }}
-        >
-          {BURN_HOURS.map((hours) => (
-            <Toggle key={hours} value={String(hours)}>
-              {gt`${{ hours }}h`}
-            </Toggle>
-          ))}
-        </ToggleGroup>
-      </div>
-      <div className="flex items-center gap-2">
-        <span aria-hidden className="whitespace-nowrap">{gt`Future usage`}</span>
-        <Select
-          value={view.future}
-          onValueChange={(value) => {
-            if (isFuture(value)) onViewChange({ ...view, future: value });
-          }}
-        >
-          <SelectTrigger aria-label={gt`Future usage`} size="compact">
-            <SelectValue>{future[view.future]}</SelectValue>
-          </SelectTrigger>
-          <SelectPopup>
-            {Object.entries(future).map(([value, label]) => (
-              <SelectItem key={value} value={value} label={label}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectPopup>
-        </Select>
-      </div>
+      <Menu>
+        <MenuTrigger render={<Button variant="outline" size="compact" />} className="ms-auto">
+          <span className="text-muted-foreground">{gt`Forecast`}</span>
+          <span className="hidden @6xl/usage-page:inline">
+            {hoursLabel(view.burnHours)}, {future[view.future]}
+          </span>
+          <ChevronDownIcon aria-hidden className="size-3 shrink-0 text-muted-foreground/70" />
+        </MenuTrigger>
+        <MenuPopup align="end">
+          <MenuGroup>
+            <MenuGroupLabel>{gt`Burn rate`}</MenuGroupLabel>
+            <MenuRadioGroup
+              aria-label={gt`Hours the burn rate averages over`}
+              value={view.burnHours}
+              onValueChange={(burnHours: UsageLimitsView["burnHours"]) =>
+                onViewChange({ ...view, burnHours })
+              }
+            >
+              {BURN_HOURS.map((hours) => (
+                <MenuRadioItem key={hours} value={hours}>
+                  {hoursLabel(hours)}
+                </MenuRadioItem>
+              ))}
+            </MenuRadioGroup>
+          </MenuGroup>
+          <MenuSeparator />
+          <MenuGroup>
+            <MenuGroupLabel>{gt`Future usage`}</MenuGroupLabel>
+            <MenuRadioGroup
+              value={view.future}
+              onValueChange={(value: UsageLimitsView["future"]) =>
+                onViewChange({ ...view, future: value })
+              }
+            >
+              {FUTURES.map((value) => (
+                <MenuRadioItem key={value} value={value}>
+                  {future[value]}
+                </MenuRadioItem>
+              ))}
+            </MenuRadioGroup>
+          </MenuGroup>
+        </MenuPopup>
+      </Menu>
       <ToggleGroup
-        className="@2xl/usage-page:ms-auto"
         aria-label={gt`Limit`}
         value={[view.window]}
         onValueChange={([window]) => {

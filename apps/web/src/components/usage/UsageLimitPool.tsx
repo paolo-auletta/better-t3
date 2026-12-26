@@ -84,7 +84,7 @@ function Figures({
   const formatMoment = useMomentFormat(now);
   const { emptyAt, nextReset, burnPerHour } = forecast;
   return (
-    <dl className="flex flex-col divide-y divide-border/60 @4xl/usage-page:mt-auto @4xl/usage-page:mb-4">
+    <dl className="flex flex-col divide-y divide-border/60 @4xl/usage-page:mt-auto @4xl/usage-page:mb-3">
       <Figure label={gt`Runs out`}>
         {emptyAt === null ? (
           isIdle ? (
@@ -197,6 +197,7 @@ export function UsageLimitPool({
   usage,
   now,
   aside,
+  controls,
 }: {
   readonly pool: LimitPool;
   readonly view: UsageLimitsView;
@@ -204,6 +205,8 @@ export function UsageLimitPool({
   readonly usage: readonly UsageSpan[];
   readonly now: number;
   readonly aside?: ReactNode;
+  /** Stand above the chart, where the other tabs keep theirs. */
+  readonly controls?: ReactNode;
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const historyOf = useLimitHistory();
@@ -238,23 +241,13 @@ export function UsageLimitPool({
   return (
     <section
       aria-label={name}
-      className={cn(USAGE_GRID, "gap-y-6 not-first:border-t not-first:pt-8")}
+      className={cn(USAGE_GRID, "gap-y-8 not-first:border-t not-first:pt-8")}
     >
       <div className="flex min-w-0 flex-col gap-4">
-        <h2 className="flex items-center gap-2 text-sm font-medium text-foreground">
-          <ProviderInstanceIcon
-            driverKind={pool.driver}
-            displayName={name}
-            iconClassName="size-4"
-          />
-          {name}
-          {aside}
-        </h2>
-        <div className="flex flex-col gap-1.5">
-          <p className="text-4xl leading-none font-semibold text-foreground tabular-nums">
-            {headline}%
-          </p>
-          <p className="text-xs text-muted-foreground tabular-nums">
+        {/* Raised by its line's empty top, as on the other tabs. */}
+        <div className="-mt-1 flex flex-col gap-1">
+          <p className="flex items-baseline gap-2 text-sm text-muted-foreground tabular-nums">
+            <span className="text-4xl leading-none font-semibold text-foreground">{headline}%</span>
             {showUsed
               ? count > 1
                 ? gt`used of ${{ capacity }}%`
@@ -262,7 +255,18 @@ export function UsageLimitPool({
               : count > 1
                 ? gt`left of ${{ capacity }}%`
                 : gt`left`}
-            {`, ${main.label}`}
+          </p>
+          <h2 className="flex items-center gap-2 text-sm font-medium text-foreground">
+            <ProviderInstanceIcon
+              driverKind={pool.driver}
+              displayName={name}
+              iconClassName="size-4"
+            />
+            {name}
+            {aside}
+          </h2>
+          <p className="text-xs text-muted-foreground tabular-nums">
+            {main.label}
             {count > 1
               ? `, ${gt`${plural(
                   { count },
@@ -283,6 +287,7 @@ export function UsageLimitPool({
       </div>
       {/* Moved into the gap so the plot, not its axis labels, starts on the shared line. */}
       <div className="min-w-0 @4xl/usage-page:-ms-14">
+        {controls ? <div className="ms-14 mb-4">{controls}</div> : null}
         <UsageLimitChart
           forecast={forecast}
           accounts={main.members.map(({ account }) => account)}

@@ -147,17 +147,21 @@ export function UsageLimitsPooled({
       <SegmentPopoverContext value={segmentPopover}>
         {pools.length > 0 ? (
           <div className="flex flex-col gap-4">
-            {onViewChange ? <LimitControls view={view} onViewChange={onViewChange} /> : null}
-            <div className="mt-4 flex flex-col gap-8">
+            <div className="flex flex-col gap-8">
               {pools
                 .filter(({ driver }) => selected === null || driver === selected)
-                .map((pool) => (
+                .map((pool, index) => (
                   <UsageLimitPool
                     key={pool.driver}
                     pool={pool}
                     view={view}
                     usage={usage.get(pool.driver) ?? []}
                     now={now}
+                    controls={
+                      index === 0 && onViewChange ? (
+                        <LimitControls view={view} onViewChange={onViewChange} />
+                      ) : null
+                    }
                     aside={externalLinks
                       .filter((link) => link.driver === pool.driver)
                       .map((link) => (
