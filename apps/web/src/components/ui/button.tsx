@@ -75,10 +75,10 @@ const buttonVariants = cva(
         "media-close":
           "[--control-icon-color:currentColor] border-transparent bg-black/65 text-white shadow-sm ring-1 ring-white/20 [:hover,[data-pressed]]:bg-black/80 focus-visible:ring-white",
         "media-navigation": [mediaActionClassName, "absolute top-1/2 z-20 -translate-y-1/2"],
-        // A frosted pill on the always-dark still frame of media that cannot be shown, in either theme.
+        // A frosted pill on the still frame of media that cannot be shown, in that frame's ink.
         // `!` keeps chat-markdown link color and hover underline off a rendered `<a>`.
         "media-still":
-          "[--control-icon-color:currentColor] rounded-full border-transparent bg-white/8 px-2.5 bg-none! text-white/80! ring-1 ring-white/12 ring-inset backdrop-blur-md before:rounded-full focus-visible:ring-white focus-visible:ring-offset-transparent [:hover,[data-pressed]]:bg-white/14 [:hover,[data-pressed]]:text-white! [:hover,[data-pressed]]:ring-white/20",
+          "[--control-icon-color:currentColor] rounded-full border-transparent bg-(--media-still-ink)/8 px-2.5 bg-none! text-(--media-still-ink)/80! ring-1 ring-(--media-still-ink)/12 ring-inset backdrop-blur-md before:rounded-full focus-visible:ring-(--media-still-ink) focus-visible:ring-offset-transparent [:hover,[data-pressed]]:bg-(--media-still-ink)/14 [:hover,[data-pressed]]:text-(--media-still-ink)! [:hover,[data-pressed]]:ring-(--media-still-ink)/20",
         outline:
           "[--control-icon-color:var(--contrast-muted-foreground)] border-input bg-popover not-dark:bg-clip-padding text-foreground shadow-xs/5 not-disabled:not-active:not-data-pressed:before:shadow-[0_1px_--theme(--color-black/4%)] dark:bg-input/32 dark:not-disabled:before:shadow-[0_-1px_--theme(--color-white/2%)] dark:not-disabled:not-active:not-data-pressed:before:shadow-[0_-1px_--theme(--color-white/6%)] [:disabled,:active,[data-pressed]]:shadow-none [:hover,[data-pressed]]:bg-accent/50 dark:[:hover,[data-pressed]]:bg-input/64",
         overlay: "border-transparent bg-black/70 text-white/65 [:hover,[data-pressed]]:bg-black/90",
