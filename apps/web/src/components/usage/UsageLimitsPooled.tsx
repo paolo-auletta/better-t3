@@ -157,6 +157,7 @@ export function UsageLimitsPooled({
                     view={view}
                     usage={usage.get(pool.driver) ?? []}
                     now={now}
+                    onViewChange={onViewChange}
                     controls={
                       index === 0 && onViewChange ? (
                         <LimitControls view={view} onViewChange={onViewChange} />

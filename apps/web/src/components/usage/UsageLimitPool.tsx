@@ -8,7 +8,7 @@ import {
   usageLimitDisplayPercent,
 } from "@t3tools/shared/usageLimits";
 import { cursorUsageWindowDetails, formatDuration } from "@t3tools/shared/usageLimitsCopy";
-import { part, plural, useGT, useLocale, useMessages } from "gt-react";
+import { useGT, useLocale, useMessages } from "gt-react";
 import type { ReactNode } from "react";
 
 import { useClientSettings } from "../../hooks/useSettings";
@@ -17,6 +17,7 @@ import { useLimitHistory } from "../../state/limitHistory";
 import { UsageMeter } from "../chat/UsageMeter";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { providerClients } from "../settings/providerDriverMeta";
+import { BurnHoursMenu, FutureUsageMenu } from "./UsageLimitControls";
 import { AccountName, CreditCount, LimitTrigger } from "./UsageLimitAccount";
 import { formatRate, UsageLimitChart, useMomentFormat } from "./UsageLimitChart";
 import { barColor } from "./UsageLimits";
@@ -29,7 +30,7 @@ const DAY = 24 * HOUR;
 /** How much of the past and the future a window of each kind is worth looking at. */
 const RANGE: Record<LimitPoolWindow["kind"], { readonly back: number; readonly ahead: number }> = {
   session: { back: 12 * HOUR, ahead: 18 * HOUR },
-  weekly: { back: 4 * DAY, ahead: 7 * DAY },
+  weekly: { back: 3 * DAY, ahead: 7 * DAY },
   monthly: { back: 14 * DAY, ahead: 30 * DAY },
   other: { back: 4 * DAY, ahead: 7 * DAY },
 };
@@ -59,10 +60,21 @@ function mainWindow(pool: LimitPool, wanted: UsageLimitsView["window"]) {
   return undefined;
 }
 
-function Figure({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+function Figure({
+  label,
+  detail,
+  children,
+}: {
+  readonly label: string;
+  readonly detail?: ReactNode;
+  readonly children: ReactNode;
+}) {
   return (
     <div className="flex items-baseline justify-between gap-4 py-2">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dt className="flex items-baseline gap-1.5 text-xs text-muted-foreground">
+        {label}
+        {detail}
+      </dt>
       <dd className="text-end text-sm font-medium text-foreground tabular-nums">{children}</dd>
     </div>
   );
@@ -72,17 +84,20 @@ function Figures({
   forecast,
   until,
   now,
-  isIdle,
+  view,
+  onViewChange,
 }: {
   readonly forecast: LimitForecast;
   readonly until: number;
   readonly now: number;
-  readonly isIdle: boolean;
+  readonly view: UsageLimitsView;
+  readonly onViewChange?: ((view: UsageLimitsView) => void) | undefined;
 }) {
   const gt = useGT();
   const locale = useLocale();
   const formatMoment = useMomentFormat(now);
   const { emptyAt, nextReset, burnPerHour } = forecast;
+  const isIdle = burnPerHour === 0 || view.future === "none";
   return (
     <dl className="flex flex-col divide-y divide-border/60 @4xl/usage-page:mt-auto @4xl/usage-page:mb-3">
       <Figure label={gt`Runs out`}>
@@ -104,12 +119,30 @@ function Figures({
           <span className="font-normal">{formatMoment(nextReset.at)}</span>
         </Figure>
       ) : null}
-      <Figure label={gt`Burn rate`}>{gt`${{ rate: formatRate(burnPerHour, locale) }}%/h`}</Figure>
+      <Figure
+        label={gt`Burn rate`}
+        detail={onViewChange ? <BurnHoursMenu view={view} onViewChange={onViewChange} /> : null}
+      >
+        {gt`${{ rate: formatRate(burnPerHour, locale) }}%/h`}
+      </Figure>
+      {onViewChange ? (
+        <Figure label={gt`Future usage`}>
+          <FutureUsageMenu view={view} onViewChange={onViewChange} />
+        </Figure>
+      ) : null}
     </dl>
   );
 }
 
-function AccountRows({ pool, now }: { readonly pool: LimitPool; readonly now: number }) {
+function AccountRows({
+  pool,
+  name,
+  now,
+}: {
+  readonly pool: LimitPool;
+  readonly name: string;
+  readonly now: number;
+}) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const gt = useGT();
   const m = useMessages();
@@ -125,7 +158,13 @@ function AccountRows({ pool, now }: { readonly pool: LimitPool; readonly now: nu
         return (
           <div key={account.key} className={cn(USAGE_GRID, "items-center gap-y-0")}>
             <span className="flex min-w-0 items-center gap-2 text-sm text-foreground">
-              <AccountName account={account} className="min-w-0 truncate" />
+              {/* A lone account often has its provider's name, which already stands above. */}
+              {pool.accounts.length === 1 &&
+              (account.displayName === null || account.displayName === name) ? (
+                gt`Limits`
+              ) : (
+                <AccountName account={account} className="min-w-0 truncate" />
+              )}
               <CreditCount account={account} />
             </span>
             {/* A lone limit leaves room beside it for its popover. */}
@@ -198,6 +237,7 @@ export function UsageLimitPool({
   now,
   aside,
   controls,
+  onViewChange,
 }: {
   readonly pool: LimitPool;
   readonly view: UsageLimitsView;
@@ -207,6 +247,7 @@ export function UsageLimitPool({
   readonly aside?: ReactNode;
   /** Stand above the chart, where the other tabs keep theirs. */
   readonly controls?: ReactNode;
+  readonly onViewChange?: ((view: UsageLimitsView) => void) | undefined;
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const historyOf = useLimitHistory();
@@ -236,6 +277,18 @@ export function UsageLimitPool({
     factor: FACTOR[view.future],
   });
   const { capacity, current } = forecast;
+  const left: Record<LimitPoolWindow["kind"], string> = {
+    session: gt`left this session`,
+    weekly: gt`left this week`,
+    monthly: gt`left this month`,
+    other: gt`left`,
+  };
+  const used: Record<LimitPoolWindow["kind"], string> = {
+    session: gt`used this session`,
+    weekly: gt`used this week`,
+    monthly: gt`used this month`,
+    other: gt`used`,
+  };
   const headline = Math.round(showUsed ? capacity - current : current);
   const count = main.members.length;
   return (
@@ -246,48 +299,36 @@ export function UsageLimitPool({
       <div className="flex min-w-0 flex-col gap-4">
         {/* Raised by its line's empty top, as on the other tabs. */}
         <div className="-mt-1 flex flex-col gap-1">
-          <p className="flex items-baseline gap-2 text-sm text-muted-foreground tabular-nums">
-            <span className="text-4xl leading-none font-semibold text-foreground">{headline}%</span>
-            {showUsed
-              ? count > 1
-                ? gt`used of ${{ capacity }}%`
-                : gt`used`
-              : count > 1
-                ? gt`left of ${{ capacity }}%`
-                : gt`left`}
+          <p className="text-4xl leading-none font-semibold text-foreground tabular-nums">
+            {headline}%
           </p>
-          <h2 className="flex items-center gap-2 text-sm font-medium text-foreground">
-            <ProviderInstanceIcon
-              driverKind={pool.driver}
-              displayName={name}
-              iconClassName="size-4"
-            />
-            {name}
+          <div className="flex min-h-5 items-center gap-2 text-xs text-muted-foreground tabular-nums">
+            <h2 className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+              <ProviderInstanceIcon
+                driverKind={pool.driver}
+                displayName={name}
+                iconClassName="size-4"
+              />
+              {name}
+            </h2>
+            <span>
+              {count > 1 ? `${gt`of ${{ capacity }}%`} ` : null}
+              {showUsed ? used[main.kind] : left[main.kind]}
+            </span>
             {aside}
-          </h2>
-          <p className="text-xs text-muted-foreground tabular-nums">
-            {main.label}
-            {count > 1
-              ? `, ${gt`${plural(
-                  { count },
-                  {
-                    one: part`${{ count }} account`,
-                    other: part`${{ count }} accounts`,
-                  },
-                )}`}`
-              : null}
-          </p>
+          </div>
         </div>
         <Figures
           forecast={forecast}
           until={until}
           now={now}
-          isIdle={forecast.burnPerHour === 0 || view.future === "none"}
+          view={view}
+          onViewChange={onViewChange}
         />
       </div>
       {/* Moved into the gap so the plot, not its axis labels, starts on the shared line. */}
       <div className="min-w-0 @4xl/usage-page:-ms-14">
-        {controls ? <div className="ms-14 mb-4">{controls}</div> : null}
+        {controls ? <div className="mb-4 @4xl/usage-page:ms-14">{controls}</div> : null}
         <UsageLimitChart
           forecast={forecast}
           accounts={main.members.map(({ account }) => account)}
@@ -299,7 +340,7 @@ export function UsageLimitPool({
           until={until}
         />
       </div>
-      <AccountRows pool={pool} now={now} />
+      <AccountRows pool={pool} name={name} now={now} />
     </section>
   );
 }

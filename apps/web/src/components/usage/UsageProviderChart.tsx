@@ -18,7 +18,6 @@ import { DITHER_CELL } from "~/lib/ditherCells";
 import type { DitherSeries } from "~/lib/ditherPlot";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import type { UsageChartView } from "./usagePagePreferences";
-import { UsageProviderMark } from "./UsageProviderMark";
 import { UsageDitherPlot } from "./UsageDitherPlot";
 import { observeResize } from "~/lib/observeResize";
 
@@ -280,38 +279,6 @@ function buildSeries(
   });
 }
 
-/** Where a share band is thick enough to carry its provider's name, away from the plot's edges. */
-function bandLabels(providers: readonly ProviderValues[], totals: readonly number[]) {
-  const count = totals.length;
-  return providers.flatMap(({ provider, values }, index) => {
-    const shareAt = (period: number, end: number, start = 0) =>
-      (totals[period] ?? 0) <= 0
-        ? 0
-        : providers.slice(start, end).reduce((sum, entry) => sum + (entry.values[period] ?? 0), 0) /
-          (totals[period] ?? 1);
-    let best = { period: -1, share: 0 };
-    values.forEach((_, period) => {
-      const x = (period + 0.5) / count;
-      if (x < 0.12 || x > 0.88) return;
-      // The thinnest of its neighbours, so a label never sits on a single spike.
-      const share = Math.min(
-        ...[-2, -1, 0, 1, 2]
-          .map((offset) => period + offset)
-          .map((near) => shareAt(near, index + 1, index)),
-      );
-      if (share > best.share) best = { period, share };
-    });
-    if (best.share < 0.1) return [];
-    return [
-      {
-        provider,
-        x: (best.period + 0.5) / count,
-        y: 1 - (shareAt(best.period, index) + shareAt(best.period, index + 1)) / 2,
-      },
-    ];
-  });
-}
-
 function UsageChartTooltip({
   tooltipRef,
   label,
@@ -326,7 +293,7 @@ function UsageChartTooltip({
   readonly column: DayColumn | undefined;
   readonly providers: readonly UsageProviderKind[];
   readonly loadingProviders: ReadonlySet<UsageProviderKind>;
-  /** The band under the pointer. Its row stands out, as the tooltip can cover its name. */
+  /** The band under the pointer. Its row stands out. */
   readonly pointed: UsageProviderKind | null;
   readonly format: (value: number) => string;
 }) {
@@ -702,22 +669,6 @@ export function UsageProviderChart({
                 }))}
               />
             </Focusable>
-            {view === "share"
-              ? bandLabels(stacked, totalValues).map(({ provider, x, y }) => (
-                  <span
-                    key={provider}
-                    aria-hidden
-                    className={cn(
-                      "pointer-events-none absolute hidden -translate-1/2 items-center gap-1.5 rounded-md bg-background/90 px-1.5 py-1 text-2xs whitespace-nowrap text-foreground opacity-0 transition-opacity @xl/usage-chart:flex",
-                      pointed === provider && "opacity-100",
-                    )}
-                    style={{ left: `${x * 100}%`, top: `${y * 100}%` }}
-                  >
-                    <UsageProviderMark provider={provider} className="size-3" />
-                    {PROVIDER_PRESENTATION[provider].label}
-                  </span>
-                ))
-              : null}
           </div>
           {view === "share" ? (
             <div className="relative h-12 border-b border-border">

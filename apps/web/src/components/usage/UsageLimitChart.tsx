@@ -115,7 +115,11 @@ export function UsageLimitChart({
   const format = (value: number) =>
     isRate ? gt`${{ rate: formatRate(value, locale) }}%/h` : `${Math.round(value)}%`;
 
-  const measuredFrom = Math.max(since, forecast.measuredFrom);
+  // The first few readings would be a sliver of their own beside the estimate.
+  const measuredFrom =
+    now - forecast.measuredFrom < (until - since) * 0.02
+      ? now
+      : Math.max(since, forecast.measuredFrom);
   const fill = (points: readonly LimitPoint[], from: number, to: number) => (position: number) => {
     const at = since + position * (until - since);
     const value = at < from || at >= to ? null : limitValueAt(points, at);
@@ -192,16 +196,6 @@ export function UsageLimitChart({
               style={{ top: `${share * 100}%` }}
             />
           ))}
-          {ticks
-            .filter(({ at }) => at > since)
-            .map(({ at }) => (
-              <div
-                key={at}
-                aria-hidden
-                className="absolute inset-y-0 border-s border-border/50"
-                style={{ left: `${x(at) * 100}%` }}
-              />
-            ))}
           <UsageDitherPlot series={series} version={version} />
           <div aria-hidden className="pointer-events-none absolute inset-0">
             <div
