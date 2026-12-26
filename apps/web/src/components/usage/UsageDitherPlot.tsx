@@ -1,27 +1,25 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
-import { createDitherPlot, type DitherPlotOptions, type DitherSeries } from "~/lib/ditherPlot";
+import { createDitherPlot, type DitherSeries } from "~/lib/ditherPlot";
 
-/** Fills its positioned parent with dithered series. `version` names the data: a new one redraws. */
 interface PlotProps {
   readonly series: readonly DitherSeries[];
+  /** Names the data: a new one redraws. */
   readonly version: string;
-  /** Read once, when the plot mounts. */
-  readonly options?: DitherPlotOptions;
-  /** Draws a smooth line along each series' top edge. */
-  readonly line?: boolean;
 }
+
+/** Fills its positioned parent with the series, dithered or solid as the setting says. */
 export function UsageDitherPlot(props: PlotProps) {
   const dither = useClientSettings((s) => s.usageDither);
-  return <Plot key={String(dither)} {...props} options={{ ...props.options, dither }} />;
+  return <Plot key={String(dither)} dither={dither} {...props} />;
 }
-function Plot({ series, version, options, line = true }: PlotProps) {
+
+function Plot({ series, version, dither }: PlotProps & { readonly dither: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const lineRef = useRef<HTMLCanvasElement>(null);
   const plotRef = useRef<ReturnType<typeof createDitherPlot>>(null);
   const create = useEffectEvent((canvas: HTMLCanvasElement) =>
-    createDitherPlot(canvas, lineRef.current, options),
+    createDitherPlot(canvas, { dither }),
   );
   const update = useEffectEvent((next: string) => plotRef.current?.setSeries(series, next));
 
@@ -44,7 +42,6 @@ function Plot({ series, version, options, line = true }: PlotProps) {
         ref={canvasRef}
         className="absolute bottom-0 left-0 max-w-none [image-rendering:pixelated]"
       />
-      {line ? <canvas ref={lineRef} className="absolute bottom-0 left-0 max-w-none" /> : null}
     </div>
   );
 }

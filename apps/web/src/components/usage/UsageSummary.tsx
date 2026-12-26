@@ -12,6 +12,7 @@ import { InlineButton } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { figureClass, USAGE_GRID } from "./usageLayout";
 import { UsageProviderChart, type UsageChartMetric } from "./UsageProviderChart";
+import type { UsageChartView } from "./usagePagePreferences";
 import { UsageProviderMark } from "./UsageProviderMark";
 import { LOGO_IS_CHART_KEY, PROVIDER_PRESENTATION, rankProvidersByMetric } from "./usageProviders";
 
@@ -19,6 +20,8 @@ import { LOGO_IS_CHART_KEY, PROVIDER_PRESENTATION, rankProvidersByMetric } from 
 export function UsageSummary({
   pinned,
   setPinned,
+  chartView,
+  onChartViewChange,
   merged,
   metric,
   shownWindow,
@@ -33,6 +36,8 @@ export function UsageSummary({
 }: {
   readonly pinned: UsageProviderKind | null;
   readonly setPinned: (value: UsageProviderKind | null) => void;
+  readonly chartView: UsageChartView;
+  readonly onChartViewChange: (view: UsageChartView) => void;
   readonly merged: MergedUsage;
   readonly metric: UsageChartMetric;
   readonly shownWindow: UsageSummaryInput;
@@ -212,6 +217,8 @@ export function UsageSummary({
       <div className="min-w-0 @4xl/usage-page:-ms-14">
         <UsageProviderChart
           providers={rankedProviders}
+          view={chartView}
+          onViewChange={onChartViewChange}
           highlighted={highlighted}
           loadingProviders={
             new Set(activeProviders.filter((provider) => loadingProviders.has(provider)))

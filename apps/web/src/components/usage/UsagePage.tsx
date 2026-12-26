@@ -98,6 +98,7 @@ import {
 import {
   readUsagePagePreferences,
   saveUsagePagePreferences,
+  type UsageChartView,
   type UsagePagePreferences,
 } from "./usagePagePreferences";
 
@@ -541,6 +542,8 @@ export function UsagePage() {
                   selectedEnvironmentIds={selectedEnvironmentIds}
                   hiddenProviders={hiddenProviders}
                   now={limitsNow}
+                  view={preferences.limitsView ?? "gauges"}
+                  onViewChange={(limitsView) => updatePreferences({ limitsView })}
                 />
               ) : shown === null ? (
                 <UsageSkeleton />
@@ -558,6 +561,8 @@ export function UsagePage() {
                 <UsageOverview
                   pinned={pinned}
                   setPinned={setPinned}
+                  chartView={preferences.chartView ?? "share"}
+                  onChartViewChange={(chartView) => updatePreferences({ chartView })}
                   merged={merged}
                   shownWindow={shownWindow}
                   hour12={hour12}
@@ -609,6 +614,8 @@ export function UsagePage() {
 function UsageOverview({
   pinned,
   setPinned,
+  chartView,
+  onChartViewChange,
   merged,
   shownWindow,
   hour12,
@@ -622,6 +629,8 @@ function UsageOverview({
   showChatGptSharing,
   onSelectModel,
 }: {
+  readonly chartView: UsageChartView;
+  readonly onChartViewChange: (view: UsageChartView) => void;
   readonly merged: MergedUsage;
   readonly shownWindow: UsageSummaryInput;
   readonly hour12: boolean;
@@ -671,6 +680,8 @@ function UsageOverview({
       <UsageSummary
         pinned={pinned}
         setPinned={setPinned}
+        chartView={chartView}
+        onChartViewChange={onChartViewChange}
         merged={merged}
         metric={metric}
         shownWindow={shownWindow}

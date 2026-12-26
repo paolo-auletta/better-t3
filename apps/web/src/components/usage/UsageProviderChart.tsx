@@ -7,25 +7,33 @@ import type { DailyTotals, HourlyTotals } from "@t3tools/shared/usageMerge";
 import {
   formatDayShort,
   formatHourShort,
+  formatPercent,
   formatTokens,
   formatUsd,
 } from "@t3tools/shared/usageFormat";
 import { formatRelativeHourShort } from "@t3tools/shared/usageFormatCopy";
 import { cn } from "~/lib/utils";
 import { PROVIDER_ORDER, PROVIDER_PRESENTATION } from "./usageProviders";
+import type { DitherSeries } from "~/lib/ditherPlot";
+import { Toggle, ToggleGroup } from "../ui/toggle-group";
+import type { UsageChartView } from "./usagePagePreferences";
+import { UsageProviderMark } from "./UsageProviderMark";
 import { UsageDitherPlot } from "./UsageDitherPlot";
 import { observeResize } from "~/lib/observeResize";
 
-const VIEW_WIDTH = 960;
-const VIEW_HEIGHT = 240;
 const TICK_COUNT = 4;
 const NONE_LOADING: ReadonlySet<UsageProviderKind> = new Set();
+/** Below this share of the busiest period, the split between providers says nothing. */
+const QUIET = 0.002;
 
 export type UsageChartMetric = "tokens" | "cost";
 
 interface UsageProviderChartProps {
   readonly providers: readonly UsageProviderKind[];
-  /** Brings one provider's area to the front and dims the others. */
+  readonly view?: UsageChartView;
+  /** Shows the switch between views. Only several providers have a split to show. */
+  readonly onViewChange?: (view: UsageChartView) => void;
+  /** Dims every other provider. */
   readonly highlighted?: UsageProviderKind | null;
   readonly loadingProviders?: ReadonlySet<UsageProviderKind>;
   readonly days: readonly string[];
@@ -188,62 +196,126 @@ function niceScale(
 
 const PLACEHOLDER_TICKS = Array.from({ length: TICK_COUNT + 1 }, (_, index) => index);
 
-function chartScale(
-  columns: readonly DayColumn[],
-  loadingProviders: ReadonlySet<UsageProviderKind>,
-  minStep: number,
-) {
-  const peak = columns.reduce(
-    (max, column) => column.bands.reduce((peak, band) => Math.max(peak, band.value), max),
-    0,
-  );
-  return peak === 0 && loadingProviders.size > 0
-    ? { max: TICK_COUNT, ticks: PLACEHOLDER_TICKS, labeled: false }
-    : { ...niceScale(peak, TICK_COUNT, minStep), labeled: true };
+interface ProviderValues {
+  readonly provider: UsageProviderKind;
+  readonly values: readonly number[];
+  readonly loading: boolean;
 }
 
-function valueToY(value: number, max: number) {
-  return max === 0 ? VIEW_HEIGHT : VIEW_HEIGHT * (1 - value / max);
+/** The period a plot column falls in. Its first cells stay empty, so periods stand apart. */
+function periodAt(x: number, columns: number, count: number): number | null {
+  const column = Math.floor(x * columns);
+  const index = Math.min(count - 1, Math.floor(x * count));
+  const start = Math.round((index / count) * columns);
+  const width = columns / count;
+  const gap = index === 0 || width < 3 ? 0 : width < 10 ? 1 : 2;
+  return column - start < gap ? null : index;
 }
 
-function buildChart(
-  periods: readonly string[],
-  byPeriod: ReadonlyMap<string, DailyTotals | HourlyTotals>,
-  metric: UsageChartMetric,
-  providers: readonly UsageProviderKind[],
-  loadingProviders: ReadonlySet<UsageProviderKind>,
-) {
-  const columns = buildPeriodColumns(periods, byPeriod, metric);
-  // Labels show whole tokens or whole cents, so finer steps would repeat a label.
-  const scale = chartScale(columns, loadingProviders, metric === "tokens" ? 1 : 0.01);
-  const stepX = periods.length < 2 ? 0 : VIEW_WIDTH / (periods.length - 1);
-  const curve = (values: readonly number[]) => {
-    const segments = smoothCurve(
-      values.map((value, index) => ({
-        x: index * stepX,
-        y: valueToY(value, scale.max),
-      })),
-    );
-    return (x: number) =>
-      segments.length === 0
-        ? (values[0] ?? 0) / scale.max
-        : Math.max(0, 1 - curveAt(segments, x) / VIEW_HEIGHT);
-  };
-  const paths = providers
-    .map((provider) => {
-      const slot = PROVIDER_ORDER.indexOf(provider);
-      const values = columns.map((column) => column.bands[slot]?.value ?? 0);
-      return { provider, values, total: values.reduce((sum, value) => sum + value, 0) };
-    })
-    .filter((path) => path.total > 0)
-    .toSorted((a, b) => b.total - a.total)
-    .map(({ provider, values }) => ({
-      provider,
-      values,
-      loading: loadingProviders.has(provider),
-      top: curve(values),
+/** Reads a smooth line through the middle of every period, flat before the first and after the last. */
+function smoothValues(values: readonly number[]) {
+  const curve = smoothCurve(values.map((y, x) => ({ x, y })));
+  const last = values.length - 1;
+  return (x: number) =>
+    curve.length === 0
+      ? (values[0] ?? 0)
+      : Math.max(0, curveAt(curve, Math.min(1, Math.max(0, (x * values.length - 0.5) / last))));
+}
+
+function buildSeries(
+  view: UsageChartView,
+  providers: readonly ProviderValues[],
+  totals: readonly number[],
+  max: number,
+): readonly Omit<DitherSeries, "strength">[] {
+  const count = totals.length;
+  const peak = Math.max(...totals, 0);
+  const color = (provider: UsageProviderKind) => PROVIDER_PRESENTATION[provider].color;
+
+  if (view === "activity") {
+    const busiest = Math.max(...providers.flatMap((entry) => entry.values), 0);
+    return providers.map(({ provider, values }, row) => {
+      const from = 1 - (row + 1) / providers.length;
+      return {
+        key: `activity:${provider}`,
+        color: color(provider),
+        base: () => from,
+        top: (x, columns) =>
+          periodAt(x, columns, count) === null ? from : from + 1 / providers.length,
+        level: (x, columns) => {
+          const value = values[periodAt(x, columns, count) ?? 0] ?? 0;
+          // The root keeps ordinary days apart when one day towers over the rest.
+          return value <= 0 || busiest === 0 ? 0 : Math.max(0.06, (value / busiest) ** 0.7);
+        },
+      };
+    });
+  }
+
+  if (view === "share") {
+    const curves = providers.map((entry) => smoothValues(entry.values));
+    // The amounts are smoothed, then split, so the bands always fill the square exactly.
+    const edge = (x: number, upTo: number) => {
+      const amounts = curves.map((curve) => curve(x));
+      const total = amounts.reduce((sum, amount) => sum + amount, 0);
+      if (total <= peak * QUIET) return 0;
+      return amounts.slice(0, upTo).reduce((sum, amount) => sum + amount, 0) / total;
+    };
+    return providers.map(({ provider }, index) => ({
+      key: provider,
+      color: color(provider),
+      base: (x) => edge(x, index),
+      top: (x) => edge(x, index + 1),
     }));
-  return { columns, scale, stepX, paths };
+  }
+
+  return providers.map(({ provider }, index) => {
+    const upTo = (x: number, columns: number, end: number) => {
+      const period = periodAt(x, columns, count);
+      if (period === null || max === 0) return 0;
+      return (
+        providers.slice(0, end).reduce((sum, entry) => sum + (entry.values[period] ?? 0), 0) / max
+      );
+    };
+    return {
+      key: provider,
+      color: color(provider),
+      base: (x, columns) => upTo(x, columns, index),
+      top: (x, columns) => upTo(x, columns, index + 1),
+      openTipOnly: true,
+    };
+  });
+}
+
+/** Where a share band is thick enough to carry its provider's name, away from the plot's edges. */
+function bandLabels(providers: readonly ProviderValues[], totals: readonly number[]) {
+  const count = totals.length;
+  return providers.flatMap(({ provider, values }, index) => {
+    const shareAt = (period: number, end: number, start = 0) =>
+      (totals[period] ?? 0) <= 0
+        ? 0
+        : providers.slice(start, end).reduce((sum, entry) => sum + (entry.values[period] ?? 0), 0) /
+          (totals[period] ?? 1);
+    let best = { period: -1, share: 0 };
+    values.forEach((_, period) => {
+      const x = (period + 0.5) / count;
+      if (x < 0.12 || x > 0.88) return;
+      // The thinnest of its neighbours, so a label never sits on a single spike.
+      const share = Math.min(
+        ...[-2, -1, 0, 1, 2]
+          .map((offset) => period + offset)
+          .map((near) => shareAt(near, index + 1, index)),
+      );
+      if (share > best.share) best = { period, share };
+    });
+    if (best.share < 0.1) return [];
+    return [
+      {
+        provider,
+        x: (best.period + 0.5) / count,
+        y: 1 - (shareAt(best.period, index) + shareAt(best.period, index + 1)) / 2,
+      },
+    ];
+  });
 }
 
 function UsageChartTooltip({
@@ -261,11 +333,14 @@ function UsageChartTooltip({
   readonly loadingProviders: ReadonlySet<UsageProviderKind>;
   readonly format: (value: number) => string;
 }) {
+  const locale = useLocale();
   const partial = providers.some((provider) => loadingProviders.has(provider));
+  const valueOf = (provider: UsageProviderKind) =>
+    column?.bands.find((band) => band.provider === provider)?.value ?? 0;
   return (
     <div
       ref={tooltipRef}
-      className="surface-glass pointer-events-none absolute z-10 min-w-36 max-w-full rounded-xl border border-border/50 px-2.5 py-2 text-xs shadow-lg"
+      className="pointer-events-none absolute z-10 bg-popover min-w-36 max-w-full rounded-xl border border-border/50 px-2.5 py-2 text-xs shadow-lg"
       style={{
         left: "var(--usage-tooltip-left, 0px)",
         top: "var(--usage-tooltip-top, 0px)",
@@ -286,11 +361,18 @@ function UsageChartTooltip({
             </span>
             <span
               className={cn(
-                "tabular-nums",
+                "flex gap-2 tabular-nums",
                 loadingProviders.has(provider) ? "text-muted-foreground" : "text-foreground",
               )}
             >
-              {format(column?.bands.find((band) => band.provider === provider)?.value ?? 0)}
+              {format(valueOf(provider))}
+              {providers.length > 1 ? (
+                <span className="w-9 text-end text-muted-foreground">
+                  {column && column.total > 0
+                    ? formatPercent(valueOf(provider) / column.total, 0, locale)
+                    : "-"}
+                </span>
+              ) : null}
             </span>
           </div>
         );
@@ -301,6 +383,7 @@ function UsageChartTooltip({
         </span>
         <span className={cn("tabular-nums", partial ? "text-muted-foreground" : "text-foreground")}>
           {format(column?.total ?? 0)}
+          {providers.length > 1 ? <span className="inline-block w-11" /> : null}
         </span>
       </div>
     </div>
@@ -310,25 +393,18 @@ function UsageChartTooltip({
 function UsageChartPlot({
   periods,
   columns,
-  paths,
-  stepX,
   providers,
   loadingProviders,
   format,
   formatTooltipPeriod,
-  plot,
   children,
 }: {
   readonly periods: readonly string[];
   readonly columns: readonly DayColumn[];
-  readonly paths: readonly { provider: UsageProviderKind; top: (x: number) => number }[];
-  readonly stepX: number;
   readonly providers: readonly UsageProviderKind[];
   readonly loadingProviders: ReadonlySet<UsageProviderKind>;
   readonly format: (value: number) => string;
   readonly formatTooltipPeriod: (period: string) => string;
-  readonly plot: React.ReactNode;
-  /** Grid lines, drawn behind the plot. */
   readonly children: React.ReactNode;
 }) {
   // The pointer's x as a fraction of the plot, so a period change re-derives the hovered bucket.
@@ -339,7 +415,7 @@ function UsageChartPlot({
   const hoverIndex =
     hoverFraction === null || periods.length === 0
       ? null
-      : Math.min(periods.length - 1, Math.round(hoverFraction * (periods.length - 1)));
+      : Math.min(periods.length - 1, Math.floor(hoverFraction * periods.length));
 
   const positionTooltip = () => {
     const plot = plotRef.current;
@@ -395,44 +471,33 @@ function UsageChartPlot({
   return (
     <div
       ref={plotRef}
-      className="relative min-w-0 flex-1"
+      className="relative flex min-w-0 flex-1 flex-col gap-4"
       onMouseMove={handleMove}
       onMouseLeave={() => {
         hoverPositionRef.current = null;
         setHoverFraction(null);
       }}
     >
-      <svg
-        className="absolute inset-0 h-full w-full"
-        viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
-        preserveAspectRatio="none"
-        aria-hidden
-      >
-        {children}
-      </svg>
-      {plot}
       {hoverIndex === null ? null : (
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-y-0"
-          style={{ left: `${(hoverIndex * stepX * 100) / VIEW_WIDTH}%` }}
-        >
-          <div className="absolute inset-y-0 w-px -translate-x-1/2 bg-muted-foreground/60" />
-          {paths.map(({ provider, top }) => {
-            const value =
-              columns[hoverIndex]?.bands.find((band) => band.provider === provider)?.value ?? 0;
-            return value === 0 ? null : (
-              <span
-                key={provider}
-                className="absolute size-2 -translate-1/2 rounded-full ring-2 ring-background"
-                style={{
-                  top: `${(1 - top(hoverIndex / Math.max(1, periods.length - 1))) * 100}%`,
-                  backgroundColor: PROVIDER_PRESENTATION[provider].color,
-                }}
-              />
-            );
-          })}
-        </div>
+          className="pointer-events-none absolute -inset-y-1 rounded-sm bg-foreground/8"
+          style={{
+            left: `${(hoverIndex / periods.length) * 100}%`,
+            width: `${100 / periods.length}%`,
+          }}
+        />
+      )}
+      {children}
+      {hoverIndex === null ? null : (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -inset-y-1 border-x border-foreground/50"
+          style={{
+            left: `${(hoverIndex / periods.length) * 100}%`,
+            width: `${100 / periods.length}%`,
+          }}
+        />
       )}
 
       {hoverIndex === null || hoveredPeriod === undefined ? null : (
@@ -467,13 +532,15 @@ function axisPeriods(periods: readonly string[]) {
   return periods.flatMap((period, index) => {
     const back = (last - index) / step;
     return Number.isInteger(back)
-      ? [{ period, back, at: last === 0 ? 0 : index / last, isLast: last > 0 && index === last }]
+      ? [{ period, back, at: (index + 0.5) / periods.length, isLast: last > 6 && index === last }]
       : [];
   });
 }
 
 export function UsageProviderChart({
   providers,
+  view: preferredView = "daily",
+  onViewChange,
   highlighted = null,
   loadingProviders = NONE_LOADING,
   days,
@@ -494,18 +561,46 @@ export function UsageProviderChart({
   const byPeriod = new Map(
     totals.map((entry) => ["hourStart" in entry ? entry.hourStart : entry.day, entry]),
   );
-  const { columns, scale, paths, stepX } = buildChart(
-    periods,
-    byPeriod,
-    metric,
-    providers,
-    loadingProviders,
-  );
+  const columns = buildPeriodColumns(periods, byPeriod, metric);
+  const totalValues = columns.map((column) => column.total);
+  // The largest stands on the baseline.
+  const stacked: readonly ProviderValues[] = providers
+    .map((provider) => {
+      const slot = PROVIDER_ORDER.indexOf(provider);
+      return {
+        provider,
+        values: columns.map((column) => column.bands[slot]?.value ?? 0),
+        loading: loadingProviders.has(provider),
+      };
+    })
+    .filter((entry) => entry.values.some((value) => value > 0))
+    .toSorted((a, b) => providers.indexOf(a.provider) - providers.indexOf(b.provider));
+  const view = stacked.length > 1 ? preferredView : "daily";
+  const peak = Math.max(...totalValues, 0);
+  const waiting = peak === 0 && loadingProviders.size > 0;
+  // Labels show whole tokens or whole cents, so finer steps would repeat a label.
+  const scale =
+    view === "share"
+      ? { max: 1, ticks: [0, 0.25, 0.5, 0.75, 1] }
+      : waiting
+        ? { max: TICK_COUNT, ticks: PLACEHOLDER_TICKS }
+        : niceScale(peak, TICK_COUNT, metric === "tokens" ? 1 : 0.01);
+  const strength = ({ provider, loading }: ProviderValues) =>
+    (loading ? 0.4 : 1) * (highlighted === null || highlighted === provider ? 1 : 0.16);
+  // Under the square, how much there was to split: everyone's, or the highlighted provider's.
+  const strip = stacked.find((entry) => entry.provider === highlighted);
+  const stripValues = strip?.values ?? totalValues;
+  const stripPeak = Math.max(...stripValues, 0);
+  const version = JSON.stringify([view, metric, periods, stacked, scale.max, highlighted]);
 
-  const toY = (value: number) => valueToY(value, scale.max);
   const format = (value: number) =>
     metric === "tokens" ? formatTokens(value, locale) : formatUsd(value, locale);
-  const formatTick = metric === "tokens" ? format : formatAxisUsd(scale.ticks, locale);
+  const formatTick =
+    view === "share"
+      ? (value: number) => formatPercent(value, 0, locale)
+      : metric === "tokens"
+        ? format
+        : formatAxisUsd(scale.ticks, locale);
   const formatPeriod = (period: string) =>
     resolution === "hour"
       ? formatHourShort(period, timeZone, hour12, locale)
@@ -517,71 +612,134 @@ export function UsageProviderChart({
 
   return (
     <div className="@container/usage-chart flex h-full flex-col gap-1">
+      {onViewChange && stacked.length > 1 ? (
+        <div className="mb-3 ms-14 flex min-h-8 items-center justify-between gap-3">
+          <p className="hidden min-w-0 text-xs text-muted-foreground @xl/usage-chart:block">
+            {view === "share"
+              ? gt`How each period splits between providers`
+              : view === "activity"
+                ? gt`Denser means more, on one scale for all`
+                : gt`What each period adds up to`}
+          </p>
+          <ToggleGroup
+            className="ms-auto"
+            aria-label={gt`Chart view`}
+            variant="segmented"
+            value={[view]}
+            onValueChange={(next) => {
+              const value = next[0];
+              if (value === "share" || value === "daily" || value === "activity")
+                onViewChange(value);
+            }}
+          >
+            <Toggle value="share">{gt`Share`}</Toggle>
+            <Toggle value="daily">{gt`Amount`}</Toggle>
+            <Toggle value="activity">{gt`Activity`}</Toggle>
+          </ToggleGroup>
+        </div>
+      ) : null}
       {/* Grows with a longer list beside it, so both end on one line. */}
-      <div className="flex max-h-96 min-h-52 flex-1 gap-2">
-        <div aria-hidden className="relative w-12 shrink-0">
-          {scale.labeled
-            ? scale.ticks.map((tick) => (
-                <span
-                  key={tick}
-                  className="absolute right-0 -translate-y-1/2 text-2xs text-muted-foreground tabular-nums"
-                  style={{ top: `${(toY(tick) / VIEW_HEIGHT) * 100}%` }}
-                >
-                  {tick === 0 ? "0" : formatTick(tick)}
-                </span>
-              ))
-            : null}
+      <div className="flex max-h-96 min-h-64 flex-1 gap-2">
+        <div aria-hidden className="flex w-12 shrink-0 flex-col gap-4">
+          <div className="relative flex-1">
+            {view === "activity"
+              ? stacked.map(({ provider }, row) => (
+                  <span
+                    key={provider}
+                    className={cn(
+                      "absolute right-1 flex -translate-y-1/2 transition-opacity",
+                      highlighted !== null && highlighted !== provider && "opacity-40",
+                    )}
+                    style={{ top: `${((row + 0.5) / stacked.length) * 100}%` }}
+                  >
+                    <UsageProviderMark provider={provider} className="size-4" />
+                  </span>
+                ))
+              : waiting
+                ? null
+                : scale.ticks.map((tick) => (
+                    <span
+                      key={tick}
+                      className="absolute right-0 -translate-y-1/2 text-2xs text-muted-foreground tabular-nums"
+                      style={{ top: `${scale.max === 0 ? 100 : (1 - tick / scale.max) * 100}%` }}
+                    >
+                      {tick === 0 ? "0" : formatTick(tick)}
+                    </span>
+                  ))}
+          </div>
+          {view === "share" ? (
+            <div className="flex h-12 items-start justify-end text-2xs text-muted-foreground tabular-nums">
+              {metric === "tokens"
+                ? format(stripPeak)
+                : formatAxisUsd([Math.round(stripPeak)], locale)(stripPeak)}
+            </div>
+          ) : null}
         </div>
 
         <UsageChartPlot
           periods={periods}
           columns={columns}
-          paths={paths}
-          stepX={stepX}
           providers={providers}
           loadingProviders={loadingProviders}
           format={format}
           formatTooltipPeriod={formatTooltipPeriod}
-          plot={
-            <UsageDitherPlot
-              version={JSON.stringify([
-                metric,
-                periods,
-                paths.map((path) => [path.provider, path.loading, path.values]),
-                scale.max,
-                highlighted,
-              ])}
-              series={paths
-                .toSorted(
-                  (a, b) => Number(a.provider === highlighted) - Number(b.provider === highlighted),
-                )
-                .map(({ provider, loading, top }) => ({
-                  key: provider,
-                  color: PROVIDER_PRESENTATION[provider].color,
-                  top,
-                  strength:
-                    (loading ? 0.4 : 1) *
-                    (highlighted === null || highlighted === provider ? 1 : 0.22),
-                }))}
-            />
-          }
         >
-          {scale.ticks.map((tick) => {
-            const y = toY(tick);
-            return (
-              <line
-                key={tick}
-                x1={0}
-                x2={VIEW_WIDTH}
-                y1={y}
-                y2={y}
-                stroke="currentColor"
-                strokeWidth={1}
-                className="text-border"
-                vectorEffect="non-scaling-stroke"
+          <div className="relative min-h-0 flex-1">
+            {view === "daily"
+              ? scale.ticks.map((tick) => (
+                  <div
+                    key={tick}
+                    aria-hidden
+                    className="absolute inset-x-0 border-t border-border"
+                    style={{ top: `${scale.max === 0 ? 100 : (1 - tick / scale.max) * 100}%` }}
+                  />
+                ))
+              : null}
+            <UsageDitherPlot
+              version={version}
+              series={buildSeries(view, stacked, totalValues, scale.max).map((entry, index) => ({
+                ...entry,
+                strength: strength(stacked[index]!),
+              }))}
+            />
+            {view === "share"
+              ? bandLabels(stacked, totalValues).map(({ provider, x, y }) => (
+                  <span
+                    key={provider}
+                    aria-hidden
+                    className={cn(
+                      "pointer-events-none absolute hidden -translate-1/2 items-center gap-1.5 rounded-md bg-background/90 px-1.5 py-1 text-2xs whitespace-nowrap text-foreground transition-opacity @xl/usage-chart:flex",
+                      highlighted !== null && highlighted !== provider && "opacity-0",
+                    )}
+                    style={{ left: `${x * 100}%`, top: `${y * 100}%` }}
+                  >
+                    <UsageProviderMark provider={provider} className="size-3" />
+                    {PROVIDER_PRESENTATION[provider].label}
+                  </span>
+                ))
+              : null}
+          </div>
+          {view === "share" ? (
+            <div className="relative h-12 border-b border-border">
+              <UsageDitherPlot
+                version={version}
+                series={[
+                  {
+                    key: "total",
+                    color: strip
+                      ? PROVIDER_PRESENTATION[strip.provider].color
+                      : "var(--muted-foreground)",
+                    top: (x, plotColumns) => {
+                      const period = periodAt(x, plotColumns, periods.length);
+                      return period === null || stripPeak === 0
+                        ? 0
+                        : (stripValues[period] ?? 0) / stripPeak;
+                    },
+                  },
+                ]}
               />
-            );
-          })}
+            </div>
+          ) : null}
         </UsageChartPlot>
       </div>
 

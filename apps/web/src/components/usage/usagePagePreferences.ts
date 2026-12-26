@@ -8,8 +8,12 @@ const UsagePagePreferencesSchema = Schema.Struct({
   metric: Schema.Literals(["cost", "tokens", "limits"]),
   windowDays: Schema.Literals([1, 7, 30, 90]),
   hiddenProviders: Schema.optional(Schema.Array(UsageProviderKind)),
+  chartView: Schema.optional(Schema.Literals(["share", "daily", "activity"])),
+  limitsView: Schema.optional(Schema.Literals(["gauges", "schedule"])),
 });
 export type UsagePagePreferences = typeof UsagePagePreferencesSchema.Type;
+export type UsageChartView = NonNullable<UsagePagePreferences["chartView"]>;
+export type UsageLimitsView = NonNullable<UsagePagePreferences["limitsView"]>;
 
 const DEFAULT_PREFERENCES: UsagePagePreferences = { metric: "limits", windowDays: 30 };
 
