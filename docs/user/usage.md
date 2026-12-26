@@ -7,13 +7,12 @@ Track token usage, cache hit rates, estimated API-equivalent costs, and pooled s
 
 On web and desktop, open the period picker on Cost or Tokens to choose a custom range. Pick two dates in either order, or pick the same date twice for an hourly view. Press `Esc` to cancel.
 
-On web and desktop, each provider’s line starts from the same zero baseline. Hover over a provider to highlight its line. Click to pin it, then click again or press `Esc` to release it. For smooth fills, turn off **Dither usage charts and bars** in **Settings → General → Display**. This also changes the meters in thread details.
+On web and desktop, the chart shows how each period splits between providers (**Share**) or what it adds up to (**Amount**). Click a provider beside it to pin it, then click again or press `Esc` to release it. For smooth fills, turn off **Dither usage charts and bars** in **Settings → General → Display**. This also changes the meters in thread details.
 
 ## Understand your usage
 
 Usage aggregates history across Codex, Claude Code, Grok Build, OpenCode, Antigravity, GitHub Copilot, Pi, and Muse Code from your selected environments. Estimates reflect API-equivalent rates (not your subscription bill); **Premium** shows Fast/Ultrafast surcharge, and **Other** shows unsplit provider-reported costs.
 
-- **Compare providers** (web/desktop): Point at a provider beside the chart to bring it forward. Click it to keep it there, and click again to let go.
 - **Cache savings** compare the price of cached input with the full input price. A provider can report the total charge even when those rates are missing. Usage then shows **Unavailable** for savings. A partial amount covers only the cached input with known rates.
 - **Show in Usage**: T3 Code reads an agent's local history only for agents you have turned on and allowed. The first time you open Usage, it asks which agents to include; change your answer per agent with **Show in Usage** in **Settings → Providers**. Grok Build, OpenCode Go, and Antigravity limits, Claude reset credits, and matching Claude limits to your account read the agent's sign-in, so they also wait for this permission.
 - **Retention**: Servers keep scanned usage history for **92 days** by default (preserving Claude history after Claude's 30-day cleanup). Change `usageHistoryRetentionDays` in `<t3-home>/userdata/settings.json` (e.g. `365` or `"unlimited"`; views show up to 90 days).
@@ -63,6 +62,7 @@ t3 usage cost --since 2026-09-01 --until 2026-09-26
 
 **Usage → Limits** pools subscription quotas per provider across connected environments and hubs (deduplicating the same account signed in on multiple machines).
 
+- **Simple or Detailed** (web/desktop): **Simple** says whether each provider lasts at your current pace, beside what every account has left. **Detailed** adds charts of past and expected use, and the menu then also sets the limit, the burn rate and the future usage they assume.
 - **In chat**: Run `/usage-limits` in the composer to view the current model's snapshot without running the agent, or enable **Settings → Appearance → Thread details → Usage limits** (web/desktop). Drag the grip at an item's left edge to move it on the thread details card.
 - **Reset credits**: Click an account segment/row to inspect plan details and redeem banked Codex/Claude reset credits via **Use reset** (Claude resets unavailable on macOS Keychain logins).
 - **Provider notes**:
