@@ -288,7 +288,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
                 {isWrappedUnopened ? (
                   <span
                     aria-hidden
-                    className="absolute right-1 top-1 size-2 rounded-full bg-primary ring-2 ring-sidebar"
+                    className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-foreground ring-2 ring-sidebar"
                   />
                 ) : null}
               </>

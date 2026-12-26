@@ -52,7 +52,7 @@ export function MediaUnavailable(props: {
   readonly detail?: string | undefined;
 }) {
   return (
-    <span className="media-still [container-type:size] absolute inset-0 flex items-center justify-center rounded-[inherit] p-3">
+    <span className="media-still [container-type:size] container-unskipped absolute inset-0 flex items-center justify-center rounded-[inherit] p-3">
       <MediaUnavailableText {...props} className="media-still-text" />
       <ImageOffIcon aria-hidden className="media-still-icon size-4 text-white/50" />
     </span>
