@@ -163,7 +163,7 @@ export function createDitherPlot(
       let connected = false;
       shape.top.forEach((level, column) => {
         // Nothing used, nothing drawn: the baseline belongs to the axis.
-        if ((level - (shape.base[column] ?? 0)) * height < 0.5) {
+        if ((level - (shape.base[column] ?? 0)) * height < LINE_WIDTH) {
           connected = false;
           return;
         }

@@ -193,11 +193,7 @@ function chartScale(
   loadingProviders: ReadonlySet<UsageProviderKind>,
   minStep: number,
 ) {
-  // Layered series each start at zero; summing peaks would waste plot height.
-  const peak = columns.reduce(
-    (max, column) => column.bands.reduce((inner, band) => Math.max(inner, band.value), max),
-    0,
-  );
+  const peak = columns.reduce((max, column) => Math.max(max, column.total), 0);
   return peak === 0 && loadingProviders.size > 0
     ? { max: TICK_COUNT, ticks: PLACEHOLDER_TICKS, labeled: false }
     : { ...niceScale(peak, TICK_COUNT, minStep), labeled: true };
@@ -218,27 +214,44 @@ function buildChart(
   // Labels show whole tokens or whole cents, so finer steps would repeat a label.
   const scale = chartScale(columns, loadingProviders, metric === "tokens" ? 1 : 0.01);
   const stepX = periods.length < 2 ? 0 : VIEW_WIDTH / (periods.length - 1);
-  const allPaths = providers.map((provider) => {
-    const slot = PROVIDER_ORDER.indexOf(provider);
+  const curve = (values: readonly number[]) => {
     const segments = smoothCurve(
-      columns.map((column, periodIndex) => ({
-        x: periodIndex * stepX,
-        y: valueToY(column.bands[slot]?.value ?? 0, scale.max),
+      values.map((value, index) => ({
+        x: index * stepX,
+        y: valueToY(value, scale.max),
       })),
     );
-    return {
-      provider,
-      loading: loadingProviders.has(provider),
-      total: columns.reduce((sum, column) => sum + (column.bands[slot]?.value ?? 0), 0),
-      // Between two empty periods rounding leaves a trace that is not usage.
-      level: (x: number) => {
-        const level = 1 - curveAt(segments, x) / VIEW_HEIGHT;
-        return level < 1e-6 ? 0 : level;
-      },
-    };
-  });
-
-  const paths = allPaths.filter((path) => path.total > 0).toSorted((a, b) => b.total - a.total);
+    return (x: number) =>
+      segments.length === 0
+        ? (values[0] ?? 0) / scale.max
+        : Math.max(0, 1 - curveAt(segments, x) / VIEW_HEIGHT);
+  };
+  // Smooth cumulative totals so the skyline stays within the scale. Adjacent bands share one edge.
+  let running = columns.map(() => 0);
+  let below: (x: number) => number = () => 0;
+  const paths = providers
+    .map((provider) => {
+      const slot = PROVIDER_ORDER.indexOf(provider);
+      const values = columns.map((column) => column.bands[slot]?.value ?? 0);
+      return { provider, values, total: values.reduce((sum, value) => sum + value, 0) };
+    })
+    .filter((path) => path.total > 0)
+    .toSorted((a, b) => b.total - a.total)
+    .map(({ provider, values }) => {
+      running = running.map((sum, index) => sum + (values[index] ?? 0));
+      const edge = curve(running);
+      const base = below;
+      const top = (x: number) => Math.max(base(x), edge(x));
+      below = top;
+      return {
+        provider,
+        values,
+        loading: loadingProviders.has(provider),
+        base,
+        top,
+        solo: curve(values),
+      };
+    });
   return { columns, scale, stepX, paths };
 }
 
@@ -306,7 +319,7 @@ function UsageChartTooltip({
 function UsageChartPlot({
   periods,
   columns,
-  max,
+  paths,
   stepX,
   providers,
   loadingProviders,
@@ -317,8 +330,7 @@ function UsageChartPlot({
 }: {
   readonly periods: readonly string[];
   readonly columns: readonly DayColumn[];
-  /** The value at the top of the plot. */
-  readonly max: number;
+  readonly paths: readonly { provider: UsageProviderKind; top: (x: number) => number }[];
   readonly stepX: number;
   readonly providers: readonly UsageProviderKind[];
   readonly loadingProviders: ReadonlySet<UsageProviderKind>;
@@ -415,7 +427,7 @@ function UsageChartPlot({
           style={{ left: `${(hoverIndex * stepX * 100) / VIEW_WIDTH}%` }}
         >
           <div className="absolute inset-y-0 w-px -translate-x-1/2 bg-muted-foreground/60" />
-          {providers.map((provider) => {
+          {paths.map(({ provider, top }) => {
             const value =
               columns[hoverIndex]?.bands.find((band) => band.provider === provider)?.value ?? 0;
             return value === 0 ? null : (
@@ -423,7 +435,7 @@ function UsageChartPlot({
                 key={provider}
                 className="absolute size-2 -translate-1/2 rounded-full ring-2 ring-background"
                 style={{
-                  top: `${(valueToY(value, max) * 100) / VIEW_HEIGHT}%`,
+                  top: `${(1 - top(hoverIndex / Math.max(1, periods.length - 1))) * 100}%`,
                   backgroundColor: PROVIDER_PRESENTATION[provider].color,
                 }}
               />
@@ -499,9 +511,11 @@ export function UsageProviderChart({
     loadingProviders,
   );
 
-  const drawn = paths.toSorted(
-    (a, b) => Number(a.provider === highlighted) - Number(b.provider === highlighted),
-  );
+  const drawn = paths
+    .map((path) =>
+      path.provider === highlighted ? { ...path, top: path.solo, base: () => 0 } : path,
+    )
+    .toSorted((a, b) => Number(a.provider === highlighted) - Number(b.provider === highlighted));
   const toY = (value: number) => valueToY(value, scale.max);
   const format = (value: number) =>
     metric === "tokens" ? formatTokens(value, locale) : formatUsd(value, locale);
@@ -536,7 +550,7 @@ export function UsageProviderChart({
         <UsageChartPlot
           periods={periods}
           columns={columns}
-          max={scale.max}
+          paths={drawn}
           stepX={stepX}
           providers={providers}
           loadingProviders={loadingProviders}
@@ -547,14 +561,15 @@ export function UsageProviderChart({
               version={JSON.stringify([
                 metric,
                 periods,
-                paths.map((path) => [path.provider, path.loading, path.total]),
+                paths.map((path) => [path.provider, path.loading, path.values]),
                 scale.max,
                 highlighted,
               ])}
-              series={drawn.map(({ provider, loading, level }) => ({
+              series={drawn.map(({ provider, loading, top, base }) => ({
                 key: provider,
                 color: PROVIDER_PRESENTATION[provider].color,
-                top: level,
+                top,
+                base,
                 strength:
                   (loading ? 0.4 : 1) *
                   (highlighted === null || highlighted === provider ? 1 : 0.2),
