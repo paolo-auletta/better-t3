@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 import { useClientSettings } from "~/hooks/useSettings";
 import { cellAlpha, DITHER_CELL } from "~/lib/ditherCells";
 import { cn } from "~/lib/utils";
@@ -39,32 +41,60 @@ function ditherMask(reach: number) {
 const smoothMask = (reach: number) =>
   `linear-gradient(to left, rgb(0 0 0 / ${SMOOTH.end}), rgb(0 0 0 / ${SMOOTH.start}) ${reach * DITHER_CELL}px)`;
 
+/** Keeps the whole mark on the bar at both ends. */
+const markLeft = (mark: number) => `clamp(2px, ${mark}%, calc(100% - 2px))`;
+
 export function UsageMeter({
   fill,
   track = false,
   wide = false,
+  mark = null,
 }: {
   fill: number;
   track?: boolean;
   wide?: boolean;
+  /** Cuts a small line into the bar at this percent, such as where an even pace would be. */
+  mark?: number | null;
 }) {
   const dither = useClientSettings((s) => s.usageDither);
   const reach = REACH[wide ? "wide" : "bar"];
   return (
-    <span
-      aria-hidden
-      className={cn(
-        "pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]",
-        track && "bg-current/10",
-      )}
-    >
+    <>
+      {/* Without a mark the notch's position is unset, so nothing is cut. */}
       <span
-        className="absolute inset-y-0 left-0 rounded-[inherit] bg-current motion-safe:transition-[width] motion-safe:duration-300 forced-colors:bg-[Highlight]! forced-colors:[mask-image:none]!"
-        style={{
-          width: `${Math.min(100, Math.max(0, fill))}%`,
-          mask: dither ? ditherMask(reach) : smoothMask(reach),
-        }}
-      />
-    </span>
+        aria-hidden
+        className="usage-notched pointer-events-none rounded-[inherit]"
+        style={mark === null ? undefined : ({ "--usage-tick": markLeft(mark) } as CSSProperties)}
+      >
+        <span
+          className={cn(
+            "absolute inset-0 overflow-hidden rounded-[inherit]",
+            track && "bg-current/10",
+          )}
+        >
+          <span
+            className="absolute inset-y-0 left-0 rounded-[inherit] bg-current motion-safe:transition-[width] motion-safe:duration-300 forced-colors:bg-[Highlight]! forced-colors:[mask-image:none]!"
+            style={{
+              // A small amount still gets a cell.
+              width: fill > 0 ? `max(${Math.min(100, fill)}%, ${DITHER_CELL}px)` : 0,
+              mask: dither ? ditherMask(reach) : smoothMask(reach),
+            }}
+          />
+        </span>
+      </span>
+      {mark === null
+        ? null
+        : (["-top-px", "-bottom-px"] as const).map((edge) => (
+            <span
+              key={edge}
+              aria-hidden
+              className={cn(
+                "pointer-events-none absolute h-[3px] w-0.5 -translate-x-1/2 rounded-full bg-foreground/70",
+                edge,
+              )}
+              style={{ left: markLeft(mark) }}
+            />
+          ))}
+    </>
   );
 }
