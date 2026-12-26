@@ -2854,6 +2854,15 @@ export function AboutSettingsPanel() {
             />
           </>
         )}
+        <SettingsRow
+          title={gt`Better T3`}
+          description={
+            <T>
+              Better T3 is an unofficial personal fork. It is not made, supported, or endorsed by T3
+              Tools, Inc.
+            </T>
+          }
+        />
         <MobileAppSettingsRow />
         {primaryEnvironmentId === null ? null : (
           <SettingsRow
