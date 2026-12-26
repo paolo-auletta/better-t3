@@ -39,7 +39,7 @@ export function UsageShareTrack({ segments, format }: ShareProps) {
                 color: segment.color,
               }}
             >
-              <UsageMeter fill={100} />
+              <UsageMeter fill={100} wide={segment.value / total > 0.4} />
             </div>
           }
           label={

@@ -274,13 +274,11 @@ export function ActiveSegmentPopover({
   pools,
   presentations,
   now,
-  side,
 }: {
   readonly handle: ReturnType<typeof PopoverCreateHandle<SegmentPayload>>;
   readonly actions: RefObject<PopoverPrimitive.Root.Actions | null>;
   readonly payload: SegmentPayload;
   readonly pools: readonly LimitPool[];
-  readonly side: "right" | "top";
   readonly presentations: LimitPresentations;
   readonly now: number;
 }) {
@@ -305,7 +303,8 @@ export function ActiveSegmentPopover({
     actions.current?.unmount();
   }, [available, handle, actions]);
   return (
-    <PopoverPopup side={side} sideOffset={6}>
+    // Beside its row, so the accounts above and below stay in reach.
+    <PopoverPopup side="right" sideOffset={6}>
       <SegmentPopover
         {...payload}
         badgeText={pickerInitials(payload.account, presentations)}

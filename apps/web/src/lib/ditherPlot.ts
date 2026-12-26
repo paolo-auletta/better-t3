@@ -1,6 +1,7 @@
 import { subscribeRenderedAppearance } from "../hooks/useTheme";
 import { subscribeThemeCss } from "../themeCss";
 
+import { cellAlpha, DITHER_CELL } from "./ditherCells";
 import { observeResize } from "./observeResize";
 
 /** One filled shape. Positions and levels are fractions of the plot, measured from its bottom left. */
@@ -14,10 +15,6 @@ export interface DitherSeries {
    */
   readonly top: (x: number, columns: number) => number;
   readonly base?: (x: number, columns: number) => number;
-  /** 0 to 1. Fills evenly, denser for more, instead of like a meter. */
-  readonly level?: (x: number, columns: number) => number;
-  /** Dissolves only where nothing stands on it, so a tall stack of small parts stays calm. */
-  readonly openTipOnly?: boolean;
   /** 0 to 1. Dims a series without redrawing its shape. */
   readonly strength?: number;
 }
@@ -26,43 +23,16 @@ export interface DitherPlotOptions {
   readonly dither?: boolean;
 }
 
-const BAYER = [
-  [0, 8, 2, 10],
-  [12, 4, 14, 6],
-  [3, 11, 1, 9],
-  [15, 7, 13, 5],
-] as const;
-
-const CELL = 2;
-/** The most cells a fill takes to dissolve at its top, and the most of its height. */
-const TIP_CELLS = 9;
-const TIP_SHARE = 0.42;
+const CELL = DITHER_CELL;
 const SOLID = 0.88;
-const UNLIT = 0.1;
-
-const threshold = (column: number, row: number) => ((BAYER[row % 4]?.[column % 4] ?? 0) + 0.5) / 16;
-
-/** The meter's look, standing up: a body that brightens toward its end, then breaks into cells. */
-function meterAlpha(
-  fromBase: number,
-  height: number,
-  column: number,
-  row: number,
-  dissolves: boolean,
-) {
-  const tip = !dissolves ? 0 : Math.min(TIP_CELLS, Math.floor(height * TIP_SHARE));
-  const fromTop = height - 1 - fromBase;
-  if (fromTop < tip && threshold(column, row) > (fromTop + 0.7) / tip) return 0;
-  return 0.46 + 0.46 * ((fromBase + 1) / height);
-}
+/** The least height a fill fades over, as a share of the plot. */
+const SHORTEST_REACH = 0.3;
 
 interface Shape {
   readonly color: string;
   readonly strength: number;
   readonly top: Float32Array;
   readonly base: Float32Array;
-  readonly level: Float32Array | null;
-  readonly openTipOnly: boolean;
 }
 
 const DURATION = 520;
@@ -113,43 +83,24 @@ export function createDitherPlot(
     return resolved;
   };
 
-  /** The shape's bottom row, one cell above whatever it stands on. */
-  const baseRow = (shape: Shape, column: number) => {
-    const base = Math.round((shape.base[column] ?? 0) * rows);
-    return base > 0 ? base + 1 : 0;
-  };
-  const topRow = (shape: Shape, column: number) => {
-    const level = shape.top[column] ?? 0;
-    const base = baseRow(shape, column);
-    // A small amount still gets a cell; only nothing at all leaves the column empty.
-    return level > (shape.base[column] ?? 0) ? Math.max(Math.round(level * rows), base + 1) : base;
-  };
-
   const drawCells = (shapes: readonly Shape[]) => {
     if (!context) return;
     const palette = shapes.map((shape) => resolveColor(shape.color));
     const image = context.createImageData(columns, rows);
     const { data } = image;
-    const highest = Float32Array.from({ length: columns }, (_, column) =>
-      Math.max(0, ...shapes.map((shape) => shape.top[column] ?? 0)),
-    );
     shapes.forEach((shape, index) => {
       const [red, green, blue] = palette[index]!;
       for (let column = 0; column < columns; column++) {
-        const base = baseRow(shape, column);
-        const top = Math.min(rows, topRow(shape, column));
-        const level = shape.level?.[column];
-        // At the plot's own edge there is nothing to dissolve into.
-        const dissolves =
-          top < rows && (!shape.openTipOnly || (shape.top[column] ?? 0) >= highest[column]! - 1e-6);
+        const from = shape.base[column] ?? 0;
+        const to = shape.top[column] ?? 0;
+        if (to <= from) continue;
+        const base = Math.round(from * rows);
+        // A small amount still gets a cell.
+        const top = Math.min(rows, Math.max(Math.round(to * rows), base + 1));
+        // A short fill is the end of a tall one, so small amounts stay solid.
+        const reach = Math.max(top - base, rows * SHORTEST_REACH);
         for (let row = base; row < top; row++) {
-          const alpha =
-            level === undefined
-              ? meterAlpha(row - base, top - base, column, row, dissolves)
-              : threshold(column, row) < level
-                ? SOLID
-                : UNLIT;
-          if (alpha === 0) continue;
+          const alpha = cellAlpha(top - 1 - row, reach, column, row);
           const pixel = ((rows - 1 - row) * columns + column) * 4;
           data[pixel] = red;
           data[pixel + 1] = green;
@@ -177,10 +128,7 @@ export function createDitherPlot(
     const palette = shapes.map((shape) => resolveColor(shape.color));
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, width, height);
-    const baseY = (shape: Shape, column: number) => {
-      const base = shape.base[column] ?? 0;
-      return height * (1 - base) - (base > 0 ? CELL : 0);
-    };
+    const baseY = (shape: Shape, column: number) => height * (1 - (shape.base[column] ?? 0));
     const topY = (shape: Shape, column: number) =>
       Math.min(height * (1 - (shape.top[column] ?? 0)), baseY(shape, column) - 1);
     shapes.forEach((shape, index) => {
@@ -189,11 +137,9 @@ export function createDitherPlot(
         column < columns && (shape.top[column] ?? 0) > (shape.base[column] ?? 0);
       for (let start = 0; start < columns; start++) {
         if (!filled(start)) continue;
-        const level = shape.level?.[start];
         let end = start;
-        while (filled(end + 1) && shape.level?.[end + 1] === level) end++;
-        context.globalAlpha =
-          shape.strength * (level === undefined ? SOLID : UNLIT + (SOLID - UNLIT) * level);
+        while (filled(end + 1)) end++;
+        context.globalAlpha = shape.strength * SOLID;
         context.beginPath();
         context.moveTo(start * CELL, baseY(shape, start));
         context.lineTo(start * CELL, topY(shape, start));
@@ -217,7 +163,7 @@ export function createDitherPlot(
 
   const sample = () => {
     const next = new Map<string, Shape>();
-    for (const { key, color, top, base, level, openTipOnly = false, strength = 1 } of series) {
+    for (const { key, color, top, base, strength = 1 } of series) {
       const read = (at: (x: number, columns: number) => number) =>
         Float32Array.from({ length: columns }, (_, column) =>
           at((column + 0.5) / columns, columns),
@@ -227,8 +173,6 @@ export function createDitherPlot(
         strength,
         top: read(top),
         base: base ? read(base) : new Float32Array(columns),
-        level: level ? read(level) : null,
-        openTipOnly,
       });
     }
     return next;
@@ -260,11 +204,9 @@ export function createDitherPlot(
           key,
           {
             color: shape.color,
-            openTipOnly: shape.openTipOnly,
             strength: strength + (shape.strength - strength) * progress,
             top: mix(origin?.top ?? EMPTY, shape.top),
             base: mix(origin?.base ?? EMPTY, shape.base),
-            level: shape.level && mix(origin?.level ?? EMPTY, shape.level),
           },
         ];
       }),
@@ -302,13 +244,12 @@ export function createDitherPlot(
 
   const keepsShape = () =>
     from.size === to.size &&
-    Array.from(to).every(([key, { top, base, level }]) => {
+    Array.from(to).every(([key, { top, base }]) => {
       const origin = from.get(key);
       return (
         origin !== undefined &&
         top.every((level, column) => level === origin.top[column]) &&
-        base.every((value, column) => value === origin.base[column]) &&
-        (level === null || level.every((value, column) => value === origin.level?.[column]))
+        base.every((value, column) => value === origin.base[column])
       );
     });
 

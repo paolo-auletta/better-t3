@@ -96,6 +96,7 @@ import {
   rankProvidersByMetric,
 } from "./usageProviders";
 import {
+  DEFAULT_LIMITS_VIEW,
   readUsagePagePreferences,
   saveUsagePagePreferences,
   type UsageChartView,
@@ -542,8 +543,8 @@ export function UsagePage() {
                   selectedEnvironmentIds={selectedEnvironmentIds}
                   hiddenProviders={hiddenProviders}
                   now={limitsNow}
-                  view={preferences.limitsView ?? "gauges"}
-                  onViewChange={(limitsView) => updatePreferences({ limitsView })}
+                  view={preferences.limits ?? DEFAULT_LIMITS_VIEW}
+                  onViewChange={(limits) => updatePreferences({ limits })}
                 />
               ) : shown === null ? (
                 <UsageSkeleton />

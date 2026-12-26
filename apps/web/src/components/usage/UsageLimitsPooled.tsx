@@ -3,6 +3,7 @@ import {
   collectHttpQuotaSources,
   collectLimitAccounts,
   collectLimitPools,
+  type LimitPool,
   remainingPercent,
   usageLimitDisplayPercent,
 } from "@t3tools/shared/usageLimits";
@@ -17,23 +18,23 @@ import { AlertTriangleIcon, ExternalLinkIcon, InfoIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { useClientSettings } from "../../hooks/useSettings";
-import { cn } from "../../lib/utils";
 import { ensureLocalApi } from "../../localApi";
+import { useLimitHistory } from "../../state/limitHistory";
 import { UsageMeter } from "../chat/UsageMeter";
 import { OpenAI } from "../Icons";
 import { Alert, AlertTitle } from "../ui/alert";
 import { Button } from "../ui/button";
 import { Popover, PopoverCreateHandle, PopoverPopup, PopoverTrigger } from "../ui/popover";
-import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import {
   ActiveSegmentPopover,
   type LimitPresentations,
   SegmentPopoverContext,
   type SegmentPayload,
 } from "./UsageLimitAccount";
-import { UsageLimitGauge } from "./UsageLimitGauge";
-import { UsageLimitSchedule } from "./UsageLimitSchedule";
-import type { UsageLimitsView } from "./usagePagePreferences";
+import { LimitControls, LimitProviderTabs } from "./UsageLimitControls";
+import { LIMIT_VIEW_BACK_MS, UsageLimitPool } from "./UsageLimitPool";
+import { DEFAULT_LIMITS_VIEW, type UsageLimitsView } from "./usagePagePreferences";
+import type { LimitUsage } from "./useLimitUsage";
 
 type ExternalUsageLink = ReturnType<typeof collectExternalUsageLinks>[number];
 
@@ -93,23 +94,38 @@ function ExternalUsageInfo({ link }: { readonly link: ExternalUsageLink }) {
   );
 }
 
+const NO_USAGE: LimitUsage = new Map();
+
 export function UsageLimitsPooled({
   presentations,
   now,
-  view = "gauges",
+  usage = NO_USAGE,
+  view = DEFAULT_LIMITS_VIEW,
   onViewChange,
 }: {
   readonly presentations: LimitPresentations;
   readonly now: number;
+  readonly usage?: LimitUsage;
   readonly view?: UsageLimitsView;
   readonly onViewChange?: (view: UsageLimitsView) => void;
 }) {
+  const [picked, setPicked] = useState<LimitPool["driver"] | null>(null);
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const gt = useGT();
   const m = useMessages();
   const [segmentPopover] = useState(() => PopoverCreateHandle<SegmentPayload>());
   const segmentPopoverActions = useRef<PopoverPrimitive.Root.Actions | null>(null);
   const pools = collectLimitPools(collectLimitAccounts(presentations), now);
+  // The picked provider can leave with its environment.
+  const selected = pools.some(({ driver }) => driver === picked) ? picked : null;
+  const historyOf = useLimitHistory();
+  const isYoung = pools.some(({ accounts }) =>
+    accounts.some(({ key, limits }) =>
+      limits.windows.some(
+        ({ id }) => (historyOf(key, id)[0]?.at ?? now) > now - LIMIT_VIEW_BACK_MS,
+      ),
+    ),
+  );
   const quotaSources = collectHttpQuotaSources(presentations);
   const notices = collectLimitNotices(presentations, m);
   const externalLinks = collectExternalUsageLinks(presentations, m);
@@ -128,53 +144,36 @@ export function UsageLimitsPooled({
       ) : null}
       <SegmentPopoverContext value={segmentPopover}>
         {pools.length > 0 ? (
-          <section className="flex flex-col gap-5">
-            <div className="flex min-h-8 items-center justify-between gap-3">
-              <p className="hidden min-w-0 text-xs text-muted-foreground @lg/usage-page:block">
-                {view === "schedule"
-                  ? gt`Next reset first. The marks show the time left in each window`
-                  : gt`One ring per window, one arc per account. The marks show the time left`}
+          <div className="flex flex-col gap-4">
+            {pools.length > 1 ? (
+              <LimitProviderTabs pools={pools} selected={selected} onSelect={setPicked} />
+            ) : null}
+            {onViewChange ? <LimitControls view={view} onViewChange={onViewChange} /> : null}
+            {pools
+              .filter(({ driver }) => selected === null || driver === selected)
+              .map((pool) => (
+                <UsageLimitPool
+                  key={pool.driver}
+                  pool={pool}
+                  view={view}
+                  usage={usage.get(pool.driver) ?? []}
+                  now={now}
+                  aside={externalLinks
+                    .filter((link) => link.driver === pool.driver)
+                    .map((link) => (
+                      <ExternalUsageInfo key={`${link.driver}:${link.url}`} link={link} />
+                    ))}
+                />
+              ))}
+            {isYoung ? (
+              <p className="text-xs text-muted-foreground">
+                <T>
+                  Providers only report what is left now. Faded lines are estimated from your recent
+                  activity, until enough readings are recorded here.
+                </T>
               </p>
-              {onViewChange ? (
-                <ToggleGroup
-                  className="ms-auto"
-                  aria-label={gt`Limits view`}
-                  variant="segmented"
-                  value={[view]}
-                  onValueChange={(next) => {
-                    const value = next[0];
-                    if (value === "gauges" || value === "schedule") onViewChange(value);
-                  }}
-                >
-                  <Toggle value="gauges">{gt`Gauges`}</Toggle>
-                  <Toggle value="schedule">{gt`Schedule`}</Toggle>
-                </ToggleGroup>
-              ) : null}
-            </div>
-            {view === "schedule" ? (
-              <UsageLimitSchedule pools={pools} now={now} />
-            ) : (
-              <div
-                className={cn(
-                  "grid gap-4 @2xl/usage-page:grid-cols-2",
-                  pools.length > 2 && "@5xl/usage-page:grid-cols-3",
-                )}
-              >
-                {pools.map((pool) => (
-                  <UsageLimitGauge
-                    key={pool.driver}
-                    pool={pool}
-                    now={now}
-                    aside={externalLinks
-                      .filter((link) => link.driver === pool.driver)
-                      .map((link) => (
-                        <ExternalUsageInfo key={`${link.driver}:${link.url}`} link={link} />
-                      ))}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
+            ) : null}
+          </div>
         ) : null}
       </SegmentPopoverContext>
       <Popover handle={segmentPopover} actionsRef={segmentPopoverActions}>
@@ -187,8 +186,6 @@ export function UsageLimitsPooled({
               pools={pools}
               presentations={presentations}
               now={now}
-              // Beside a dial's row, so neither the dial nor the next account is covered.
-              side={view === "gauges" ? "right" : "top"}
             />
           ) : null
         }

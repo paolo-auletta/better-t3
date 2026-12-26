@@ -1,31 +1,56 @@
 import { useClientSettings } from "~/hooks/useSettings";
+import { cellAlpha, DITHER_CELL } from "~/lib/ditherCells";
 import { cn } from "~/lib/utils";
 
-/** How a fill breaks into cells at its end: rows of 2px cells, one per bit. Gauges bend the same tile. */
-export const METER_TIP = [
-  "11111111111101101000",
-  "11111101110110100100",
-  "11111111101101010010",
-  "11110111011010101000",
-  "11111111110111000101",
-  "11111101101100101000",
-  "11111111111011010010",
-  "11101110110100100100",
-];
-// One repeating tile keeps the texture fixed in CSS pixels, even on very wide limit bars.
-const tip = METER_TIP.map((row, y) =>
-  [...row].map((bit, x) => (bit === "1" ? `M${x * 2} ${y * 2}h2v2h-2Z` : "")).join(""),
-).join("");
-const tipMask = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 16" preserveAspectRatio="none" width="40" height="16"><path d="${tip}"/></svg>`)}")`;
+/** How far a bar fades, in cells. A wide one fades longer, so its start never runs flat. */
+const REACH = { bar: 144, wide: 320 } as const;
+const ROWS = 8;
+const TILE = 8;
+/** Drawn above its size, so cells stay square on dense displays. */
+const SCALE = 4;
+
+const masks = new Map<number, string>();
+
+/**
+ * The end of a bar and the sparse tile that runs on behind it. Anchored to the end, a short bar is
+ * the solid part of a long one. One image serves every bar at any width.
+ */
+function ditherMask(cells: number) {
+  const known = masks.get(cells);
+  if (known !== undefined) return known;
+  const paint = (columns: number, distanceAt: (column: number) => number) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = columns * SCALE;
+    canvas.height = ROWS * SCALE;
+    const context = canvas.getContext("2d");
+    if (!context) return null;
+    for (let column = 0; column < columns; column++)
+      for (let row = 0; row < ROWS; row++) {
+        context.globalAlpha = cellAlpha(distanceAt(column), cells, row, column);
+        context.fillRect(column * SCALE, row * SCALE, SCALE, SCALE);
+      }
+    return `url("${canvas.toDataURL()}")`;
+  };
+  const end = paint(cells, (column) => cells - 1 - column);
+  const rest = paint(TILE, () => cells);
+  const height = `${ROWS * DITHER_CELL}px`;
+  const reach = `${cells * DITHER_CELL}px`;
+  const mask =
+    end && rest
+      ? `${end} right top / ${reach} ${height} repeat-y, ${rest} right ${reach} top / ${TILE * DITHER_CELL}px ${height}`
+      : "";
+  masks.set(cells, mask);
+  return mask;
+}
 
 export function UsageMeter({
   fill,
   track = false,
-  cellOpacity,
+  wide = false,
 }: {
   fill: number;
   track?: boolean;
-  cellOpacity?: number;
+  wide?: boolean;
 }) {
   const dither = useClientSettings((s) => s.usageDither);
   return (
@@ -37,18 +62,10 @@ export function UsageMeter({
       )}
     >
       <span
-        className={cn(
-          "absolute inset-y-0 left-0 rounded-[inherit] bg-current motion-safe:transition-[width] motion-safe:duration-300 forced-colors:bg-[Highlight]!",
-          dither && "forced-colors:[mask-image:none]!",
-        )}
+        className="absolute inset-y-0 left-0 rounded-[inherit] bg-current motion-safe:transition-[width] motion-safe:duration-300 forced-colors:bg-[Highlight]! forced-colors:[mask-image:none]!"
         style={{
           width: `${Math.min(100, Math.max(0, fill))}%`,
-          opacity: cellOpacity,
-          ...(dither && {
-            background:
-              "linear-gradient(to right, color-mix(in srgb, currentColor 50%, transparent), currentColor 90%)",
-            mask: `linear-gradient(black,black) left / calc(100% - min(40px, 42%) + 0.5px) 100% no-repeat, ${tipMask} right / min(40px, 42%) 16px repeat-y`,
-          }),
+          ...(dither ? { mask: ditherMask(REACH[wide ? "wide" : "bar"]) } : { opacity: 0.88 }),
         }}
       />
     </span>

@@ -72,10 +72,10 @@ const ink = (percent: number) =>
 
 const TYPE_COLORS = {
   input: ink(60),
-  cacheRead: ink(30),
-  cacheWrite: ink(72),
+  cacheRead: ink(42),
+  cacheWrite: ink(78),
   output: ink(100),
-  other: ink(44),
+  other: ink(52),
 };
 
 export function costTypeSegments(cost: CategoryCost): readonly ShareSegment[] {

@@ -232,25 +232,6 @@ function buildSeries(
   const peak = Math.max(...totals, 0);
   const color = (provider: UsageProviderKind) => PROVIDER_PRESENTATION[provider].color;
 
-  if (view === "activity") {
-    const busiest = Math.max(...providers.flatMap((entry) => entry.values), 0);
-    return providers.map(({ provider, values }, row) => {
-      const from = 1 - (row + 1) / providers.length;
-      return {
-        key: `activity:${provider}`,
-        color: color(provider),
-        base: () => from,
-        top: (x, columns) =>
-          periodAt(x, columns, count) === null ? from : from + 1 / providers.length,
-        level: (x, columns) => {
-          const value = values[periodAt(x, columns, count) ?? 0] ?? 0;
-          // The root keeps ordinary days apart when one day towers over the rest.
-          return value <= 0 || busiest === 0 ? 0 : Math.max(0.06, (value / busiest) ** 0.7);
-        },
-      };
-    });
-  }
-
   if (view === "share") {
     const curves = providers.map((entry) => smoothValues(entry.values));
     // The amounts are smoothed, then split, so the bands always fill the square exactly.
@@ -281,7 +262,6 @@ function buildSeries(
       color: color(provider),
       base: (x, columns) => upTo(x, columns, index),
       top: (x, columns) => upTo(x, columns, index + 1),
-      openTipOnly: true,
     };
   });
 }
@@ -617,9 +597,7 @@ export function UsageProviderChart({
           <p className="hidden min-w-0 text-xs text-muted-foreground @xl/usage-chart:block">
             {view === "share"
               ? gt`How each period splits between providers`
-              : view === "activity"
-                ? gt`Denser means more, on one scale for all`
-                : gt`What each period adds up to`}
+              : gt`What each period adds up to`}
           </p>
           <ToggleGroup
             className="ms-auto"
@@ -628,13 +606,11 @@ export function UsageProviderChart({
             value={[view]}
             onValueChange={(next) => {
               const value = next[0];
-              if (value === "share" || value === "daily" || value === "activity")
-                onViewChange(value);
+              if (value === "share" || value === "daily") onViewChange(value);
             }}
           >
             <Toggle value="share">{gt`Share`}</Toggle>
             <Toggle value="daily">{gt`Amount`}</Toggle>
-            <Toggle value="activity">{gt`Activity`}</Toggle>
           </ToggleGroup>
         </div>
       ) : null}
@@ -642,30 +618,17 @@ export function UsageProviderChart({
       <div className="flex max-h-96 min-h-64 flex-1 gap-2">
         <div aria-hidden className="flex w-12 shrink-0 flex-col gap-4">
           <div className="relative flex-1">
-            {view === "activity"
-              ? stacked.map(({ provider }, row) => (
+            {waiting
+              ? null
+              : scale.ticks.map((tick) => (
                   <span
-                    key={provider}
-                    className={cn(
-                      "absolute right-1 flex -translate-y-1/2 transition-opacity",
-                      highlighted !== null && highlighted !== provider && "opacity-40",
-                    )}
-                    style={{ top: `${((row + 0.5) / stacked.length) * 100}%` }}
+                    key={tick}
+                    className="absolute right-0 -translate-y-1/2 text-2xs text-muted-foreground tabular-nums"
+                    style={{ top: `${scale.max === 0 ? 100 : (1 - tick / scale.max) * 100}%` }}
                   >
-                    <UsageProviderMark provider={provider} className="size-4" />
+                    {tick === 0 ? "0" : formatTick(tick)}
                   </span>
-                ))
-              : waiting
-                ? null
-                : scale.ticks.map((tick) => (
-                    <span
-                      key={tick}
-                      className="absolute right-0 -translate-y-1/2 text-2xs text-muted-foreground tabular-nums"
-                      style={{ top: `${scale.max === 0 ? 100 : (1 - tick / scale.max) * 100}%` }}
-                    >
-                      {tick === 0 ? "0" : formatTick(tick)}
-                    </span>
-                  ))}
+                ))}
           </div>
           {view === "share" ? (
             <div className="flex h-12 items-start justify-end text-2xs text-muted-foreground tabular-nums">
