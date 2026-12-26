@@ -4,25 +4,29 @@ import {
   type LimitPool,
 } from "@t3tools/shared/usageLimits";
 import { useGT } from "gt-react";
-import { BotIcon, ChevronDownIcon } from "lucide-react";
+import { BotIcon, CalendarDaysIcon, ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
 
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { providerClients } from "../settings/providerDriverMeta";
-import { Button, InlineButton } from "../ui/button";
+import { Button } from "../ui/button";
 import {
   Menu,
+  MenuGroup,
+  MenuGroupLabel,
   MenuPopup,
   MenuRadioGroup,
   MenuRadioItem,
   MenuSeparator,
   MenuTrigger,
 } from "../ui/menu";
-import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import type { LimitPresentations } from "./UsageLimitAccount";
 import type { UsageLimitsView } from "./usagePagePreferences";
 
 const ALL = "all";
+const WINDOWS = ["weekly", "session"] as const;
+const CHARTS = ["remaining", "rate"] as const;
 const BURN_HOURS = [1, 3, 6, 24] as const;
+const FUTURES = ["same", "double", "half", "none"] as const;
 
 interface LimitViewProps {
   readonly view: UsageLimitsView;
@@ -102,60 +106,43 @@ export function LimitProviderFilter({
   );
 }
 
-export function LimitControls({ view, onViewChange }: LimitViewProps) {
+export function useFutureUsageLabels(): Record<UsageLimitsView["future"], string> {
   const gt = useGT();
-  return (
-    <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-3 gap-y-2">
-      <ToggleGroup
-        aria-label={gt`Chart`}
-        value={[view.chart]}
-        onValueChange={([chart]) => {
-          if (chart === "remaining" || chart === "rate") onViewChange({ ...view, chart });
-        }}
-      >
-        <Toggle value="remaining">{gt`Remaining`}</Toggle>
-        <Toggle value="rate">{gt`Drain rate`}</Toggle>
-      </ToggleGroup>
-      <ToggleGroup
-        aria-label={gt`Limit`}
-        value={[view.window]}
-        onValueChange={([window]) => {
-          if (window === "weekly" || window === "session") onViewChange({ ...view, window });
-        }}
-      >
-        <Toggle value="weekly">{gt`Weekly`}</Toggle>
-        <Toggle value="session">{gt`Session`}</Toggle>
-      </ToggleGroup>
-    </div>
-  );
+  return {
+    same: gt`Same as now`,
+    double: gt`Twice as much`,
+    half: gt`Half as much`,
+    none: gt`No usage`,
+  };
 }
 
-/** A choice that reads as part of the figure it changes. */
-function FigureMenu<Value extends string | number>({
-  label,
-  tone,
-  value,
-  options,
-  onChange,
-}: {
-  readonly label: string;
-  readonly tone: "muted" | "picker";
-  readonly value: Value;
-  readonly options: readonly { readonly value: Value; readonly label: string }[];
-  readonly onChange: (value: Value) => void;
-}) {
-  const current = options.find((option) => option.value === value)?.label;
+/** Stands where the other tabs pick their period. */
+export function LimitWindowMenu({ view, onViewChange }: LimitViewProps) {
+  const gt = useGT();
+  const windows: Record<UsageLimitsView["window"], string> = {
+    weekly: gt`Weekly`,
+    session: gt`Session`,
+  };
+  const label = windows[view.window];
   return (
     <Menu>
-      <MenuTrigger render={<InlineButton tone={tone} />} aria-label={`${label}: ${current}`}>
-        {current}
-        <ChevronDownIcon aria-hidden className="size-3 shrink-0 text-muted-foreground/70" />
+      <MenuTrigger
+        render={<Button variant="outline" />}
+        aria-label={gt`Limit: ${{ label }}`}
+        className="min-w-0 flex-1 justify-start @xl/usage-page:flex-none"
+      >
+        <CalendarDaysIcon aria-hidden className="size-4" />
+        <span className="truncate">{label}</span>
+        <ChevronDownIcon aria-hidden className="ms-auto size-3 shrink-0 text-muted-foreground/70" />
       </MenuTrigger>
-      <MenuPopup align={tone === "muted" ? "start" : "end"}>
-        <MenuRadioGroup value={value} onValueChange={(next: Value) => onChange(next)}>
-          {options.map((option) => (
-            <MenuRadioItem key={option.value} value={option.value} closeOnClick>
-              {option.label}
+      <MenuPopup align="end">
+        <MenuRadioGroup
+          value={view.window}
+          onValueChange={(window: UsageLimitsView["window"]) => onViewChange({ ...view, window })}
+        >
+          {WINDOWS.map((window) => (
+            <MenuRadioItem key={window} value={window} closeOnClick>
+              {windows[window]}
             </MenuRadioItem>
           ))}
         </MenuRadioGroup>
@@ -164,33 +151,71 @@ function FigureMenu<Value extends string | number>({
   );
 }
 
-export function BurnHoursMenu({ view, onViewChange }: LimitViewProps) {
+/** What every chart draws, and what its forecast assumes. */
+export function LimitChartMenu({ view, onViewChange }: LimitViewProps) {
   const gt = useGT();
+  const futures = useFutureUsageLabels();
+  const charts: Record<UsageLimitsView["chart"], string> = {
+    remaining: gt`Remaining`,
+    rate: gt`Drain rate`,
+  };
+  const label = charts[view.chart];
   return (
-    <FigureMenu
-      label={gt`Hours the burn rate averages over`}
-      tone="muted"
-      value={view.burnHours}
-      options={BURN_HOURS.map((hours) => ({ value: hours, label: gt`last ${{ hours }}h` }))}
-      onChange={(burnHours) => onViewChange({ ...view, burnHours })}
-    />
-  );
-}
-
-export function FutureUsageMenu({ view, onViewChange }: LimitViewProps) {
-  const gt = useGT();
-  return (
-    <FigureMenu
-      label={gt`Future usage`}
-      tone="picker"
-      value={view.future}
-      options={[
-        { value: "same", label: gt`Same as now` },
-        { value: "double", label: gt`Twice as much` },
-        { value: "half", label: gt`Half as much` },
-        { value: "none", label: gt`No usage` },
-      ]}
-      onChange={(future) => onViewChange({ ...view, future })}
-    />
+    <Menu>
+      <MenuTrigger
+        render={<Button variant="outline" />}
+        aria-label={gt`Chart: ${{ label }}`}
+        className="min-w-0"
+      >
+        <SlidersHorizontalIcon aria-hidden className="size-4" />
+        <span className="hidden min-w-0 truncate @5xl/usage-page:inline">{label}</span>
+        <ChevronDownIcon aria-hidden className="size-3 shrink-0 text-muted-foreground/70" />
+      </MenuTrigger>
+      <MenuPopup align="end">
+        <MenuGroup>
+          <MenuGroupLabel>{gt`Chart`}</MenuGroupLabel>
+          <MenuRadioGroup
+            value={view.chart}
+            onValueChange={(chart: UsageLimitsView["chart"]) => onViewChange({ ...view, chart })}
+          >
+            {CHARTS.map((chart) => (
+              <MenuRadioItem key={chart} value={chart}>
+                {charts[chart]}
+              </MenuRadioItem>
+            ))}
+          </MenuRadioGroup>
+        </MenuGroup>
+        <MenuSeparator />
+        <MenuGroup>
+          <MenuGroupLabel>{gt`Burn rate`}</MenuGroupLabel>
+          <MenuRadioGroup
+            value={view.burnHours}
+            onValueChange={(burnHours: UsageLimitsView["burnHours"]) =>
+              onViewChange({ ...view, burnHours })
+            }
+          >
+            {BURN_HOURS.map((hours) => (
+              <MenuRadioItem key={hours} value={hours}>
+                {gt`Last ${{ hours }}h`}
+              </MenuRadioItem>
+            ))}
+          </MenuRadioGroup>
+        </MenuGroup>
+        <MenuSeparator />
+        <MenuGroup>
+          <MenuGroupLabel>{gt`Future usage`}</MenuGroupLabel>
+          <MenuRadioGroup
+            value={view.future}
+            onValueChange={(future: UsageLimitsView["future"]) => onViewChange({ ...view, future })}
+          >
+            {FUTURES.map((future) => (
+              <MenuRadioItem key={future} value={future}>
+                {futures[future]}
+              </MenuRadioItem>
+            ))}
+          </MenuRadioGroup>
+        </MenuGroup>
+      </MenuPopup>
+    </Menu>
   );
 }

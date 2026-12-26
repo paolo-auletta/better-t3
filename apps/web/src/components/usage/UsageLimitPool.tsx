@@ -17,7 +17,7 @@ import { useLimitHistory } from "../../state/limitHistory";
 import { UsageMeter } from "../chat/UsageMeter";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { providerClients } from "../settings/providerDriverMeta";
-import { BurnHoursMenu, FutureUsageMenu } from "./UsageLimitControls";
+import { useFutureUsageLabels } from "./UsageLimitControls";
 import { AccountName, CreditCount, LimitTrigger } from "./UsageLimitAccount";
 import { formatRate, UsageLimitChart, useMomentFormat } from "./UsageLimitChart";
 import { barColor } from "./UsageLimits";
@@ -85,17 +85,16 @@ function Figures({
   until,
   now,
   view,
-  onViewChange,
 }: {
   readonly forecast: LimitForecast;
   readonly until: number;
   readonly now: number;
   readonly view: UsageLimitsView;
-  readonly onViewChange?: ((view: UsageLimitsView) => void) | undefined;
 }) {
   const gt = useGT();
   const locale = useLocale();
   const formatMoment = useMomentFormat(now);
+  const futures = useFutureUsageLabels();
   const { emptyAt, nextReset, burnPerHour } = forecast;
   const isIdle = burnPerHour === 0 || view.future === "none";
   return (
@@ -119,17 +118,12 @@ function Figures({
           <span className="font-normal">{formatMoment(nextReset.at)}</span>
         </Figure>
       ) : null}
-      <Figure
-        label={gt`Burn rate`}
-        detail={onViewChange ? <BurnHoursMenu view={view} onViewChange={onViewChange} /> : null}
-      >
+      <Figure label={gt`Burn rate`} detail={gt`last ${{ hours: view.burnHours }}h`}>
         {gt`${{ rate: formatRate(burnPerHour, locale) }}%/h`}
       </Figure>
-      {onViewChange ? (
-        <Figure label={gt`Future usage`}>
-          <FutureUsageMenu view={view} onViewChange={onViewChange} />
-        </Figure>
-      ) : null}
+      {view.future === "same" ? null : (
+        <Figure label={gt`Future usage`}>{futures[view.future]}</Figure>
+      )}
     </dl>
   );
 }
@@ -236,8 +230,6 @@ export function UsageLimitPool({
   usage,
   now,
   aside,
-  controls,
-  onViewChange,
 }: {
   readonly pool: LimitPool;
   readonly view: UsageLimitsView;
@@ -245,9 +237,6 @@ export function UsageLimitPool({
   readonly usage: readonly UsageSpan[];
   readonly now: number;
   readonly aside?: ReactNode;
-  /** Stand above the chart, where the other tabs keep theirs. */
-  readonly controls?: ReactNode;
-  readonly onViewChange?: ((view: UsageLimitsView) => void) | undefined;
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const historyOf = useLimitHistory();
@@ -318,17 +307,18 @@ export function UsageLimitPool({
             {aside}
           </div>
         </div>
-        <Figures
-          forecast={forecast}
-          until={until}
-          now={now}
-          view={view}
-          onViewChange={onViewChange}
-        />
+        <Figures forecast={forecast} until={until} now={now} view={view} />
       </div>
       {/* Moved into the gap so the plot, not its axis labels, starts on the shared line. */}
       <div className="min-w-0 @4xl/usage-page:-ms-14">
-        {controls ? <div className="mb-4 @4xl/usage-page:ms-14">{controls}</div> : null}
+        {/* As tall as the row above the other tabs' chart, so the plot starts where theirs does. */}
+        <p className="ms-14 mb-4 flex min-h-8 items-center text-xs text-muted-foreground">
+          {view.chart === "rate"
+            ? gt`${{ limit: main.label }} limit, how fast it drains`
+            : showUsed
+              ? gt`${{ limit: main.label }} limit, used over time`
+              : gt`${{ limit: main.label }} limit, left over time`}
+        </p>
         <UsageLimitChart
           forecast={forecast}
           accounts={main.members.map(({ account }) => account)}

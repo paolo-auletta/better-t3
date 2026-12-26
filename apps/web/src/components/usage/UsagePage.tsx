@@ -71,7 +71,7 @@ import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "../WorkspaceBreadc
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import type { UsageAccessPrompt } from "@t3tools/client-runtime/state/usage-access";
 import { UsageAccessQuestion } from "./UsageAccessDialog";
-import { LimitProviderFilter } from "./UsageLimitControls";
+import { LimitChartMenu, LimitProviderFilter, LimitWindowMenu } from "./UsageLimitControls";
 import { UsageLimitsSection } from "./UsageLimits";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageModelDialog } from "./UsageModelDialog";
@@ -253,6 +253,7 @@ export function UsagePage() {
     (environment) => environment.canReadDiagnostics,
   );
 
+  const limitsView = preferences.limits ?? DEFAULT_LIMITS_VIEW;
   const updatePreferences = (patch: Partial<UsagePagePreferences>) => {
     const nextPreferences = { ...preferences, ...patch };
     setPreferences(nextPreferences);
@@ -423,8 +424,8 @@ export function UsagePage() {
     </Button>
   );
   // One row like the pull requests toolbar: what to measure on the left, which slice of it on the
-  // right. Limits are always current, so the period leaves the row there; it sits first on the
-  // right so the filters and refresh never move when it does.
+  // right. Every choice that holds for the whole page stands here. Limits have their own period and
+  // chart, first on the right so the filters and refresh never move.
   // On a narrow page the row splits on purpose: the metric on top, the controls left-aligned below.
   const toolbar = (
     // Narrow: two rows of the same full width, the metric on top and the filters below.
@@ -452,7 +453,18 @@ export function UsagePage() {
         ))}
       </ToggleGroup>
       <div className="flex min-w-0 items-center justify-end gap-2 @xl/usage-page:ms-auto">
-        {showingLimits ? null : (
+        {showingLimits ? (
+          <>
+            <LimitWindowMenu
+              view={limitsView}
+              onViewChange={(limits) => updatePreferences({ limits })}
+            />
+            <LimitChartMenu
+              view={limitsView}
+              onViewChange={(limits) => updatePreferences({ limits })}
+            />
+          </>
+        ) : (
           <UsageDateRangePicker
             presetDays={windowDays}
             window={shownWindow}
@@ -561,8 +573,7 @@ export function UsagePage() {
                   selectedEnvironmentIds={selectedEnvironmentIds}
                   provider={limitProvider}
                   now={limitsNow}
-                  view={preferences.limits ?? DEFAULT_LIMITS_VIEW}
-                  onViewChange={(limits) => updatePreferences({ limits })}
+                  view={limitsView}
                 />
               ) : shown === null ? (
                 <UsageSkeleton />

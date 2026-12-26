@@ -31,7 +31,6 @@ import {
   SegmentPopoverContext,
   type SegmentPayload,
 } from "./UsageLimitAccount";
-import { LimitControls } from "./UsageLimitControls";
 import { LIMIT_VIEW_BACK_MS, UsageLimitPool } from "./UsageLimitPool";
 import { DEFAULT_LIMITS_VIEW, type UsageLimitsView } from "./usagePagePreferences";
 import type { LimitUsage } from "./useLimitUsage";
@@ -102,7 +101,6 @@ export function UsageLimitsPooled({
   provider = null,
   usage = NO_USAGE,
   view = DEFAULT_LIMITS_VIEW,
-  onViewChange,
 }: {
   readonly presentations: LimitPresentations;
   readonly now: number;
@@ -110,7 +108,6 @@ export function UsageLimitsPooled({
   readonly provider?: LimitPool["driver"] | null;
   readonly usage?: LimitUsage;
   readonly view?: UsageLimitsView;
-  readonly onViewChange?: (view: UsageLimitsView) => void;
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const gt = useGT();
@@ -150,19 +147,13 @@ export function UsageLimitsPooled({
             <div className="flex flex-col gap-8">
               {pools
                 .filter(({ driver }) => selected === null || driver === selected)
-                .map((pool, index) => (
+                .map((pool) => (
                   <UsageLimitPool
                     key={pool.driver}
                     pool={pool}
                     view={view}
                     usage={usage.get(pool.driver) ?? []}
                     now={now}
-                    onViewChange={onViewChange}
-                    controls={
-                      index === 0 && onViewChange ? (
-                        <LimitControls view={view} onViewChange={onViewChange} />
-                      ) : null
-                    }
                     aside={externalLinks
                       .filter((link) => link.driver === pool.driver)
                       .map((link) => (
