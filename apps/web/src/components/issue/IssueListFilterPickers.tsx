@@ -76,7 +76,9 @@ export function IssueFiltersMenu(props: {
         icon={<ListFilterIcon aria-hidden />}
         label={gt`Filters`}
         active={filtered}
-      />
+      >
+        <span className="hidden @2xl/work-list:inline">{gt`Filters`}</span>
+      </WorkListMenuTrigger>
       <MenuPopup align="end" side="bottom">
         <PullRequestFilterRadioSubmenu
           label={gt({ context: "issue state filter" })`State`}

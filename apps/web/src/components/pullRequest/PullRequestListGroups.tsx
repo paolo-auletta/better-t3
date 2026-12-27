@@ -2,7 +2,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { PullRequestAction } from "@t3tools/contracts/pullRequest";
 import { type EnvironmentPullRequestEntry } from "@t3tools/client-runtime/pull-request-list-merge";
 import { useMessages } from "gt-react";
-import { useDeferredValue, type ReactNode, type RefCallback } from "react";
+import { useDeferredValue, type ComponentProps, type ReactNode, type RefCallback } from "react";
 
 import { cn } from "~/lib/utils";
 import { WorkListGroup } from "../workList/WorkListGroup";
@@ -38,7 +38,9 @@ export function PullRequestListGroups({
   environmentLabels,
   query,
   selected,
-  showProvider,
+  projectOf,
+  showsSize,
+  isAuthored,
   statsRef,
   onSelect,
   onIntent,
@@ -58,7 +60,12 @@ export function PullRequestListGroups({
     readonly host: string | undefined;
     readonly number: number;
   } | null;
-  showProvider: boolean;
+  projectOf: (
+    entry: EnvironmentPullRequestEntry,
+  ) => ComponentProps<typeof PullRequestRow>["project"];
+  /** Set where the list is sorted by line counts, which it otherwise neither shows nor reads. */
+  showsSize: boolean;
+  isAuthored: (entry: EnvironmentPullRequestEntry) => boolean;
   statsRef: RefCallback<HTMLDivElement>;
   onSelect: (entry: PullRequestRowTarget) => void;
   onIntent: (entry: PullRequestRowTarget | null) => void;
@@ -74,7 +81,7 @@ export function PullRequestListGroups({
   const counts = new Map(groups.map((group) => [group.key, group.entries.length]));
   return (
     <PullRequestSpeedModeProvider>
-      <div className={cn("space-y-4", sweepingKeys.size > 0 && "**:pointer-events-none")}>
+      <div className={cn("space-y-8", sweepingKeys.size > 0 && "**:pointer-events-none")}>
         {shownGroups.map((group) => (
           <GroupFrame
             key={group.key}
@@ -88,9 +95,12 @@ export function PullRequestListGroups({
                 <PullRequestRow
                   key={entryKey}
                   statsKey={entryKey}
-                  statsRef={statsRef}
+                  {...(showsSize ? { statsRef } : {})}
                   entry={entry}
-                  showProvider={showProvider}
+                  lane={group.key}
+                  authored={isAuthored(entry)}
+                  project={projectOf(entry)}
+                  showsSize={showsSize}
                   {...(environmentLabel !== undefined ? { environmentLabel } : {})}
                   matchedElsewhere={
                     query.length > 0 &&

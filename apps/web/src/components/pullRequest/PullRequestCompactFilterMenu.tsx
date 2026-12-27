@@ -46,7 +46,9 @@ export function PullRequestCompactFilterMenu<Value extends string>({
           <span>{triggerLabel}</span>
         </MenuTrigger>
       ) : (
-        <WorkListMenuTrigger icon={triggerIcon} label={named} active={current !== options[0]} />
+        <WorkListMenuTrigger icon={triggerIcon} label={named} active={current !== options[0]}>
+          <span className="hidden truncate @2xl/work-list:inline">{current.label}</span>
+        </WorkListMenuTrigger>
       )}
       <MenuPopup align="start" side="bottom">
         <MenuRadioGroup value={value} onValueChange={(next) => onChange(next as Value)}>

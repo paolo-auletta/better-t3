@@ -13,6 +13,7 @@ import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { Profiler } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 
 import { act, fakeTimers, render } from "../../../test/render";
 
@@ -255,6 +256,8 @@ describe("IssuesPage selection", () => {
   });
 
   it("does not add a history entry for every character typed into the search", async () => {
+    // Narrower, the open issue covers the list and its search.
+    await page.viewport(1400, 900);
     using setupState = setup();
     setupState.registry.set(answers, [[environmentId, issuePage("7", "Selected issue", "next")]]);
     const ui = () => (

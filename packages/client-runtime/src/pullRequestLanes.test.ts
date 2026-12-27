@@ -28,15 +28,24 @@ describe("pullRequestLanes", () => {
         ],
       },
       { key: "reviewRequested", entries: [entry("asked", { checksState: "failing" })] },
-      { key: "others", entries: [entry("other")] },
+      {
+        key: "others",
+        entries: [
+          entry("other"),
+          entry("vetted", { checksState: "passing", reviewDecision: "approved" }),
+          entry("broken", { checksState: "failing" }),
+        ],
+      },
     ]);
     expect(lanes.map((lane) => [lane.key, lane.entries.map(({ id }) => id)])).toEqual([
       ["review", ["asked"]],
       ["fix", ["failing", "conflicting draft"]],
       ["merge", ["approved", "no review needed"]],
+      ["approved", ["vetted"]],
       ["waiting", ["draft", "awaiting review"]],
+      ["unreviewed", ["other"]],
+      ["author", ["broken"]],
       ["authored", ["merged"]],
-      ["others", ["other"]],
     ]);
   });
 });

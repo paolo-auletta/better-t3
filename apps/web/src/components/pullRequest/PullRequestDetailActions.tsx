@@ -9,16 +9,19 @@ import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime"
 import {
   CheckIcon,
   ChevronDownIcon,
+  CopyIcon,
   FolderGit2Icon,
   GitBranchIcon,
   MessageSquareIcon,
   PlayIcon,
+  HammerIcon,
 } from "lucide-react";
 import { useMessages, msg, Select, T, useGT } from "gt-react";
 import { useId, useState, type ReactNode } from "react";
 
 import { AnimatedWidth } from "~/components/AnimatedWidth";
 
+import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { cn } from "~/lib/utils";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -105,6 +108,7 @@ export function PullRequestCheckoutMenu({
   actingEnvironmentId,
   onActingEnvironmentChange,
   term,
+  checkoutCommand,
 }: {
   handoff: string | null;
   checkoutRoot: string | null;
@@ -115,7 +119,20 @@ export function PullRequestCheckoutMenu({
   actingEnvironmentId: EnvironmentId;
   onActingEnvironmentChange: (environmentId: EnvironmentId) => void;
   term: ChangeRequestTermKind;
+  /** The host's own command, to run in a terminal instead. */
+  checkoutCommand: string | null;
 }) {
+  const resolve = useMessages();
+  const { copyToClipboard } = useCopyToClipboard({
+    target: {
+      target: "checkout command",
+      unavailableMessage: msg("Clipboard API is unavailable while copying the checkout command."),
+      failureMessage: msg("Failed to copy the checkout command to the clipboard."),
+    },
+    onCopy: () => {
+      toastManager.add({ type: "success", title: resolve(msg("Checkout command copied")) });
+    },
+  });
   const gt = useGT();
   return (
     <Menu>
@@ -125,7 +142,7 @@ export function PullRequestCheckoutMenu({
             disabled={handoff !== null || checkoutRoot === null}
             render={
               <Button
-                size="xs"
+                size="sm"
                 variant="outline"
                 aria-label={handoff?.startsWith("checkout") ? gt`Checking out...` : gt`Check out`}
               >
@@ -172,6 +189,19 @@ export function PullRequestCheckoutMenu({
             </span>
           </span>
         </MenuItem>
+        {checkoutCommand === null ? null : (
+          <MenuItem onClick={() => copyToClipboard(checkoutCommand)}>
+            <CopyIcon className="mt-1 size-3.5 shrink-0 self-start" />
+            <span className="flex min-w-0 flex-col">
+              <span>
+                <T>Copy checkout command</T>
+              </span>
+              <code dir="ltr" className="truncate text-xs text-muted-foreground">
+                {checkoutCommand}
+              </code>
+            </span>
+          </MenuItem>
+        )}
         {pickableEnvironments.length > 0 ? (
           <ActOnEnvironmentPicker
             environments={pickableEnvironments}
@@ -200,8 +230,8 @@ export function PullRequestResolveConflictsButton({
       render={
         <span className="inline-flex shrink-0">
           <Button
-            size="xs"
-            variant="destructive-outline"
+            size="sm"
+            variant="default"
             disabled={handoff !== null || unavailable}
             onClick={onResolve}
             aria-label={handoff === "conflicts" ? gt`Preparing...` : gt`Resolve conflicts`}
@@ -232,6 +262,7 @@ export function PullRequestPrimaryAction({
   pendingAction,
   perform,
   resolveConflicts,
+  emphasized,
 }: {
   pullRequestKey: string;
   primaryAction: ReturnType<typeof resolvePullRequestPrimaryControl> | null;
@@ -245,6 +276,8 @@ export function PullRequestPrimaryAction({
   pendingAction: PullRequestAction | null;
   perform: PerformPullRequestAction;
   resolveConflicts: ReactNode;
+  /** False while something else comes first, such as a failing check. */
+  emphasized: boolean;
 }) {
   const gt = useGT();
   const inlineConfirm = useInlineActionConfirm(pullRequestKey);
@@ -270,7 +303,7 @@ export function PullRequestPrimaryAction({
           render={
             <span className="inline-flex shrink-0">
               <Button
-                size="xs"
+                size="sm"
                 variant="default"
                 disabled={actionPending}
                 onClick={() => void perform("ready")}
@@ -294,8 +327,8 @@ export function PullRequestPrimaryAction({
           render={
             <span className="inline-flex shrink-0">
               <Button
-                size="xs"
-                variant="default"
+                size="sm"
+                variant={emphasized ? "default" : "outline"}
                 disabled={actionPending}
                 aria-disabled={mergeBlockedReason !== null || undefined}
                 aria-description={mergeBlockedReason ?? undefined}
@@ -359,8 +392,8 @@ export function PullRequestPrimaryAction({
           render={
             <span className="inline-flex shrink-0">
               <Button
-                size="xs"
-                variant="default"
+                size="sm"
+                variant={emphasized ? "default" : "outline"}
                 disabled={actionPending}
                 aria-disabled={mergeBlockedReason !== null || undefined}
                 aria-description={mergeBlockedReason ?? undefined}
@@ -380,7 +413,7 @@ export function PullRequestPrimaryAction({
                 ) : (
                   <PullRequestGlyph.merged aria-hidden className="size-3.5" />
                 )}
-                <AnimatedWidth className="@max-[30rem]/pr-header:hidden">
+                <AnimatedWidth>
                   <span className="grid">
                     <span aria-hidden className="invisible col-start-1 row-start-1">
                       {selectedMergeMethodLabel}
@@ -434,10 +467,10 @@ export function PullRequestApproveWorkflowsButton({
   return (
     <SharedTooltipTrigger
       render={
-        <span className="ml-auto inline-flex shrink-0">
+        <span className="inline-flex shrink-0">
           <Button
-            size="xs"
-            variant="warning-outline"
+            size="sm"
+            variant="outline"
             disabled={actionPending}
             {...inlineConfirm.props("approve-workflows", () => void perform("approve-workflows"))}
             aria-label={
@@ -548,7 +581,7 @@ export function PullRequestApproveAction({
       <SharedTooltipTrigger
         render={
           <span className="inline-flex shrink-0">
-            <Button size="xs" variant={variant} onClick={onFinishReview}>
+            <Button size="sm" variant={variant} onClick={onFinishReview}>
               <MessageSquareIcon aria-hidden className="size-3.5" />
               <span className="@max-[30rem]/pr-header:sr-only">
                 <T>Finish review</T>
@@ -628,7 +661,7 @@ export function PullRequestApproveAction({
       render={
         <span className="inline-flex shrink-0">
           <Button
-            size="xs"
+            size="sm"
             variant={variant}
             disabled={pending}
             {...inlineConfirm.props("approve-review", () => void approve())}
@@ -655,5 +688,29 @@ export function PullRequestApproveAction({
       }
       label={tooltip(label)}
     />
+  );
+}
+
+export function PullRequestFixChecksAction({
+  pending,
+  busy,
+  label,
+  onFix,
+}: {
+  pending: boolean;
+  busy: boolean;
+  label: string;
+  onFix: () => void;
+}) {
+  const gt = useGT();
+  const shown = pending ? gt`Preparing...` : label;
+  return (
+    <SharedTooltipTrigger
+      render={<Button size="sm" disabled={busy} onClick={onFix} aria-label={shown} />}
+      label={gt`Starts a thread that fixes the failing checks and open findings`}
+    >
+      <HammerIcon aria-hidden />
+      {shown}
+    </SharedTooltipTrigger>
   );
 }

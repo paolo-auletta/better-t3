@@ -2,14 +2,12 @@ import type { ComponentPropsWithoutRef } from "react";
 
 import { cn } from "../lib/utils";
 
-export type WorkspacePageWidth = "readable" | "wide" | "expanded" | "full";
+export type WorkspacePageWidth = "readable" | "wide" | "expanded";
 
 const WIDTH_CLASS: Record<WorkspacePageWidth, string> = {
   readable: "max-w-4xl",
   wide: "max-w-5xl",
   expanded: "max-w-6xl",
-  // A list whose columns spread out, so its rows keep their left edge when a panel opens beside it.
-  full: "max-w-none px-2 sm:px-4",
 };
 
 export function WorkspacePageContainer({

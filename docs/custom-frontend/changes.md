@@ -5,7 +5,8 @@ who installed Better T3, so write what a person will notice, in a few plain word
 nobody sees. Don't reword a line once it is published: it would show up as new again.
 
 - Pull requests are grouped by what they need next from you
-- Pull requests and issues have a new, denser design
+- Pull requests and issues have a new design, and open with what they wait on
+- Start a thread from an issue
 - Turn automatic updates on or off in Settings → About
 - Every page sits in a rounded card beside the sidebar
 - Horizon has stronger text and lines

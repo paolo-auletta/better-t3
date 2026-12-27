@@ -2,6 +2,8 @@ import { T, useGT } from "gt-react";
 import { XIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { useMediaQuery } from "~/hooks/useMediaQuery";
+
 import { Button } from "../ui/button";
 import { MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -15,7 +17,7 @@ export interface WorkListFilterChip {
   readonly onRemove: () => void;
 }
 
-/** An icon button that opens one of the toolbar's menus. `active` marks a choice off its default. */
+/** A button that opens one of the toolbar's menus. `active` marks a choice off its default. */
 export function WorkListMenuTrigger({
   icon,
   label,
@@ -27,7 +29,7 @@ export function WorkListMenuTrigger({
   label: string;
   tooltip?: ReactNode;
   active?: boolean;
-  /** Words beside the icon, only for something the person named, such as a saved view. */
+  /** Words beside the icon, once there is room for them. */
   children?: ReactNode;
 }) {
   return (
@@ -37,8 +39,9 @@ export function WorkListMenuTrigger({
           aria-label={label}
           render={
             <Button
-              variant={active ? "secondary" : "ghost-muted"}
+              variant="outline"
               size={children ? "default" : "icon"}
+              data-pressed={active ? "" : undefined}
             />
           }
         />
@@ -51,8 +54,9 @@ export function WorkListMenuTrigger({
   );
 }
 
-/** Whose work, what to look for and how to show it: the same row on both list pages. */
+/** The page's title and how it is shown, over whose work it lists and what to look for. */
 export function WorkListToolbar<Tab extends string>({
+  title,
   tabsLabel,
   tabs,
   tab,
@@ -62,6 +66,7 @@ export function WorkListToolbar<Tab extends string>({
   chips,
   onClearChips,
 }: {
+  title: ReactNode;
   tabsLabel: string;
   tabs: ReadonlyArray<{ readonly value: Tab; readonly label: string }>;
   tab: Tab;
@@ -72,14 +77,21 @@ export function WorkListToolbar<Tab extends string>({
   onClearChips: () => void;
 }) {
   const gt = useGT();
+  const narrow = useMediaQuery("max-sm");
   return (
-    <div className="@container/work-toolbar flex shrink-0 flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="flex shrink-0 flex-col gap-3 px-3 @max-md/work-list:px-0">
+      <div className="flex min-h-8 min-w-0 items-center justify-between gap-3">
+        <h1 className="shrink-0 text-xl font-semibold tracking-tight @2xl/work-list:text-2xl">
+          {title}
+        </h1>
+        <div className="flex shrink-0 items-center gap-1.5 @2xl/work-list:gap-2">{actions}</div>
+      </div>
+      <div className="flex min-w-0 flex-col gap-2 @xl/work-list:flex-row @xl/work-list:items-center">
         <ToggleGroup
           aria-label={tabsLabel}
           variant="segmented"
-          size="toolbar"
-          className="max-w-full shrink-0 @max-md/work-toolbar:w-full"
+          size={narrow ? "segmented" : "toolbar"}
+          className="w-full shrink-0 overflow-x-auto [scrollbar-width:none] @xl/work-list:w-auto"
           value={[tab]}
           onValueChange={(next) => {
             const picked = tabs.find((option) => option.value === next[0]);
@@ -90,18 +102,13 @@ export function WorkListToolbar<Tab extends string>({
             <Toggle
               key={option.value}
               value={option.value}
-              className="@max-md/work-toolbar:min-w-0 @max-md/work-toolbar:flex-1"
+              className="min-w-fit flex-1 @xl/work-list:flex-none"
             >
               {option.label}
             </Toggle>
           ))}
         </ToggleGroup>
-        <div className="order-last flex min-w-0 basis-full @max-md/work-toolbar:order-none @max-md/work-toolbar:flex-1 @max-md/work-toolbar:basis-0 @2xl/work-toolbar:order-none @2xl/work-toolbar:ml-auto @2xl/work-toolbar:max-w-80 @2xl/work-toolbar:flex-1 @2xl/work-toolbar:basis-0">
-          {search}
-        </div>
-        <div className="ml-auto flex shrink-0 items-center gap-0.5 @2xl/work-toolbar:ml-0">
-          {actions}
-        </div>
+        <div className="flex min-w-0 flex-1">{search}</div>
       </div>
       {chips.length > 0 ? (
         <div className="flex flex-wrap items-center gap-1.5">

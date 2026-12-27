@@ -23,14 +23,14 @@ import { issueEnvironment, refreshIssueLists } from "~/state/issues";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { markdownProseDirection } from "~/textDirection";
 
-import { ComposerSurface } from "../chat/ComposerSurface";
+import { WORK_COLUMN_CLASS } from "../workList/WorkPage";
 import { readableFailure } from "../pullRequest/pullRequestDetail.logic";
 import { Button } from "../ui/button";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
 
-/** The thread composer's card, floating over the issue's timeline, with a comment as its message. */
+/** One line under the issue to comment in, which grows with what is written. */
 export function IssueCommentComposer({
   environmentId,
   reference,
@@ -100,29 +100,26 @@ export function IssueCommentComposer({
     speech.preparing || (body.trim().length === 0 && !speech.blocksSubmission) || locked;
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 px-3">
-      <ComposerSurface.Shell className="pointer-events-auto">
-        <ComposerSurface.Host
-          className={audiences && audience === "internal" ? "bg-warning-surface" : undefined}
+    <div className="scrollbar-gutter-both shrink-0 overflow-hidden border-t border-border/60 bg-background">
+      <div className={cn(WORK_COLUMN_CLASS, "py-2.5")}>
+        <form
+          tabIndex={-1}
+          className={cn(
+            "relative flex items-end rounded-lg border border-input bg-popover shadow-xs/5 outline-none focus-within:border-ring dark:bg-input/32",
+            audiences && audience === "internal" && "bg-warning-surface dark:bg-warning-surface",
+          )}
+          onSubmit={(event) => {
+            event.preventDefault();
+            submitAfterDictation();
+          }}
         >
-          <form
-            tabIndex={-1}
-            className="relative z-10 flex flex-col outline-none"
-            onSubmit={(event) => {
-              event.preventDefault();
-              submitAfterDictation();
-            }}
-          >
+          <div className="min-w-0 flex-1">
             <TextFieldDictationCover speech={speech}>
               <textarea
                 ref={textareaRef}
                 dir={markdownProseDirection(body)}
-                rows={2}
-                className={cn(
-                  "field-sizing-content max-h-64 w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-base text-foreground outline-none wrap-anywhere placeholder:text-muted-foreground/70 disabled:opacity-64 sm:text-sm",
-                  // Two full lines above the audience row; the padding counts against min-height.
-                  audiences ? "min-h-[calc(2lh+1rem)]" : "min-h-[2lh]",
-                )}
+                rows={1}
+                className="field-sizing-content block max-h-64 min-h-9 w-full resize-none bg-transparent px-3 py-2 text-base text-foreground outline-none wrap-anywhere placeholder:text-muted-foreground disabled:opacity-64 sm:text-sm sm:leading-5"
                 aria-label={gt`Add a comment`}
                 placeholder={blocked ?? gt`Leave a comment`}
                 value={body}
@@ -144,66 +141,53 @@ export function IssueCommentComposer({
                 }}
               />
             </TextFieldDictationCover>
-            <div className="flex flex-wrap items-center justify-end gap-2 px-2.5 pb-2.5">
-              {audiences ? (
-                <Menu>
-                  <MenuTrigger
-                    render={
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="ghost"
-                        className="mr-auto"
-                        disabled={locked}
-                      />
+          </div>
+          <div className="flex shrink-0 items-center gap-1 p-1">
+            {audiences ? (
+              <Menu>
+                <MenuTrigger
+                  render={<Button type="button" size="xs" variant="ghost" disabled={locked} />}
+                >
+                  {audience === "internal" ? gt`Internal note` : gt`Reply to customer`}
+                  <ChevronDownIcon aria-hidden className="size-3" />
+                </MenuTrigger>
+                <MenuPopup align="start">
+                  <MenuRadioGroup
+                    value={audience}
+                    onValueChange={(audience: IssueCommentAudience) =>
+                      editIssueCommentDraft(registry, draftAtom, { audience })
                     }
                   >
-                    {audience === "internal" ? gt`Internal note` : gt`Reply to customer`}
-                    <ChevronDownIcon aria-hidden className="size-3" />
-                  </MenuTrigger>
-                  <MenuPopup align="start">
-                    <MenuRadioGroup
-                      value={audience}
-                      onValueChange={(audience: IssueCommentAudience) =>
-                        editIssueCommentDraft(registry, draftAtom, { audience })
-                      }
-                    >
-                      <MenuRadioItem value="internal" closeOnClick>
-                        {gt`Internal note`}
-                      </MenuRadioItem>
-                      <MenuRadioItem value="public" closeOnClick>
-                        {gt`Reply to customer`}
-                      </MenuRadioItem>
-                    </MenuRadioGroup>
-                  </MenuPopup>
-                </Menu>
-              ) : null}
-              <TextFieldSpeechControls speech={speech} disabled={locked} />
-              <button
-                type="submit"
-                className="flex size-8 items-center justify-center rounded-full bg-message-action text-message-action-foreground shadow-xs transition-all duration-150 enabled:cursor-pointer enabled:shadow-message-action/24 enabled:inset-shadow-control-highlight hover:scale-105 hover:bg-message-action-hover active:shadow-none active:inset-shadow-control-pressed disabled:pointer-events-none disabled:bg-foreground/12 disabled:text-muted-foreground disabled:shadow-none"
-                disabled={submitDisabled}
-                aria-label={
-                  submitting
-                    ? gt`Posting comment`
-                    : gt({ context: "verb, posts the comment" })`Comment`
-                }
-              >
-                {submitting ? (
-                  <Spinner size="sm" aria-hidden />
-                ) : (
-                  <ArrowUpIcon aria-hidden className="size-4" />
-                )}
-              </button>
-            </div>
-          </form>
-        </ComposerSurface.Host>
-      </ComposerSurface.Shell>
-      {/* The chat composer's bottom inset, so the two cards line up side by side. */}
-      <div
-        aria-hidden
-        className="h-[calc(env(safe-area-inset-bottom)+1rem)] sm:h-[calc(env(safe-area-inset-bottom)+1.25rem)]"
-      />
+                    <MenuRadioItem value="internal" closeOnClick>
+                      {gt`Internal note`}
+                    </MenuRadioItem>
+                    <MenuRadioItem value="public" closeOnClick>
+                      {gt`Reply to customer`}
+                    </MenuRadioItem>
+                  </MenuRadioGroup>
+                </MenuPopup>
+              </Menu>
+            ) : null}
+            <TextFieldSpeechControls speech={speech} disabled={locked} />
+            <button
+              type="submit"
+              className="flex size-7 items-center justify-center rounded-full bg-message-action text-message-action-foreground shadow-xs transition-all duration-150 enabled:cursor-pointer enabled:shadow-message-action/24 enabled:inset-shadow-control-highlight hover:scale-105 hover:bg-message-action-hover active:shadow-none active:inset-shadow-control-pressed disabled:pointer-events-none disabled:bg-foreground/12 disabled:text-muted-foreground disabled:shadow-none"
+              disabled={submitDisabled}
+              aria-label={
+                submitting
+                  ? gt`Posting comment`
+                  : gt({ context: "verb, posts the comment" })`Comment`
+              }
+            >
+              {submitting ? (
+                <Spinner size="sm" aria-hidden />
+              ) : (
+                <ArrowUpIcon aria-hidden className="size-4" />
+              )}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }

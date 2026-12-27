@@ -85,10 +85,12 @@ import { SavedViewsMenu } from "~/components/SavedViewsMenu";
 import { PullRequestCompactFilterMenu } from "../pullRequest/PullRequestCompactFilterMenu";
 import { PullRequestsUnavailableState } from "~/components/pullRequest/PullRequestsUnavailableState";
 import { RightPanelTabs, type RightPanelTabsHandle } from "~/components/RightPanelTabs";
-import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "~/components/WorkspaceBreadcrumb";
 import { WorkspacePageContainer } from "~/components/WorkspacePageContainer";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
-import { PanelLayoutControls } from "~/components/chat/PanelLayoutControls";
+import {
+  PanelLayoutControls,
+  RightPanelMaximizeControl,
+} from "~/components/chat/PanelLayoutControls";
 import { Button } from "~/components/ui/button";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { WorkListEmpty } from "~/components/workList/WorkListEmpty";
@@ -99,6 +101,8 @@ import { SidebarInset } from "~/components/ui/sidebar";
 import { isCommandPaletteOpen, openCommandPalette } from "~/commandPaletteBus";
 import { isElectron } from "~/env";
 import { useActiveCopyReferenceReader } from "~/hooks/useActiveCopyReferenceTarget";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
+import { cn } from "~/lib/utils";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
 import { copyActiveReference } from "~/lib/copyThreadReference";
 import { resolveShortcutCommand, shortcutLabelForCommand } from "~/keybindings";
@@ -585,6 +589,11 @@ export function IssuesPage() {
 
   const columnRef = useRef<HTMLDivElement | null>(null);
   useWorkListKeys(columnRef);
+  // Without room for both, an open issue takes the page and its Back brings the list.
+  const singlePane = useMediaQuery("(max-width: 1199px)");
+  const [maximized, setMaximized] = useState(false);
+  const panelMaximized = rightPanelState.isOpen && (maximized || singlePane);
+  if (!rightPanelState.isOpen && maximized) setMaximized(false);
   const rightPanelTabsRef = useRef<RightPanelTabsHandle>(null);
   const onRightPanelKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || isCommandPaletteOpen() || panelSurface === null) return;
@@ -758,7 +767,7 @@ export function IssuesPage() {
         layout="list"
         icon={<ListFilterIcon aria-hidden />}
         title={gt`Nothing under these filters`}
-        description={gt`No issue fits all of them.`}
+        description={gt`Try removing one to see more.`}
       >
         {clearFiltersButton}
       </WorkListEmpty>
@@ -784,7 +793,7 @@ export function IssuesPage() {
       </WorkListEmpty>
     )
   ) : (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-8">
       {list.error ? (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-surface px-3 py-2 text-xs">
           <span>
@@ -806,7 +815,10 @@ export function IssuesPage() {
             entry={row}
             selected={row === panelListEntry}
             showScope={showScope}
-            showTracker={showTracker}
+            project={projects.find(
+              (project) =>
+                project.id === row.projectId && project.environmentId === row.environmentId,
+            )}
             {...(capableEnvironments.length > 1 && environmentLabels.has(row.environmentId)
               ? { environmentLabel: environmentLabels.get(row.environmentId) }
               : {})}
@@ -854,8 +866,8 @@ export function IssuesPage() {
                   )}
                   <Button
                     size="sm"
-                    variant="ghost-muted"
-                    className="self-start"
+                    variant="outline"
+                    className="self-center"
                     disabled={loadingMore !== null}
                     onClick={() => void loadMore(environmentId, group.tracker.host)}
                   >
@@ -927,53 +939,58 @@ export function IssuesPage() {
   return (
     <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
       <div className="relative flex min-h-0 flex-1">
+        {/* Pinned where the chat and pull request pages put it, so the button stays put when
+            switching pages. */}
+        <div
+          className="fixed top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] z-50 mr-px flex h-[var(--workspace-topbar-height)] items-center gap-1 [-webkit-app-region:no-drag]"
+          data-workspace-titlebar-controls
+        >
+          {rightPanelState.isOpen && !singlePane ? (
+            <RightPanelMaximizeControl
+              maximized={panelMaximized}
+              onToggle={() => setMaximized((value) => !value)}
+              shortcutLabel={null}
+            />
+          ) : null}
+          <PanelLayoutControls
+            showTerminalControl={false}
+            showThreadPanelControl={false}
+            terminalAvailable={false}
+            terminalOpen={false}
+            terminalShortcutLabel={null}
+            threadPanelOpen={false}
+            threadPanelPresentation="inline"
+            threadPanelShortcutLabel={null}
+            onToggleThreadPanel={() => undefined}
+            rightPanelAvailable={panelSurface !== null}
+            rightPanelOpen={rightPanelState.isOpen}
+            rightPanelShortcutLabel={shortcutLabelForCommand(keybindings, "rightPanel.toggle")}
+            rightPanelUnavailableLabel={gt`Select an issue first`}
+            onToggleTerminal={() => undefined}
+            onToggleRightPanel={toggleRightPanel}
+          />
+        </div>
         <div
           {...workspaceAreaProps("issues", 1)}
           ref={columnRef}
-          className="@container/work-list flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background outline-none"
+          inert={panelMaximized}
+          className={cn(
+            "@container/work-list flex min-h-0 min-w-0 flex-col overflow-x-hidden bg-background outline-none",
+            panelMaximized ? "w-0 flex-none" : "flex-1",
+          )}
         >
           <WorkspacePageHeader
             electron={isElectron}
             reserveNativeControls={!rightPanelState.isOpen}
             className="relative bg-background"
           >
-            <WorkspaceBreadcrumb ariaLabel={gt`Issues breadcrumb`}>
-              <WorkspaceBreadcrumbItem current>
-                <h1 className="truncate">
-                  <T context="page title, list of issues">Issues</T>
-                </h1>
-              </WorkspaceBreadcrumbItem>
-            </WorkspaceBreadcrumb>
             <div className="min-w-0 flex-1" />
-            {/* Pinned where the chat and pull request pages put it, not at the header's wider
-                gutter, so the button stays put when switching pages. */}
-            <div
-              className="fixed top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] z-50 mr-px flex h-[var(--workspace-topbar-height)] items-center gap-1 [-webkit-app-region:no-drag]"
-              data-workspace-titlebar-controls
-            >
-              <PanelLayoutControls
-                showTerminalControl={false}
-                showThreadPanelControl={false}
-                terminalAvailable={false}
-                terminalOpen={false}
-                terminalShortcutLabel={null}
-                threadPanelOpen={false}
-                threadPanelPresentation="inline"
-                threadPanelShortcutLabel={null}
-                onToggleThreadPanel={() => undefined}
-                rightPanelAvailable={panelSurface !== null}
-                rightPanelOpen={rightPanelState.isOpen}
-                rightPanelShortcutLabel={shortcutLabelForCommand(keybindings, "rightPanel.toggle")}
-                rightPanelUnavailableLabel={gt`Select an issue first`}
-                onToggleTerminal={() => undefined}
-                onToggleRightPanel={toggleRightPanel}
-              />
-            </div>
           </WorkspacePageHeader>
 
           <div className="scrollbar-gutter-both shrink-0 overflow-hidden">
-            <WorkspacePageContainer width="full" className="pt-4 pb-1">
+            <WorkspacePageContainer width="readable" className="pt-2 pb-2">
               <WorkListToolbar
+                title={<T context="page title, list of issues">Issues</T>}
                 tabsLabel={gt`Involvement`}
                 tabs={resolveFilterOptions(INVOLVEMENT_TABS, resolve)}
                 tab={search.who}
@@ -1041,7 +1058,8 @@ export function IssuesPage() {
                       render={
                         <Button
                           size="icon"
-                          variant="ghost-muted"
+                          variant="outline"
+                          className="@max-sm/work-list:hidden"
                           aria-label={gt`Refresh issues`}
                           onClick={list.refresh}
                           disabled={list.isPending}
@@ -1059,9 +1077,10 @@ export function IssuesPage() {
           <div
             tabIndex={-1}
             data-workspace-focus-default
-            className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto outline-none"
+            data-work-scroll
+            className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto outline-none"
           >
-            <WorkspacePageContainer width="full" className="min-h-full gap-4 pt-4">
+            <WorkspacePageContainer width="readable" className="min-h-full gap-8 pt-3">
               {listBody}
             </WorkspacePageContainer>
           </div>
@@ -1075,6 +1094,7 @@ export function IssuesPage() {
             ref={rightPanelTabsRef}
             mode="inline"
             open={rightPanelState.isOpen}
+            maximized={panelMaximized}
             keybindings={keybindings}
             getShortcutContext={getShortcutContext}
             widthStorageKey="t3code:issue-panel-width"
@@ -1143,6 +1163,7 @@ export function IssuesPage() {
                     key: renderedSurface.key,
                   })}
                   url={renderedSurface.url}
+                  {...(singlePane ? { onBack: toggleRightPanel } : {})}
                   onSelectPullRequest={(reference) => {
                     useRightPanelStore.getState().openPullRequest(rightPanelRef, {
                       projectId: reference.projectId,
@@ -1166,6 +1187,7 @@ export function IssuesPage() {
                   getShortcutContext={getShortcutContext}
                   shortcutsEnabled={panelSurface?.id === renderedSurface.id}
                   environmentId={panelEnvironmentId}
+                  {...(singlePane ? { onBack: toggleRightPanel } : {})}
                   reference={{
                     projectId: (renderedSurface as PullRequestSurface).projectId as ProjectId,
                     repository: (renderedSurface as PullRequestSurface).repository,

@@ -9,12 +9,10 @@ import { sourceControlClients } from "@t3tools/client-runtime/source-control-cli
 import { textDirection } from "~/textDirection";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { WorkTitle } from "../workList/WorkTitle";
+import { WorkHeading } from "../workList/WorkPage";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { toastManager } from "../ui/toast";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { PullRequestDetailTitleRow } from "./PullRequestDetailLayout";
 import { PullRequestEditButton } from "./PullRequestEditButton";
 import { readableFailure } from "./pullRequestDetail.logic";
 import { canEditPullRequestChangeRequest } from "@t3tools/client-runtime/pull-request-editing";
@@ -77,26 +75,19 @@ export function PullRequestTitleEditor({
 
   if (titleDraft === null) {
     return (
-      <PullRequestDetailTitleRow className="group gap-1">
-        <SharedTooltipTrigger
-          render={
-            <h1
-              className="line-clamp-2 min-w-0 flex-1 wrap-anywhere text-lg font-semibold leading-snug tracking-tight"
-              dir={textDirection(detail.title)}
-            >
-              <WorkTitle title={detail.title} />
-            </h1>
-          }
-          label={detail.title}
-        />
-        {canEditPullRequestChangeRequest(detail) ? (
-          <PullRequestEditButton
-            ref={editButtonRef}
-            aria-label={gt`Edit title`}
-            onClick={() => setTitleScope({ pullRequestKey, text: detail.title })}
-          />
-        ) : null}
-      </PullRequestDetailTitleRow>
+      <div>
+        <div className="group flex items-start gap-2">
+          <WorkHeading title={detail.title} />
+          {canEditPullRequestChangeRequest(detail) ? (
+            <PullRequestEditButton
+              ref={editButtonRef}
+              className="mt-1"
+              aria-label={gt`Edit title`}
+              onClick={() => setTitleScope({ pullRequestKey, text: detail.title })}
+            />
+          ) : null}
+        </div>
+      </div>
     );
   }
   return (
@@ -113,7 +104,6 @@ export function PullRequestTitleEditor({
     >
       <Input
         autoFocus
-        size="sm"
         disabled={titleSaving}
         value={titleDraft}
         dir={textDirection(titleDraft) ?? "auto"}

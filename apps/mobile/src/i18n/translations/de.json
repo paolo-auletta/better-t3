@@ -8449,11 +8449,5 @@
   "bb1270b2126e33f3": ["Auf ", ["count"], " Umgebungen"],
   "7411bdeb7cecff5d": ["Alle anderen Clients auf ", ["environment"], " abmelden?"],
   "a3ba97233cdeb61c": ["Alle anderen Clients auf ", ["count"], " Umgebungen abmelden?"],
-  "5effc6199cade99e": ["Verknüpfungen von anderen Rechnern funktionieren dann nicht mehr: ", ["machines"], "."],
-  "93d4299ed8cd851f": "Braucht dein Review",
-  "6fc1b33c09ab80e2": "Muss korrigiert werden",
-  "9f6c523d5c8281ea": "In Arbeit",
-  "cd5ecc149906cb2e": "Bereit zum Mergen",
-  "01ae2533bad86ff9": "Verfasst",
-  "37305383d6d62f7a": "Andere"
+  "5effc6199cade99e": ["Verknüpfungen von anderen Rechnern funktionieren dann nicht mehr: ", ["machines"], "."]
 }

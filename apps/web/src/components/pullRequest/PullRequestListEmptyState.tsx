@@ -160,7 +160,7 @@ export function PullRequestListEmptyState({
         layout="list"
         icon={<ListFilterIcon aria-hidden />}
         title={gt`Nothing under these filters`}
-        description={gt`No pull request fits all of them.`}
+        description={gt`Try removing one to see more.`}
       >
         {clearFiltersButton}
         {loadMoreButton}

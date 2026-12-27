@@ -70,7 +70,7 @@ import type { Unresolved } from "~/i18n/messages";
 
 type ProjectFilterProject = ProjectFaviconProject & { readonly id: ProjectId };
 
-function ProjectFilterIcon({ project }: { project: ProjectFilterProject }) {
+export function ProjectFilterIcon({ project }: { project: ProjectFilterProject }) {
   const groupingSettings = useClientSettings(selectProjectGroupingSettings);
   const iconFallbacks = useProjectIconFallbacks(project, groupingSettings);
   return <ProjectFavicon project={project} fallbackProjects={iconFallbacks} className="size-3.5" />;
@@ -663,7 +663,9 @@ export function PullRequestFiltersMenu({
         icon={<ListFilterIcon aria-hidden />}
         label={gt`Filters`}
         active={filtered}
-      />
+      >
+        <span className="hidden @2xl/work-list:inline">{gt`Filters`}</span>
+      </WorkListMenuTrigger>
       <MenuPopup align="end" side="bottom">
         <PullRequestFilterRadioSubmenu
           label={gt({ context: "pull request filter" })`State`}

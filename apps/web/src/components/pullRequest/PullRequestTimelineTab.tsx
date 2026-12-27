@@ -46,6 +46,7 @@ import { pullRequestEnvironment } from "~/state/pullRequests";
 import { RelativeTime } from "~/components/RelativeTime";
 
 import { Button } from "../ui/button";
+import { PULL_REQUEST_STATE_PRESENTATION } from "./pullRequestIcons";
 import { PullRequestEditButton } from "./PullRequestEditButton";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { toastManager } from "../ui/toast";
@@ -80,7 +81,6 @@ import {
   pullRequestReviewOutcomeStaleLabel,
   pullRequestReviewOutcomeToneClassName,
 } from "./pullRequestPresentation";
-import { PullRequestGlyph } from "./pullRequestIcons";
 import {
   type PullRequestCompletionScope,
   pullRequestCompletionScope,
@@ -146,7 +146,7 @@ function TimelineMarker({
   return (
     <span
       className={cn(
-        "absolute left-0 top-1/2 z-10 flex size-8 -translate-y-1/2 items-center justify-center bg-background",
+        "absolute left-0 top-1/2 z-10 flex size-6 -translate-y-1/2 items-center justify-center bg-background",
         className,
       )}
     >
@@ -158,7 +158,7 @@ function TimelineMarker({
 function IconMarker({ icon, className }: { icon: ReactNode; className?: string | undefined }) {
   return (
     <TimelineMarker className={className}>
-      <span className="flex size-7 items-center justify-center bg-background text-muted-foreground">
+      <span className="flex size-6 items-center justify-center bg-background text-muted-foreground">
         {icon}
       </span>
     </TimelineMarker>
@@ -184,7 +184,7 @@ function ActorTimelineMarker({
       <PullRequestActorAvatar
         actor={actor}
         className={cn(
-          "size-7 bg-muted text-3xs transition-opacity",
+          "size-5 bg-muted text-3xs transition-opacity",
           muted && "opacity-45 grayscale",
         )}
       />
@@ -345,7 +345,7 @@ function ConversationCard({
               )}
               {event.reviewState ? <ReviewStateBadge state={event.reviewState} /> : null}
             </h2>
-            <PullRequestMetaLine className="mt-1 flex-wrap text-2xs text-muted-foreground">
+            <PullRequestMetaLine className="mt-1 flex-wrap text-xs text-muted-foreground">
               <span>
                 <RelativeTime timestamp={event.at} />
               </span>
@@ -457,7 +457,7 @@ function ConversationGroup({
   if (first === undefined) return null;
 
   return (
-    <div className="relative mb-5 pl-12 [contain-intrinsic-block-size:48px] [content-visibility:auto]">
+    <div className="relative mb-2 pl-9 [contain-intrinsic-block-size:48px] [content-visibility:auto]">
       <ActorTimelineMarker
         actors={actors}
         className="top-6"
@@ -482,7 +482,7 @@ function ConversationGroup({
                   },
                 )}`}
               </span>
-              <span className="block truncate text-3xs text-muted-foreground">
+              <span className="block truncate text-xs text-muted-foreground">
                 {gt`${plural(
                   { count: actors.length },
                   {
@@ -560,7 +560,7 @@ function ReviewThreadEvent({
   const replyCount = thread.replies.length + thread.moreReplies;
 
   return (
-    <div className="group relative mb-5 pl-12 [contain-intrinsic-block-size:48px] [content-visibility:auto]">
+    <div className="group relative mb-2 pl-9 [contain-intrinsic-block-size:48px] [content-visibility:auto]">
       <ActorTimelineMarker
         actors={event.actor ? [event.actor] : []}
         className="top-4"
@@ -569,7 +569,7 @@ function ReviewThreadEvent({
       />
       <button
         type="button"
-        className="flex w-full min-w-0 items-center gap-2 px-2 py-2 text-left text-2xs text-muted-foreground hover:text-foreground"
+        className="flex w-full min-w-0 items-center gap-2 px-2 py-2 text-left text-xs text-muted-foreground hover:text-foreground"
         aria-expanded={expanded}
         onClick={() => {
           setExpanded(!expanded);
@@ -683,7 +683,7 @@ function CommitEvent({
   return (
     <button
       type="button"
-      className="group relative mb-5 block w-full cursor-pointer rounded-sm pl-12 text-left outline-none [contain-intrinsic-block-size:48px] [content-visibility:auto] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className="group relative mb-2 block w-full cursor-pointer rounded-sm pl-9 text-left outline-none [contain-intrinsic-block-size:48px] [content-visibility:auto] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       aria-label={gt`View commit ${{ sha: event.id }}`}
       onClick={() => onOpen(event.id)}
     >
@@ -691,28 +691,24 @@ function CommitEvent({
         actors={event.commitAuthors}
         fallback={<GitCommitHorizontalIcon className="size-3.5" />}
       />
-      <div className="flex min-w-0 items-center gap-2.5 py-1.5">
-        <div className="min-w-0 flex-1">
-          <div
-            className="truncate text-xs font-semibold text-foreground transition-colors group-hover:text-primary"
-            dir={event.body ? textDirection(event.body) : undefined}
-          >
-            {event.body ?? gt`Untitled commit`}
-          </div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-3xs text-muted-foreground">
-            <code className="font-mono">{event.id.slice(0, 7)}</code>
-            <span>
-              <RelativeTime timestamp={event.at} />
-            </span>
-          </div>
-        </div>
+      <div className="flex min-h-9 min-w-0 items-center gap-3 text-xs">
+        <span
+          className="min-w-0 flex-1 truncate text-foreground underline-offset-4 group-hover:underline"
+          dir={event.body ? textDirection(event.body) : undefined}
+        >
+          {event.body ?? gt`Untitled commit`}
+        </span>
         {event.additions !== null && event.deletions !== null ? (
           <PullRequestDiffStat
             additions={event.additions}
             deletions={event.deletions}
-            className="ml-auto shrink-0 font-mono text-3xs"
+            className="shrink-0"
           />
         ) : null}
+        <code className="shrink-0 text-muted-foreground">{event.id.slice(0, 7)}</code>
+        <span className="shrink-0 text-muted-foreground">
+          <RelativeTime timestamp={event.at} />
+        </span>
       </div>
     </button>
   );
@@ -726,54 +722,36 @@ function LifecycleEvent({
   term: ChangeRequestTermKind;
 }) {
   const gt = useGT();
-  const presentation =
+  const sentence =
     event.kind === "opened"
-      ? {
-          icon: <PullRequestGlyph.pullRequest className="size-3.5" />,
-          label: gt`${select(
-            { term },
-            {
-              mr: "Merge request",
-              cr: "Change request",
-              other: "Pull request",
-            },
-          )} opened`,
-        }
+      ? gt`opened this ${select({ term }, { mr: "merge request", cr: "change request", other: "pull request" })}`
       : event.kind === "merged"
-        ? {
-            icon: <PullRequestGlyph.merged className="size-3.5" />,
-            label: gt`${select(
-              { term },
-              {
-                mr: "Merge request",
-                cr: "Change request",
-                other: "Pull request",
-              },
-            )} merged`,
-          }
-        : {
-            icon: <PullRequestGlyph.closed className="size-3.5" />,
-            label: gt`${select(
-              { term },
-              {
-                mr: "Merge request",
-                cr: "Change request",
-                other: "Pull request",
-              },
-            )} closed`,
-          };
+        ? gt`merged this ${select({ term }, { mr: "merge request", cr: "change request", other: "pull request" })}`
+        : gt`closed this ${select({ term }, { mr: "merge request", cr: "change request", other: "pull request" })}`;
+  const presentation =
+    PULL_REQUEST_STATE_PRESENTATION[
+      event.kind === "opened" ? "open" : event.kind === "merged" ? "merged" : "closed"
+    ];
 
   return (
-    <div className="relative mb-5 pl-12 [contain-intrinsic-block-size:48px] [content-visibility:auto]">
-      <IconMarker icon={presentation.icon} />
-      <div className="py-1.5 text-xs">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {event.actor ? <ActorName actor={event.actor} /> : null}
-          <span className="font-semibold text-foreground">{presentation.label}</span>
-        </div>
-        <div className="mt-0.5 text-2xs text-muted-foreground">
+    <div className="relative mb-2 pl-9">
+      <IconMarker
+        icon={
+          <presentation.Icon aria-hidden className={cn("size-3.5", presentation.toneClassName)} />
+        }
+      />
+      <div className="flex min-h-9 items-center gap-4 text-xs">
+        <span className="min-w-0 flex-1 text-muted-foreground">
+          {event.actor ? (
+            <>
+              <ActorName actor={event.actor} />{" "}
+            </>
+          ) : null}
+          {sentence}
+        </span>
+        <span className="shrink-0 text-muted-foreground">
           <RelativeTime timestamp={event.at} />
-        </div>
+        </span>
       </div>
     </div>
   );
@@ -820,16 +798,16 @@ function ReviewVerdictEvent({
       data-pr-link-target={isTarget ? "true" : undefined}
       tabIndex={isTarget ? -1 : undefined}
       className={cn(
-        "group relative mb-5",
+        "group relative mb-2",
         isTarget
-          ? "ml-12 rounded-lg px-2 ring-1 ring-inset ring-primary/40 outline-none"
-          : "pl-12 [contain-intrinsic-block-size:48px] [content-visibility:auto]",
+          ? "ml-9 rounded-lg px-2 ring-1 ring-inset ring-primary/40 outline-none"
+          : "pl-9 [contain-intrinsic-block-size:48px] [content-visibility:auto]",
         isTarget && event.body && "pb-2",
       )}
     >
       <ActorTimelineMarker
         actors={event.actor ? [event.actor] : []}
-        className={cn("top-6", isTarget && "-left-12")}
+        className={cn("top-6", isTarget && "-left-9")}
         fallback={
           freshness === "historical" ? (
             <CircleCheckIcon aria-hidden className="size-3.5" />
@@ -869,7 +847,7 @@ function ReviewVerdictEvent({
             </SharedTooltipTrigger>
           </h2>
           <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <PullRequestMetaLine className="flex-wrap text-2xs text-muted-foreground">
+            <PullRequestMetaLine className="flex-wrap text-xs text-muted-foreground">
               <span>
                 <RelativeTime timestamp={event.at} />
               </span>
@@ -1152,8 +1130,8 @@ export function PullRequestTimelineTab({
       }}
       tabIndex={-1}
       data-workspace-focus-default
-      className="scrollbar-gutter-both h-full px-4 outline-none"
-      contentContainerClassName="relative mx-auto w-full max-w-3xl before:absolute before:bottom-10 before:left-[15px] before:top-6 before:w-px before:bg-border/45"
+      className="scrollbar-gutter-both h-full px-4 outline-none @xl/work-detail:px-6"
+      contentContainerClassName="relative mx-auto w-full max-w-[50rem] before:absolute before:top-10 before:bottom-10 before:left-3 before:w-px before:bg-border/60"
       ListHeaderComponent={
         anchor !== null && targetIndex < 0 && revealUrl === undefined ? (
           <p role="status" className="py-4 text-xs text-muted-foreground">

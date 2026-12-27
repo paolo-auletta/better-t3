@@ -44,6 +44,7 @@ import { useEffect, useEffectEvent, useRef, useState, type ComponentProps } from
 
 import {
   collectPullRequestListFacets,
+  isAuthoredByViewer,
   narrowPullRequestsToFilters,
   mergePullRequestDiffStats,
   pullRequestDiffStatKey,
@@ -120,6 +121,7 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { WorkListToolbar, type WorkListFilterChip } from "../workList/WorkListToolbar";
 import { SidebarInset, useMobileSidebarSheetMounted } from "../ui/sidebar";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { useActiveCopyReferenceReader } from "~/hooks/useActiveCopyReferenceTarget";
 import { copyActiveReference } from "~/lib/copyThreadReference";
@@ -224,7 +226,7 @@ export function PullRequestsPage() {
   const search = useSearch({ from: "/_chat/pull-requests" });
   const sort = search.sort ?? "ready";
   const statsPolicy: PullRequestStatsPolicy =
-    sort === "ready" || sort === "largest" || sort === "smallest" ? "eager" : "visible";
+    sort === "largest" || sort === "smallest" ? "eager" : "visible";
   const navigate = useNavigate({ from: "/pull-requests" });
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
@@ -1070,7 +1072,6 @@ export function PullRequestsPage() {
     text: typedParsed.text,
     involvement: search.involvement,
   });
-  const showProvider = hostEntries.length > 1;
   const [closeSweepKeys, setCloseSweepKeys] = useState<ReadonlySet<string>>(() => new Set());
   const closeSensorRef = useRef<SidebarPointerSensor | null>(null);
   // A sweep spans many renders; each step reads the rows on screen at that moment.
@@ -1185,7 +1186,9 @@ export function PullRequestsPage() {
   const rightPanelAvailable = selectedPullRequestSurface !== null;
   const mobileSidebarSheetMounted = useMobileSidebarSheetMounted();
   const [maximized, setMaximized] = useState(false);
-  const rightPanelMaximized = rightPanelState.isOpen && maximized;
+  // Without room for both, an open pull request takes the page and its Back brings the list.
+  const singlePane = useMediaQuery("(max-width: 1199px)");
+  const rightPanelMaximized = rightPanelState.isOpen && (maximized || singlePane);
   if (!rightPanelState.isOpen && maximized) setMaximized(false);
   const toggleRightPanelMaximized = () => {
     if (rightPanelState.isOpen) {
@@ -1317,7 +1320,7 @@ export function PullRequestsPage() {
     <PullRequestSearchInput
       value={search.q ?? ""}
       label={gt`Search pull requests`}
-      placeholder={gt`Search pull requests, or label:bug`}
+      placeholder={gt`Search, or label:bug`}
       busy={typedQuery.length > 0 && (!querySettled || showingCarried)}
       onChange={(query) => updateListScope({ q: query || undefined })}
       onSubmit={(query) => openPullRequestReference(query) || submitQuery(query)}
@@ -1350,7 +1353,7 @@ export function PullRequestsPage() {
       )}
       data-workspace-titlebar-controls
     >
-      {rightPanelState.isOpen ? (
+      {rightPanelState.isOpen && !singlePane ? (
         <RightPanelMaximizeControl
           maximized={rightPanelMaximized}
           onToggle={toggleRightPanelMaximized}
@@ -1539,7 +1542,14 @@ export function PullRequestsPage() {
           environmentLabels={capableEnvironments.length > 1 ? environmentLabels : null}
           query={typedParsed.text}
           selected={selected}
-          showProvider={showProvider}
+          projectOf={(entry) =>
+            projects.find(
+              (project) =>
+                project.id === entry.projectId && project.environmentId === entry.environmentId,
+            )
+          }
+          showsSize={statsPolicy === "eager"}
+          isAuthored={(entry) => isAuthoredByViewer(entry, viewers)}
           statsRef={registerStatsRow}
           onSelect={selectEntry}
           onIntent={prefetchEntry}
@@ -1648,6 +1658,7 @@ export function PullRequestsPage() {
   );
   const toolbar = (
     <WorkListToolbar
+      title={gt`Pull requests`}
       tabsLabel={gt`Involvement`}
       tabs={resolveFilterOptions(INVOLVEMENT_TABS, resolve)}
       tab={search.involvement}
@@ -1668,7 +1679,8 @@ export function PullRequestsPage() {
             render={
               <Button
                 size="icon"
-                variant="ghost-muted"
+                variant="outline"
+                className="@max-sm/work-list:hidden"
                 aria-label={gt`Refresh pull requests`}
                 onClick={() => void refreshFromHost()}
                 disabled={refreshing}
@@ -1872,6 +1884,7 @@ export function PullRequestsPage() {
                   .settlePullRequestReveal(rightPanelRef, renderedPullRequestSurface.id, revealUrl);
               }}
               environmentId={panelEnvironmentId}
+              {...(singlePane ? { onBack: toggleRightPanel } : {})}
               onGuideShown={onGuideShown}
               onSelectPullRequest={(reference) => {
                 if (rightPanelRef === null) return;

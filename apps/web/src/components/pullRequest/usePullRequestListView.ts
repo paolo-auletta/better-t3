@@ -29,6 +29,7 @@ import {
   findProjectForRepository,
   findScopedProject,
   matchesPullRequestFilters,
+  PULL_REQUEST_LANE_LABELS,
   readPullRequestDiffStat,
   pullRequestEntryKey,
   pullRequestEntryViewer,
@@ -372,7 +373,7 @@ export function usePullRequestDisplayGroups({
     if (text.trim().length > 0 || involvement === "reviewing") return sorted;
     return pullRequestLanes(
       involvement === "authored" ? sorted.map((group) => ({ ...group, key: "authored" })) : sorted,
-    );
+    ).map((lane) => ({ ...lane, label: PULL_REQUEST_LANE_LABELS[lane.key] }));
   })();
   const shownCount = displayGroups.reduce((count, group) => count + group.entries.length, 0);
   const hostActionsOf = pullRequestHostActions(hosts);

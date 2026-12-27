@@ -97,7 +97,7 @@ export function ReactionBar({
                 aria-label={gt`Add a reaction`}
                 className={cn(
                   PILL_CLASS,
-                  "border-border/70 px-1.5 text-muted-foreground hover:border-primary/60 hover:text-foreground",
+                  "border-border/70 px-1.5 text-muted-foreground opacity-0 transition-opacity hover:border-primary/60 hover:text-foreground focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none",
                 )}
               />
             }

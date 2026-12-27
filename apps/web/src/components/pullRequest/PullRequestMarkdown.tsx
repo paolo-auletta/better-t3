@@ -284,7 +284,7 @@ export function PullRequestMarkdown({
   return (
     <div
       className={cn(
-        "space-y-3 [&_[data-markdown-details]]:border-0 [&_[data-markdown-details-summary]]:text-foreground/80 [&_[data-markdown-details-summary]>svg]:text-muted-foreground/60",
+        "space-y-3 [&_:is(h1,h2)]:text-sm! [&_:is(h1,h2)]:leading-6! [&_:is(h3,h4,h5,h6)]:text-sm! [&_:is(h3,h4,h5,h6)]:leading-6! [&_:is(h1,h2,h3)]:border-0! [&_[data-markdown-details]]:border-0 [&_[data-markdown-details-summary]]:text-foreground/80 [&_[data-markdown-details-summary]>svg]:text-muted-foreground/60",
         className,
       )}
       data-image-gallery

@@ -155,6 +155,7 @@ export function PullRequestChecksPopover({
   variant = "icon",
   align = "start",
   label,
+  hideIcon = false,
   className,
   render,
 }: {
@@ -169,6 +170,8 @@ export function PullRequestChecksPopover({
   variant?: "icon" | "count" | "summary";
   /** Words beside the icon, for a list row that states its status instead of only showing it. */
   label?: React.ReactNode;
+  /** Where the label stands alone, such as beside a dot mark that already shows the state. */
+  hideIcon?: boolean;
   className?: string;
   render?: React.ReactElement;
 }) {
@@ -223,11 +226,11 @@ export function PullRequestChecksPopover({
         }
         onClick={(event) => event.stopPropagation()}
       >
-        {variant !== "icon" &&
-        checksState === "pending" &&
-        !stale &&
-        checks !== undefined &&
-        !checks.some((check) => check.status === "action-required") ? (
+        {hideIcon ? null : variant !== "icon" &&
+          checksState === "pending" &&
+          !stale &&
+          checks !== undefined &&
+          !checks.some((check) => check.status === "action-required") ? (
           <PullRequestCheckStatusIcon status="pending" />
         ) : (
           <presentation.Icon

@@ -78,6 +78,7 @@ it.each(["merge", "enable-auto-merge"] as const)(
         pendingAction={null}
         perform={perform}
         resolveConflicts={null}
+        emphasized
       />
     );
     await using screen = await render(control("Checking stack membership…"));

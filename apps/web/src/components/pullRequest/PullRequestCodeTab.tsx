@@ -38,17 +38,13 @@ import type {
 import {
   ChevronDownIcon,
   ChevronRightIcon,
-  Columns2Icon,
   FileDiffIcon,
   FlaskConicalIcon,
   FlaskConicalOffIcon,
   FolderTreeIcon,
   InfoIcon,
   MessageSquareOffIcon,
-  PilcrowIcon,
-  Rows3Icon,
   Settings2Icon,
-  TextWrapIcon,
   TriangleAlertIcon,
   ChevronsDownUpIcon,
   ChevronsUpDownIcon,
@@ -143,7 +139,7 @@ import {
   DropdownMenuTrigger,
 } from "../ui/menu";
 import { toastManager } from "../ui/toast";
-import { Toggle, ToggleGroup } from "../ui/toggle-group";
+import { Toggle } from "../ui/toggle-group";
 import {
   explainUnanchoredReviewSelection,
   getReviewPositionAnchor,
@@ -155,6 +151,7 @@ import {
 import { pullRequestCompletionScope } from "./PullRequestMarkdownTextarea";
 import { getFileViewedRange, isLineInFileDiff } from "./pullRequestDiff.logic";
 import { WorkListEmpty } from "../workList/WorkListEmpty";
+import { UsageMeter } from "../chat/UsageMeter";
 import { PullRequestDiffStat, PullRequestMetaLine } from "./pullRequestPresentation";
 import { PullRequestDiffUnavailableState } from "./PullRequestDiffUnavailableState";
 import { usePullRequestFilesViewed } from "./usePullRequestFilesViewed";
@@ -1636,23 +1633,25 @@ function PullRequestCodeTab({
         ) : null}
         <PullRequestMetaLine>
           <span className="flex shrink-0 items-center gap-1.5">
-            <span className="tabular-nums">
-              {fileCountSuffix === ""
-                ? gt`${plural(
-                    { count: fileCount },
-                    {
-                      one: part`${{ count: fileCount }} file`,
-                      other: part`${{ count: fileCount }} files`,
-                    },
-                  )}`
-                : gt`${plural(
-                    { count: fileCount },
-                    {
-                      one: part`${{ count: fileCount }}+ files`,
-                      other: part`${{ count: fileCount }}+ files`,
-                    },
-                  )}`}
-            </span>
+            {filesViewed.enabled && files.length > 0 ? null : (
+              <span className="tabular-nums">
+                {fileCountSuffix === ""
+                  ? gt`${plural(
+                      { count: fileCount },
+                      {
+                        one: part`${{ count: fileCount }} file`,
+                        other: part`${{ count: fileCount }} files`,
+                      },
+                    )}`
+                  : gt`${plural(
+                      { count: fileCount },
+                      {
+                        one: part`${{ count: fileCount }}+ files`,
+                        other: part`${{ count: fileCount }}+ files`,
+                      },
+                    )}`}
+              </span>
+            )}
             {hiddenTestFilesLabel !== null && (files.length > 0 || nextCursor !== null) ? (
               <span className="hidden items-center gap-1.5 @2xl:flex">
                 <Button
@@ -1668,6 +1667,12 @@ function PullRequestCodeTab({
           </span>
           {filesViewed.enabled && files.length > 0 ? (
             <span className="flex min-w-0 items-center gap-1 tabular-nums">
+              <span
+                aria-hidden
+                className="relative mr-1.5 h-1.5 w-16 shrink-0 rounded-full text-foreground"
+              >
+                <UsageMeter track fill={fileCount === 0 ? 0 : (viewedCount / fileCount) * 100} />
+              </span>
               <span className="shrink-0">
                 {viewedCount}
                 {viewedCountSuffix} / {fileCount}
@@ -1784,7 +1789,6 @@ function PullRequestCodeTab({
             render={
               <DropdownMenuTrigger
                 render={<Button size="icon-sm" variant="ghost" />}
-                className="@lg:hidden"
                 aria-label={gt`Diff options`}
               />
             }
@@ -1827,61 +1831,6 @@ function PullRequestCodeTab({
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
-        <div className="hidden items-center gap-1 @lg:flex">
-          <SharedTooltipTrigger
-            render={
-              <Toggle
-                aria-label={
-                  ignoreWhitespace ? gt`Show whitespace changes` : gt`Hide whitespace changes`
-                }
-                variant="ghost"
-                size="sm"
-                pressed={ignoreWhitespace}
-                onPressedChange={(pressed) => changeIgnoreWhitespace(Boolean(pressed))}
-              />
-            }
-            label={ignoreWhitespace ? gt`Show whitespace changes` : gt`Hide whitespace changes`}
-          >
-            <PilcrowIcon className="size-3.5" />
-          </SharedTooltipTrigger>
-          <ToggleGroup
-            aria-label={gt`Diff layout`}
-            className="shrink-0"
-            variant="segmented"
-            value={[diffLayout]}
-            onValueChange={(value) => {
-              const next = value[0];
-              if (next === "stacked" || next === "split") {
-                updateClientSettings({ diffLayout: next });
-              }
-            }}
-          >
-            <Toggle aria-label={gt`Stacked diff view`} value="stacked">
-              <Rows3Icon className="size-3.5" />
-            </Toggle>
-            <Toggle aria-label={gt`Split diff view`} value="split">
-              <Columns2Icon className="size-3.5" />
-            </Toggle>
-          </ToggleGroup>
-          <SharedTooltipTrigger
-            render={
-              <Toggle
-                aria-label={
-                  wordWrap ? gt`Disable diff line wrapping` : gt`Enable diff line wrapping`
-                }
-                variant="ghost"
-                size="sm"
-                pressed={wordWrap}
-                onPressedChange={(pressed) => {
-                  setWordWrapOverride(Boolean(pressed));
-                }}
-              />
-            }
-            label={wordWrap ? gt`Disable line wrapping` : gt`Enable line wrapping`}
-          >
-            <TextWrapIcon className="size-3.5" />
-          </SharedTooltipTrigger>
-        </div>
         {fileKeys.length > 0 ? (
           <SharedTooltipTrigger
             render={

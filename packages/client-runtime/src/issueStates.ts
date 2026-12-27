@@ -1,18 +1,22 @@
 import type { IssueState } from "@t3tools/contracts/issue";
 
 /** Trackers name their own states and give no order, so the common names are placed by hand. */
-const STATE_ORDER = [
-  /review|test|qa/i,
-  /progress|doing|started|active/i,
-  /todo|to do|ready|next|planned/i,
-  /^(?!.*(?:backlog|triage|later|icebox)).*$/i,
+const STAGES = [
+  ["review", /review|test|qa/i],
+  ["progress", /progress|doing|started|active/i],
+  ["next", /todo|to do|ready|next|planned/i],
+  ["backlog", /backlog|triage|later|icebox/i],
 ] as const;
+const STAGE_ORDER = ["review", "progress", "next", "open", "backlog"] as const;
+type IssueStage = (typeof STAGE_ORDER)[number];
 
-function issueStateRank(state: IssueState) {
-  if (state.category !== "open") return STATE_ORDER.length + 1;
-  const rank = STATE_ORDER.findIndex((names) => names.test(state.name));
-  return rank === -1 ? STATE_ORDER.length : rank;
+/** How far along an open issue is, going by what its tracker calls the state. */
+function issueStage(state: IssueState): IssueStage {
+  return STAGES.find(([, names]) => names.test(state.name))?.[0] ?? "open";
 }
+
+const issueStateRank = (state: IssueState) =>
+  state.category === "open" ? STAGE_ORDER.indexOf(issueStage(state)) : STAGE_ORDER.length;
 
 /** Issues by the state their tracker names, the work under way first and closed issues last. */
 export function groupIssuesByState<Entry extends { readonly state: IssueState }>(

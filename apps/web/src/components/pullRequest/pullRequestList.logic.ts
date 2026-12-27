@@ -79,6 +79,18 @@ const GROUP_LABELS: Record<PullRequestGroupKey, string> = {
   others: msg("Others"),
 };
 
+export const PULL_REQUEST_LANE_LABELS: Record<PullRequestLane, string> = {
+  review: msg("Needs your review"),
+  fix: msg("Needs fixing"),
+  merge: msg("Ready to merge"),
+  approved: msg("Approved"),
+  waiting: msg("In progress"),
+  unreviewed: msg("Open for review"),
+  author: msg("Waiting on the author"),
+  authored: msg("Authored"),
+  others: msg("Others"),
+};
+
 function normalize(value: string | null | undefined): string | null {
   const trimmed = value?.trim().toLowerCase() ?? "";
   return trimmed.length > 0 ? trimmed : null;
@@ -296,7 +308,7 @@ export function pullRequestEntryViewer(
   return normalize(entry.viewer ?? viewers[pullRequestViewerKey(entry)] ?? viewers[entry.host]);
 }
 
-function isAuthoredByViewer(entry: ScopedEntry, viewers: PullRequestViewers): boolean {
+export function isAuthoredByViewer(entry: ScopedEntry, viewers: PullRequestViewers): boolean {
   const viewer = pullRequestEntryViewer(entry, viewers);
   return viewer !== null && normalize(entry.author?.login) === viewer;
 }
@@ -743,24 +755,8 @@ export function rankPullRequestMatches<Entry extends PullRequestListEntry>(
 
 export function rankPullRequestsByMergeReadiness<Entry extends PullRequestListEntry>(
   entries: ReadonlyArray<Entry>,
-  hasMeasuredSize: (entry: Entry) => boolean = (entry) => entry.additions + entry.deletions > 0,
 ): ReadonlyArray<Entry> {
-  return entries
-    .map((entry) => ({
-      entry,
-      tier: pullRequestMergeReadinessTier(entry),
-      measured: Number(hasMeasuredSize(entry)),
-      size: entry.additions + entry.deletions,
-      updated: toSortableTimestamp(entry.updatedAt),
-    }))
-    .sort(
-      (left, right) =>
-        left.tier - right.tier ||
-        right.measured - left.measured ||
-        left.size - right.size ||
-        compareUpdateTimestamps(left.updated, right.updated),
-    )
-    .map(({ entry }) => entry);
+  return rankByTierThenRecency(entries, pullRequestMergeReadinessTier);
 }
 
 function rankByTierThenRecency<Entry extends PullRequestListEntry>(
@@ -800,7 +796,7 @@ export function sortPullRequestGroups<Entry extends PullRequestListEntry>(
 
   if (sort === "ready") {
     return searchText.trim().length === 0
-      ? sortWithinGroups((entries) => rankPullRequestsByMergeReadiness(entries, hasMeasuredSize))
+      ? sortWithinGroups(rankPullRequestsByMergeReadiness)
       : groups;
   }
   if (sort === "blocked") {

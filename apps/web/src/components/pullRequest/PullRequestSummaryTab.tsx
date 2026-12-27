@@ -20,7 +20,6 @@ import {
   ChevronRightIcon,
   HammerIcon,
   ListFilterIcon,
-  MessageSquareIcon,
   MessageSquarePlusIcon,
 } from "lucide-react";
 import * as Schema from "effect/Schema";
@@ -62,29 +61,20 @@ import { toastManager } from "../ui/toast";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
   PullRequestActorLabel,
-  PullRequestCheckStatusIcon,
-  pullRequestCheckStatusLabel,
   PullRequestLabelChip,
-  PullRequestReviewDecisionGlyph,
   PullRequestReviewOutcomeBadge,
   pullRequestReviewOutcomeLabel,
   pullRequestReviewOutcomeStaleLabel,
 } from "./pullRequestPresentation";
 import {
-  WorkDetailColumns,
-  WorkProperty,
-  WorkPropertyList,
-  WorkPropertyNone,
-} from "../workList/WorkProperties";
-import { PullRequestChecksPopover } from "./PullRequestChecksPopover";
-import { groupPullRequestChecks } from "./pullRequestDetail.logic";
-import {
-  PullRequestReviewOutcomeIcon,
-  pullRequestChecksState,
-  resolvePullRequestConflict,
-  resolvePullRequestState,
-  summarizePullRequestChecks,
-} from "./pullRequestPresentation";
+  WORK_COLUMN_CLASS,
+  WORK_SECTION_TITLE_CLASS,
+  WorkFact,
+  WorkFacts,
+} from "../workList/WorkPage";
+import type { PullRequestVerdict } from "@t3tools/client-runtime/pull-request-verdict";
+import { PullRequestVerdictBlock } from "./PullRequestVerdictBlock";
+import { pullRequestReviewOutcomeToneClassName } from "./pullRequestPresentation";
 import { PullRequestLabelPicker } from "./PullRequestLabelPicker";
 import { PullRequestReviewerPicker } from "./PullRequestReviewerPicker";
 import { PullRequestActivityUnavailableState } from "./PullRequestActivityUnavailableState";
@@ -128,7 +118,6 @@ import { canReactPullRequestComment } from "@t3tools/client-runtime/pull-request
 import { reviewThreadDiffFocus } from "@t3tools/client-runtime/review-guide-tour";
 import { PullRequestResolveThreadButton } from "./PullRequestResolveThreadButton";
 import { PullRequestConversationGhost } from "./PullRequestGhosts";
-import { sectionCollapseAnchorScrollTop } from "./pullRequestSummaryScroll.logic";
 
 import { changeRequestTermKind } from "./changeRequestTerm";
 import { WorkflowRunsAbout } from "../workflows/WorkflowRunsAbout";
@@ -326,6 +315,10 @@ function chatSubject(
   return visibleBody(comment.body) === null ? null : { kind: "comment", comment };
 }
 
+/** An entry's buttons, shown while the pointer or focus is in it. */
+const QUIET_ACTION_CLASS =
+  "inline-flex opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none";
+
 function AddToChatButton({ onClick }: { onClick: () => void }) {
   return (
     <Button size="xs" variant="ghost" className="shrink-0" onClick={onClick}>
@@ -383,8 +376,8 @@ function CollapsedComment({
   const statusTriggerRef = useRef<HTMLButtonElement>(null);
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
-      <article className="group rounded-lg border border-border/60 [contain-intrinsic-block-size:44px] [content-visibility:auto]">
-        <div className="p-3">
+      <article className="group">
+        <div>
           <div className="flex flex-wrap items-baseline gap-2">
             <CommentIdentity comment={comment} detail={detail} threadRef={editing.threadRef} />
             {replyCount > 0 ? (
@@ -427,7 +420,7 @@ function CollapsedComment({
         </div>
         <CollapsiblePanel>
           {open ? (
-            <div className="px-3 pb-3">
+            <div className="pt-2">
               {body === null && !editing.canEdit(comment) ? null : (
                 <CommentBody className="mt-2" comment={comment} editing={editing} />
               )}
@@ -435,7 +428,7 @@ function CollapsedComment({
             </div>
           ) : null}
         </CollapsiblePanel>
-        {moreReplies ? <div className="px-3 pb-3">{moreReplies}</div> : null}
+        {moreReplies ? <div className="pt-3">{moreReplies}</div> : null}
       </article>
     </Collapsible>
   );
@@ -446,6 +439,7 @@ const openSections = new LRUCache<boolean>(256, 64 * 1024);
 
 export function PullRequestSection({
   title,
+  count,
   name,
   openKey,
   defaultOpen = true,
@@ -455,6 +449,7 @@ export function PullRequestSection({
   children,
 }: {
   title: string;
+  count?: ReactNode;
   /** Stable key for links that reveal this section, since the title is translated. */
   name?: string;
   openKey?: string;
@@ -477,43 +472,27 @@ export function PullRequestSection({
       setOpen("revealed");
     }
   }
-  const headingRef = useRef<HTMLDivElement>(null);
-  const setOpenWithScrollAnchor = (nextOpen: boolean) => {
-    if (!nextOpen) {
-      const heading = headingRef.current;
-      const section = heading?.closest<HTMLElement>("[data-pull-request-summary-section]");
-      const scroller = heading?.closest<HTMLElement>("[data-pull-request-summary-scroll]");
-      if (heading && section && scroller) {
-        const target = sectionCollapseAnchorScrollTop({
-          scrollTop: scroller.scrollTop,
-          viewportTop: scroller.getBoundingClientRect().top,
-          sectionTop: section.getBoundingClientRect().top,
-          headingTop: heading.getBoundingClientRect().top,
-        });
-        // Adjust before paint to keep the collapsed heading in place.
-        if (target !== null) scroller.scrollTop = target;
-      }
-    }
+  const setOpenKept = (nextOpen: boolean) => {
     if (openKey !== undefined) openSections.set(openKey, nextOpen, 8 + openKey.length * 2);
     setOpen(nextOpen);
   };
   return (
     <Collapsible
       open={open !== false}
-      onOpenChange={setOpenWithScrollAnchor}
+      onOpenChange={setOpenKept}
       render={<section aria-label={title} />}
       data-pull-request-summary-section={name ?? ""}
     >
-      <div
-        ref={headingRef}
-        className="sticky top-0 z-10 flex w-full items-center bg-background pr-4"
-      >
-        <CollapsibleTrigger className="flex min-w-0 flex-1 items-center gap-1.5 px-4 py-3 text-left text-xs font-medium text-muted-foreground hover:text-foreground">
-          <span>{title}</span>
+      <div className="flex min-h-10 w-full items-center gap-2 border-b border-border/60">
+        <CollapsibleTrigger className="group/fold flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+          <h2 className={cn(WORK_SECTION_TITLE_CLASS, "min-w-0 truncate")}>{title}</h2>
+          {count === undefined ? null : (
+            <span className="text-sm tabular-nums text-muted-foreground">{count}</span>
+          )}
           <ChevronRightIcon
             aria-hidden
             className={cn(
-              "size-3.5 text-muted-foreground/60 transition-transform",
+              "size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 group-hover/fold:text-foreground motion-reduce:transition-none",
               open && "rotate-90",
             )}
           />
@@ -521,7 +500,7 @@ export function PullRequestSection({
         {actions}
       </div>
       <CollapsiblePanel keepMounted={keepMounted} animate={open !== "revealed"}>
-        <div className="px-4 pb-4">{children}</div>
+        <div className="pt-4">{children}</div>
       </CollapsiblePanel>
     </Collapsible>
   );
@@ -554,6 +533,9 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
   checksStale = false,
   activityError,
   pendingFinding,
+  verdict,
+  verdictAction,
+  branch,
   fixFindingLabel: requestedFixFindingLabel,
   fixCheckLabel: requestedFixCheckLabel,
   onFixFinding,
@@ -576,6 +558,11 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
   checksStale?: boolean;
   activityError: string | null;
   pendingFinding?: string | null;
+  verdict: PullRequestVerdict;
+  /** What settles the verdict here, where the header has no button for it. */
+  verdictAction?: ReactNode;
+  /** The head and base branches, which the panel can update and copy. */
+  branch: ReactNode;
   fixFindingLabel?: string;
   fixCheckLabel?: string;
   onFixFinding?: (finding: PullRequestFinding) => void;
@@ -618,7 +605,9 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
     detail.comments,
     pullRequestConversationThreads(detail),
   );
-  const filteredItems = filterPullRequestConversationItems(items, commentFilter, detail.provider);
+  const matchingItems = filterPullRequestConversationItems(items, commentFilter, detail.provider);
+  // A filter that would hide the whole conversation shows it instead of a message about itself.
+  const filteredItems = matchingItems.length === 0 ? items : matchingItems;
   const commentCount = items.reduce(
     (count, item) => count + pullRequestConversationItemComments(item).length,
     0,
@@ -687,16 +676,6 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
         stale: entry.stale,
       })),
   ];
-
-  const state = resolvePullRequestState(detail, resolve);
-  const conflict = resolvePullRequestConflict(detail, resolve);
-  const checksState = pullRequestChecksState(detail.checks);
-  const { attention, running, completed } = groupPullRequestChecks(detail.checks);
-  const orderedChecks = [...attention, ...running, ...completed];
-  const unresolvedCount =
-    detail.state === "open"
-      ? pullRequestConversationThreads(detail).filter((thread) => !thread.isResolved).length
-      : 0;
 
   const openLink = useOpenLink(threadRef);
   const openCheck = (url: string) => {
@@ -912,11 +891,8 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
     // A reply goes with its conversation, from the card that heads it.
     const chat = reply ? null : chatSubject(comment, thread);
     return (
-      <article
-        key={`${detail.url}:${comment.id}`}
-        className="group rounded-lg border border-border/60 bg-background [contain-intrinsic-block-size:160px] [content-visibility:auto]"
-      >
-        <div className="flex flex-wrap items-baseline gap-2 rounded-t-lg bg-muted/25 px-3 py-2.5">
+      <article key={`${detail.url}:${comment.id}`} className="group min-w-0">
+        <div className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1">
           <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-2 text-xs text-muted-foreground">
             <CommentIdentity comment={comment} detail={detail} threadRef={threadRef} />
             {outcome ? (
@@ -928,37 +904,36 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
               <span>{reviewStateLabel(comment.reviewState, resolve)}</span>
             ) : null}
           </div>
-          {onFixFinding && finding ? (
-            <Button
-              size="xs"
-              variant="ghost"
-              className="shrink-0"
-              disabled={pendingFinding !== null && pendingFinding !== undefined}
-              onClick={() => onFixFinding(finding)}
-            >
-              <span className="inline-flex items-baseline gap-1">
-                <HammerIcon className="size-3 self-center" />
-                <span>
+          <div className="flex shrink-0 items-center gap-1">
+            {onFixFinding && finding ? (
+              <span className={QUIET_ACTION_CLASS}>
+                <Button
+                  size="xs"
+                  variant="ghost-muted"
+                  disabled={pendingFinding !== null && pendingFinding !== undefined}
+                  onClick={() => onFixFinding(finding)}
+                >
+                  <HammerIcon aria-hidden className="size-3" />
                   {pendingFinding === pullRequestFindingKey(finding)
                     ? gt`Preparing...`
                     : fixFindingLabel}
-                </span>
+                </Button>
               </span>
-            </Button>
-          ) : null}
-          {resolveButtonFor(thread)}
-          {onAddToChat && chat !== null ? (
-            <AddToChatButton onClick={() => onAddToChat(chat)} />
-          ) : null}
-          {reactionBarFor(comment)}
+            ) : null}
+            {onAddToChat && chat !== null ? (
+              <span className={QUIET_ACTION_CLASS}>
+                <AddToChatButton onClick={() => onAddToChat(chat)} />
+              </span>
+            ) : null}
+            {resolveButtonFor(thread)}
+            {reactionBarFor(comment)}
+          </div>
         </div>
         {reply ? null : (
-          <div className="px-3">
-            <CommentLocation comment={comment} thread={thread} onOpenFile={onOpenFile} />
-          </div>
+          <CommentLocation comment={comment} thread={thread} onOpenFile={onOpenFile} />
         )}
         {body === null && !canEditPullRequestComment(detail, comment) ? null : (
-          <CommentBody className="px-3 py-3" comment={comment} editing={commentEditing} />
+          <CommentBody className="mt-2" comment={comment} editing={commentEditing} />
         )}
       </article>
     );
@@ -969,7 +944,7 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
     const thread = item.kind === "thread" ? item.thread : undefined;
     const replies =
       item.kind === "thread" && item.replies.length > 0 ? (
-        <div className="ml-4 space-y-2 border-l-2 border-border/60 pl-3">
+        <div className="space-y-4 pl-6">
           {item.replies.map((reply) => renderCommentCard(reply, undefined, { reply: true }))}
         </div>
       ) : null;
@@ -1009,7 +984,7 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
     }
     if (item.kind === "comment") return renderCommentCard(comment, undefined);
     return (
-      <div key={`${detail.url}:thread:${item.id}`} className="space-y-2">
+      <div key={`${detail.url}:thread:${item.id}`} className="space-y-4">
         {renderCommentCard(comment, thread)}
         {replies}
         {moreReplies}
@@ -1028,154 +1003,105 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
       }}
       tabIndex={-1}
       data-workspace-focus-default
-      className="@container/work-detail h-full overflow-y-auto outline-none"
+      data-work-scroll
+      className="scrollbar-gutter-both h-full overflow-y-auto outline-none"
       data-pull-request-summary-scroll
     >
-      <WorkDetailColumns
-        properties={
-          <>
-            <WorkProperty label={gt({ context: "pull request filter" })`State`}>
-              <WorkPropertyList>
-                <span className="flex items-center gap-1.5">
-                  <state.Icon
-                    aria-hidden
-                    className={cn("size-3.5 shrink-0", state.toneClassName)}
-                  />
-                  {state.label}
-                </span>
-                {conflict ? (
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <conflict.Icon
-                      aria-hidden
-                      className={cn("size-3.5 shrink-0", conflict.toneClassName)}
-                    />
-                    <span className="truncate">{conflict.label}</span>
+      <div className={cn(WORK_COLUMN_CLASS, "space-y-8 pt-5 pb-10")}>
+        <PullRequestVerdictBlock
+          verdict={verdict}
+          detail={detail}
+          checksStale={checksStale}
+          revealed={checksReveals > 0}
+          fixLabel={fixCheckLabel}
+          fixPending={pendingFinding !== null && pendingFinding !== undefined}
+          fixingCheck={(check) =>
+            pendingFinding === pullRequestFindingKey({ kind: "check", check })
+          }
+          onFixFinding={onFixFinding}
+          onOpenCheck={openCheck}
+          onRefreshChecks={onRefreshChecks}
+        >
+          {verdictAction}
+        </PullRequestVerdictBlock>
+
+        <WorkFacts>
+          <WorkFact
+            label={gt({ context: "pull request filter" })`Review`}
+            action={
+              /* Azure DevOps accepts reviewers but cannot list candidates. */
+              detail.capabilities.reviewers.request &&
+              detail.capabilities.reviewers.listCandidates ? (
+                <PullRequestReviewerPicker
+                  searchable={detail.capabilities.reviewers.searchCandidates === true}
+                  environmentId={environmentId}
+                  reference={reference}
+                  allowed={detail.viewerPermissions.requestReviewers}
+                />
+              ) : null
+            }
+          >
+            {reviewerEntries.length === 0 ? (
+              <span className="text-muted-foreground">
+                {activityPending ? "…" : gt`Nobody has been asked`}
+              </span>
+            ) : null}
+            {reviewerEntries.map((entry) => (
+              <span key={entry.key} className="flex min-w-0 items-center gap-1.5">
+                <PullRequestActorLabel actor={entry.actor} />
+                {entry.outcome ? (
+                  <span
+                    className={cn(
+                      "shrink-0 text-xs",
+                      entry.stale
+                        ? "text-muted-foreground"
+                        : pullRequestReviewOutcomeToneClassName(entry.outcome),
+                    )}
+                  >
+                    {entry.stale
+                      ? pullRequestReviewOutcomeStaleLabel(entry.outcome, resolve)
+                      : pullRequestReviewOutcomeLabel(entry.outcome, resolve)}
                   </span>
                 ) : null}
-                {checksState !== null && !checksStale ? (
-                  // Narrow, the tab bar above says this.
-                  <span className="hidden min-w-0 @3xl/work-detail:flex">
-                    <PullRequestChecksPopover
-                      align="end"
-                      checks={detail.checks}
-                      checksState={checksState}
-                      threadRef={threadRef}
-                      label={
-                        <span className="truncate">
-                          {summarizePullRequestChecks(detail.checks, resolve)}
-                        </span>
-                      }
-                    />
-                  </span>
-                ) : null}
-                {unresolvedCount > 0 ? (
-                  <span className="flex items-center gap-1.5">
-                    <MessageSquareIcon
-                      aria-hidden
-                      className="size-3.5 shrink-0 text-muted-foreground"
-                    />
-                    {gt`${plural(
-                      { count: unresolvedCount },
-                      {
-                        one: part`${{ count: unresolvedCount }} open conversation`,
-                        other: part`${{ count: unresolvedCount }} open conversations`,
-                      },
-                    )}`}
-                  </span>
-                ) : null}
-              </WorkPropertyList>
-            </WorkProperty>
-            <WorkProperty
-              label={gt`Reviewers`}
+              </span>
+            ))}
+          </WorkFact>
+          <WorkFact label={gt({ context: "git branch of a pull request" })`Branch`}>
+            {branch}
+          </WorkFact>
+          {detail.labels.length > 0 || detail.capabilities.labels === true ? (
+            <WorkFact
+              label={gt`Labels`}
               action={
-                /* Azure DevOps accepts reviewers but cannot list candidates. */
-                detail.capabilities.reviewers.request &&
-                detail.capabilities.reviewers.listCandidates ? (
-                  <PullRequestReviewerPicker
-                    searchable={detail.capabilities.reviewers.searchCandidates === true}
+                detail.capabilities.labels === true ? (
+                  <PullRequestLabelPicker
                     environmentId={environmentId}
                     reference={reference}
-                    allowed={detail.viewerPermissions.requestReviewers}
+                    allowed={detail.viewerPermissions.labels !== false}
                   />
                 ) : null
               }
             >
-              <WorkPropertyList>
-                {reviewerEntries.length === 0 && !detail.reviewDecision ? (
-                  <WorkPropertyNone>
-                    {activityPending ? "…" : <T context="no reviewers">None</T>}
-                  </WorkPropertyNone>
-                ) : null}
-                {reviewerEntries.map((entry) => (
-                  <span key={entry.key} className="flex min-w-0 items-center gap-1.5">
-                    <PullRequestActorLabel actor={entry.actor} />
-                    {entry.outcome ? (
-                      <SharedTooltipTrigger
-                        render={
-                          <span
-                            className={cn(
-                              "inline-flex shrink-0 @3xl/work-detail:ml-auto",
-                              entry.stale && "opacity-50",
-                            )}
-                          />
-                        }
-                        label={
-                          entry.stale
-                            ? pullRequestReviewOutcomeStaleLabel(entry.outcome, resolve)
-                            : pullRequestReviewOutcomeLabel(entry.outcome, resolve)
-                        }
-                      >
-                        <PullRequestReviewOutcomeIcon outcome={entry.outcome} />
-                        <span className="sr-only">
-                          {entry.stale
-                            ? pullRequestReviewOutcomeStaleLabel(entry.outcome, resolve)
-                            : pullRequestReviewOutcomeLabel(entry.outcome, resolve)}
-                        </span>
-                      </SharedTooltipTrigger>
-                    ) : null}
-                  </span>
-                ))}
-                {detail.reviewDecision ? (
-                  <PullRequestReviewDecisionGlyph decision={detail.reviewDecision} labeled />
-                ) : null}
-              </WorkPropertyList>
-            </WorkProperty>
-            {detail.labels.length > 0 || detail.capabilities.labels === true ? (
-              <WorkProperty
-                label={gt`Labels`}
-                action={
-                  detail.capabilities.labels === true ? (
-                    <PullRequestLabelPicker
-                      environmentId={environmentId}
-                      reference={reference}
-                      allowed={detail.viewerPermissions.labels !== false}
+              {detail.labels.length === 0 ? (
+                <span className="text-muted-foreground">{gt`No labels`}</span>
+              ) : (
+                <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  {detail.labels.map((label) => (
+                    <PullRequestLabelChip
+                      key={label.name}
+                      label={label}
+                      size="default"
+                      className="max-w-48"
+                      focusable
                     />
-                  ) : null
-                }
-              >
-                <span className="flex min-w-0 flex-wrap items-center gap-1">
-                  {detail.labels.length === 0 ? (
-                    <WorkPropertyNone>
-                      <T context="no labels">None</T>
-                    </WorkPropertyNone>
-                  ) : (
-                    detail.labels.map((label) => (
-                      <PullRequestLabelChip
-                        key={label.name}
-                        label={label}
-                        size="default"
-                        className="max-w-48"
-                        focusable
-                      />
-                    ))
-                  )}
+                  ))}
                 </span>
-              </WorkProperty>
-            ) : null}
-            <WorkflowRunsAbout item={workflowRunsAboutPullRequest(reference, detail.url)} />
-          </>
-        }
-      >
+              )}
+            </WorkFact>
+          ) : null}
+        </WorkFacts>
+        <WorkflowRunsAbout item={workflowRunsAboutPullRequest(reference, detail.url)} />
+
         <PullRequestSection
           key={`description:${detail.url}`}
           openKey={`${viewKey}:description`}
@@ -1236,79 +1162,10 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
         </PullRequestSection>
 
         <PullRequestSection
-          key={`checks:${detail.url}`}
-          openKey={`${viewKey}:checks`}
-          title={gt({ context: "CI checks section" })`Checks`}
-          name="checks"
-          defaultOpen={checksState === "failing" && !checksStale}
-          revealCount={checksReveals}
-        >
-          {checksStale ? (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span>
-                <T>Check details are out of date.</T>
-              </span>
-              <Button size="xs" variant="ghost" onClick={onRefreshChecks}>
-                <T context="verb, button">Refresh</T>
-              </Button>
-            </div>
-          ) : detail.checks.length === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              <T>No checks reported.</T>
-            </p>
-          ) : (
-            orderedChecks.map(
-              (
-                check,
-                index,
-              ) => /* oxlint-disable react/no-array-index-key -- Check names and URLs can repeat; these status rows have no local state. */ {
-                  const finding = { kind: "check", check } as const;
-                  const failing = check.status === "failure" || check.status === "cancelled";
-                  return (
-                    <div
-                      key={`${index}:${check.name}:${check.url ?? ""}`}
-                      className="group flex items-center gap-2 rounded-md pr-1 hover:bg-accent/60"
-                    >
-                      <button
-                        type="button"
-                        disabled={!check.url}
-                        onClick={() => check.url && openCheck(check.url)}
-                        className={cn(
-                          "flex min-w-0 flex-1 items-start gap-2 rounded-md px-2 py-2 text-left text-xs leading-5 [&>svg]:mt-0.5",
-                          check.url ? "cursor-pointer" : "cursor-default",
-                        )}
-                      >
-                        <PullRequestCheckStatusIcon status={check.status} />
-                        <span className="min-w-0 flex-1 wrap-anywhere">{check.name}</span>
-                        <span className="shrink-0 text-muted-foreground">
-                          {pullRequestCheckStatusLabel(check, resolve)}
-                        </span>
-                      </button>
-                      {onFixFinding && failing ? (
-                        <Button
-                          size="xs"
-                          variant="ghost"
-                          className="shrink-0"
-                          disabled={pendingFinding !== null && pendingFinding !== undefined}
-                          onClick={() => onFixFinding(finding)}
-                        >
-                          <HammerIcon className="size-3" />
-                          {pendingFinding === pullRequestFindingKey(finding)
-                            ? gt`Preparing...`
-                            : fixCheckLabel}
-                        </Button>
-                      ) : null}
-                    </div>
-                  );
-                } /* oxlint-enable react/no-array-index-key */,
-            )
-          )}
-        </PullRequestSection>
-
-        <PullRequestSection
           key={`comments:${detail.url}`}
           openKey={`${viewKey}:comments`}
-          title={gt`Comments (${{ count: activityPending ? "…" : detail.commentCount }})`}
+          title={gt`Comments`}
+          count={activityPending ? undefined : detail.commentCount}
           actions={
             <div className="flex shrink-0 items-center gap-1">
               <Menu>
@@ -1393,29 +1250,12 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
                 <p className="py-2 text-xs text-muted-foreground">
                   <T>No comments yet.</T>
                 </p>
-              ) : filteredItems.length === 0 ? (
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                  {filteredOutCount === 1
-                    ? gt`The only comment is hidden by the filter.`
-                    : gt`${plural(
-                        { count: filteredOutCount },
-                        {
-                          one: part`All ${{ count: filteredOutCount }} comments are hidden by the filter.`,
-                          other: part`All ${{ count: filteredOutCount }} comments are hidden by the filter.`,
-                        },
-                      )}`}
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    onClick={() => setCommentFilter({ bots: true, resolved: true })}
-                  >
-                    <T>Show all comments</T>
-                  </Button>
-                </div>
               ) : (
                 <div className="space-y-3">
                   {commentOrder === "oldest" ? showOldestCommentsButton : null}
-                  {visibleItems.map(renderItem)}
+                  <div className="divide-y divide-border/50 *:py-4 *:first:pt-0">
+                    {visibleItems.map(renderItem)}
+                  </div>
                   {commentOrder === "newest" ? showOldestCommentsButton : null}
                   {shownConversations > COMMENT_PAGE ? (
                     <Button
@@ -1434,7 +1274,7 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
             </>
           )}
         </PullRequestSection>
-      </WorkDetailColumns>
+      </div>
     </div>
   );
 });

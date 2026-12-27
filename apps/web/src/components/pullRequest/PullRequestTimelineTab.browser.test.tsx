@@ -297,7 +297,7 @@ it("keeps an unsaved comment edit when its row scrolls out of view", async () =>
   const input = screen.getByRole("textbox", { name: "Edit comment" });
   await input.fill("Unsaved words");
   // The list already keeps the focused row mounted; focus leaves with a click elsewhere.
-  await screen.getByText("Pull request opened", { exact: true }).click();
+  await screen.getByText(/opened this pull request/).click();
 
   scroller!.scrollTop = 20_000;
   await expect

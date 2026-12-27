@@ -7797,11 +7797,5 @@
   "bb1270b2126e33f3": ["On ", ["count"], " environments"],
   "7411bdeb7cecff5d": ["Sign out all other clients on ", ["environment"], "?"],
   "a3ba97233cdeb61c": ["Sign out all other clients on ", ["count"], " environments?"],
-  "5effc6199cade99e": ["Links from other machines stop working: ", ["machines"], "."],
-  "93d4299ed8cd851f": "Needs your review",
-  "6fc1b33c09ab80e2": "Needs fixing",
-  "9f6c523d5c8281ea": "In progress",
-  "cd5ecc149906cb2e": "Ready to merge",
-  "01ae2533bad86ff9": "Authored",
-  "37305383d6d62f7a": "Others"
+  "5effc6199cade99e": ["Links from other machines stop working: ", ["machines"], "."]
 }

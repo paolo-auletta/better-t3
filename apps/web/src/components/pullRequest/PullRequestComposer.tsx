@@ -85,7 +85,12 @@ export function PullRequestComposer({
     >
       {open ? <OpenPopupRegistration /> : null}
       <PopoverTrigger
-        render={<Button size="icon" variant="glass" />}
+        render={
+          <button
+            type="button"
+            className="flex h-9 w-full cursor-text items-center gap-2.5 rounded-lg border border-input bg-popover px-3 text-left text-sm text-muted-foreground shadow-xs/5 outline-none hover:border-ring/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:bg-input/32"
+          />
+        }
         aria-label={
           pendingComments.length > 0
             ? gt`${plural(
@@ -128,22 +133,31 @@ export function PullRequestComposer({
                 )}`
         }
       >
-        <MessageSquareIcon className="size-4" />
-        {pendingComments.length > 0 ? (
-          <span
-            aria-hidden
-            className="absolute -top-1 -right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-info px-1 text-3xs font-semibold tabular-nums text-white"
-          >
-            {pendingComments.length}
-          </span>
-        ) : null}
+        <MessageSquareIcon aria-hidden className="size-4 shrink-0" />
+        <span className="min-w-0 flex-1 truncate">
+          {pendingComments.length > 0
+            ? gt`${plural(
+                { count: pendingComments.length },
+                {
+                  one: part`Finish your review, ${{ count: pendingComments.length }} comment waits`,
+                  other: part`Finish your review, ${{ count: pendingComments.length }} comments wait`,
+                },
+              )}`
+            : reviewStarted
+              ? gt`Finish your review`
+              : canComment && verdicts.length > 0
+                ? gt`Comment or review`
+                : canComment
+                  ? gt`Leave a comment`
+                  : gt({ context: "noun, composer mode" })`Review`}
+        </span>
       </PopoverTrigger>
       <PopoverPopup
         keepMounted
         side="top"
-        align="end"
-        sideOffset={8}
-        width="lg"
+        align="center"
+        sideOffset={-36}
+        className="w-(--anchor-width)"
         initialFocus={mode === "review" ? reviewRef : commentRef}
         aria-label={gt`${select(
           { term },

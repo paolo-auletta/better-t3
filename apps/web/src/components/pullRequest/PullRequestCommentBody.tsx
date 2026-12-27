@@ -54,7 +54,7 @@ export function PullRequestCommentBody({
         <Button
           size="xs"
           variant="ghost-muted"
-          className="mt-2"
+          className="mt-2 -ml-2"
           aria-expanded={expanded}
           aria-controls={id}
           onClick={() => {

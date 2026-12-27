@@ -60,14 +60,17 @@ function PullRequestBaseFreshnessWarning({
             type="button"
             aria-label={summary}
             className={cn(
-              "inline-flex min-w-0 shrink-0 cursor-help items-center gap-1 rounded-sm text-warning-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              "inline-flex min-w-0 cursor-help items-center gap-1.5 rounded-sm text-warning-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
               className,
             )}
           />
         }
       >
-        {children}
-        <TriangleAlertIcon aria-hidden className={cn("size-3.5 shrink-0", iconClassName)} />
+        <span className="inline-flex min-w-0 items-center gap-1 text-foreground">{children}</span>
+        <TriangleAlertIcon aria-hidden className={cn("ml-1.5 size-3.5 shrink-0", iconClassName)} />
+        <span className="shrink-0 whitespace-nowrap">
+          <T>Out of date</T>
+        </span>
       </PopoverTrigger>
       <PopoverPopup align="start" side="bottom" className="max-w-80" padding="compact">
         <p className="text-xs text-foreground">{summary}</p>
@@ -133,7 +136,7 @@ export function PullRequestBaseBranch({
         onUpdate={onUpdate}
         hidden={hidden}
         iconClassName={iconClassName}
-        className="max-w-[40%]"
+        className="max-w-full"
       >
         {label}
       </PullRequestBaseFreshnessWarning>
@@ -141,9 +144,7 @@ export function PullRequestBaseBranch({
   }
   return (
     <SharedTooltipTrigger
-      render={
-        <span className="inline-flex min-w-0 max-w-[40%] shrink-0 items-center gap-1">{label}</span>
-      }
+      render={<span className="inline-flex min-w-0 max-w-full items-center gap-1">{label}</span>}
       label={stacked ? gt`Stacked on ${{ baseBranch }}` : <bdi dir="ltr">{baseBranch}</bdi>}
     />
   );

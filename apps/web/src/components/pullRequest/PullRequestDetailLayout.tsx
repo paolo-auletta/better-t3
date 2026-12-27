@@ -1,12 +1,14 @@
 import { useGT } from "gt-react";
-import { ArrowLeftIcon, FileDiffIcon, LockIcon } from "lucide-react";
-import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
+import { LockIcon } from "lucide-react";
+import { useEffect, useRef, type ReactNode } from "react";
 
+import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 
 import { Badge } from "../ui/badge";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { WORK_COLUMN_CLASS } from "../workList/WorkPage";
 import { PullRequestMetaLine } from "./pullRequestPresentation";
 
 export function PullRequestPrivateMark({ className }: { className?: string }) {
@@ -36,57 +38,29 @@ export function PullRequestDetailHeaderBody({
   title,
   author,
   updated,
-  checkout,
-  base,
-  head,
   files,
   diffStat,
 }: {
   title: ReactNode;
   author: ReactNode;
   updated: ReactNode;
-  checkout?: ReactNode;
-  base: ReactNode;
-  head: ReactNode;
   files: ReactNode;
   diffStat: ReactNode;
 }) {
-  const gt = useGT();
   return (
-    <div className="col-span-2 mt-1 min-w-0 px-4 pb-3">
+    <div className={cn(WORK_COLUMN_CLASS, "pt-1 pb-4")}>
       {title}
-      <div className="mt-1.5 flex min-h-5 min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+      <div className="mt-2 flex min-h-5 min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <PullRequestMetaLine className="max-w-full whitespace-nowrap">
           {author}
           {updated}
         </PullRequestMetaLine>
-        <span className="flex min-w-0 max-w-full items-center gap-1.5 font-mono text-xs text-muted-foreground/70">
-          {base}
-          <ArrowLeftIcon
-            aria-label={gt({
-              context:
-                "screen reader label for an arrow between the base branch, read before it, and the head branch, read after it",
-            })`receives changes from`}
-            className="size-3.5 shrink-0 opacity-60"
-          />
-          {head}
-        </span>
-        <span className="inline-flex shrink-0 items-baseline gap-2">
-          <span className="inline-flex items-baseline gap-1.5 tabular-nums">
-            <FileDiffIcon aria-hidden className="size-3.5 self-center" />
-            {files}
-          </span>
+        <span className="inline-flex shrink-0 items-baseline gap-2 tabular-nums">
+          {files}
           {diffStat}
         </span>
-        {checkout}
       </div>
     </div>
-  );
-}
-
-export function PullRequestDetailTitleRow({ className, ...props }: ComponentProps<"div">) {
-  return (
-    <div className={cn("flex min-h-7 min-w-0 items-center sm:min-h-6", className)} {...props} />
   );
 }
 
@@ -96,6 +70,8 @@ export function PullRequestDetailTabBar<Tab extends string>({
   onValueChange,
   onTabIntent,
   inert,
+  condensed = false,
+  leading,
   children,
 }: {
   tabs: ReadonlyArray<{ readonly value: Tab; readonly label: string }>;
@@ -103,22 +79,32 @@ export function PullRequestDetailTabBar<Tab extends string>({
   onValueChange?: (tab: Tab) => void;
   onTabIntent?: (tab: Tab) => void;
   inert?: boolean;
+  /** Scrolled, the tabs share one row with the main action and the rest of the header is gone. */
+  condensed?: boolean;
+  /** Before the tabs while condensed, such as the way back. */
+  leading?: ReactNode;
   children?: ReactNode;
 }) {
   const gt = useGT();
+  const narrow = useMediaQuery("max-sm");
   // A pointer passing over a tab is not intent; it must rest like a list row does.
   const pointerIntent = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A rest timer still pending when the bar unmounts must not read for a closed panel.
   useEffect(() => () => clearTimeout(pointerIntent.current), []);
   return (
     <nav
-      className="col-span-2 flex min-w-0 flex-wrap items-center gap-2 border-t border-border/60 px-4 py-2"
+      className={cn(
+        WORK_COLUMN_CLASS,
+        "flex min-w-0 items-center gap-2",
+        condensed ? "col-start-1 row-start-1 h-13" : "col-span-2 pb-3",
+      )}
       aria-label={gt`Pull request tabs`}
       inert={inert}
     >
+      {condensed ? leading : null}
       <ToggleGroup
-        className="max-w-full shrink-0 flex-wrap"
-        size="segmented"
+        className="min-w-0 max-w-full overflow-x-auto [scrollbar-width:none]"
+        size={narrow ? "segmented" : "toolbar"}
         variant="segmented"
         value={[value]}
         onValueChange={(next) => {
@@ -147,25 +133,5 @@ export function PullRequestDetailTabBar<Tab extends string>({
       </ToggleGroup>
       {children}
     </nav>
-  );
-}
-
-export function PullRequestChecksStatusLine({
-  icon,
-  label,
-  className,
-  ...props
-}: Omit<ComponentProps<"span">, "children"> & { icon: ReactNode; label: ReactNode }) {
-  return (
-    <span
-      className={cn(
-        "ml-auto flex h-4 min-w-4 flex-1 flex-wrap content-start items-center justify-end gap-x-1.5 overflow-hidden text-xs",
-        className,
-      )}
-      {...props}
-    >
-      {icon}
-      <span className="whitespace-nowrap">{label}</span>
-    </span>
   );
 }

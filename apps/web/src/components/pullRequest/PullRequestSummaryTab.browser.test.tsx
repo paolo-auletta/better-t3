@@ -115,6 +115,8 @@ const detail: PullRequestDetailView = {
 
 const tab = (value = detail, revealUrl?: string, activityPending = false) => (
   <PullRequestSummaryTab
+    verdict="passing"
+    branch={null}
     scrollerRef={() => {}}
     revealUrl={revealUrl}
     environmentId={EnvironmentId.make("environment")}
@@ -135,7 +137,7 @@ async function render(value = detail) {
     const section = container.querySelector(`section[aria-label="${title}"]`);
     expect(section, `section ${title}`).not.toBeNull();
     return [...section!.querySelectorAll("button")].find(
-      (button) => button.querySelector("span")?.textContent === title,
+      (button) => button.querySelector("h2")?.textContent === title,
     )!;
   };
   return Object.assign(screen, {
@@ -194,10 +196,10 @@ it("ticks a description checkbox placed after an attachment and edits from the t
 it("shows placeholders, not zero reviewers and comments, until activity loads", async () => {
   setup();
   await using screen = await renderUi(tab(detail, undefined, true));
-  expect(screen.container.innerText).toContain("Comments (…)");
-  expect(screen.container.innerText).not.toContain("None");
+  expect(screen.container.innerText).not.toMatch(/Comments\s+\d/);
+  expect(screen.container.innerText).not.toContain("Nobody has been asked");
 
   await screen.rerender(tab(detail));
-  expect(screen.container.innerText).toContain("Comments (0)");
-  expect(screen.container.innerText).toContain("None");
+  expect(screen.container.innerText).toMatch(/Comments\s+0/);
+  expect(screen.container.innerText).toContain("Nobody has been asked");
 });

@@ -31,8 +31,16 @@ import type {
 } from "@t3tools/contracts/issue";
 import type { PullRequestRef } from "@t3tools/contracts/pullRequest";
 import { formatCount } from "@t3tools/shared/usageFormat";
-import { CheckIcon, ChevronDownIcon, ExternalLinkIcon, TagIcon, UserPlusIcon } from "lucide-react";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import {
+  ArrowLeftIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ExternalLinkIcon,
+  SquarePenIcon,
+  TagIcon,
+  UserPlusIcon,
+} from "lucide-react";
+import { msg, part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
@@ -51,12 +59,14 @@ import { RelativeTime } from "~/components/RelativeTime";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
 import { Badge } from "../ui/badge";
 import {
-  WorkDetailColumns,
-  WorkProperty,
-  WorkPropertyList,
-  WorkPropertyNone,
-} from "../workList/WorkProperties";
-import { WorkTitle } from "../workList/WorkTitle";
+  WORK_COLUMN_CLASS,
+  WorkFact,
+  WorkFacts,
+  WorkFold,
+  WorkHeading,
+} from "../workList/WorkPage";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { Button, InlineButton } from "../ui/button";
 import { Input } from "../ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
@@ -68,7 +78,6 @@ import { holdScrollTop } from "../pullRequest/holdLinkedNodeInView";
 import { toastManager } from "../ui/toast";
 import { PullRequestCandidatePicker } from "../pullRequest/PullRequestCandidatePicker";
 import { PullRequestCommentBody } from "../pullRequest/PullRequestCommentBody";
-import { PullRequestDetailTitleRow } from "../pullRequest/PullRequestDetailLayout";
 import { PullRequestEditButton } from "../pullRequest/PullRequestEditButton";
 import {
   PullRequestMarkdown,
@@ -90,7 +99,12 @@ import { IssueThreadLinks } from "./IssueThreadLinks";
 import { WorkflowRunsAbout } from "../workflows/WorkflowRunsAbout";
 import { ReactionBar } from "../pullRequest/PullRequestReactions";
 import { PullRequestsUnavailableState } from "../pullRequest/PullRequestsUnavailableState";
-import { IssueGlyph, issueTrackerPresentation, issueStatePresentation } from "./issuePresentation";
+import {
+  IssueGlyph,
+  issueTrackerPresentation,
+  issueStatePresentation,
+  IssueStateGlyph,
+} from "./issuePresentation";
 
 function IssueReactionBar({
   reactions,
@@ -376,7 +390,10 @@ function LinkedPullRequestRow({
   const body = (
     <>
       <PullRequestStateGlyph state={link.state} isDraft={link.isDraft} />
-      <span className="min-w-0 flex-1 truncate text-sm" dir={textDirection(link.title)}>
+      <span
+        className="min-w-0 flex-1 truncate text-sm underline-offset-4 group-hover/link:underline"
+        dir={textDirection(link.title)}
+      >
         {link.title}
       </span>
       <PullRequestMetaLine className="shrink-0 text-xs text-muted-foreground">
@@ -393,7 +410,7 @@ function LinkedPullRequestRow({
     </>
   );
   const className =
-    "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent";
+    "group/link flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
   return onSelect ? (
     <button
       type="button"
@@ -454,6 +471,7 @@ export function IssueDetailPanel({
   listEntry = null,
   onSelectPullRequest,
   onSelectIssue,
+  onBack,
 }: {
   environmentId: EnvironmentId;
   reference: IssueRef;
@@ -466,6 +484,8 @@ export function IssueDetailPanel({
   onSelectPullRequest?: ((reference: PullRequestRef) => void) | undefined;
   /** Opens a referenced issue beside this one; absent, the link goes to the host. */
   onSelectIssue?: ((reference: IssueRef & { readonly url: string }) => void) | undefined;
+  /** Returns to the list, where the issue covers it. */
+  onBack?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -490,6 +510,9 @@ export function IssueDetailPanel({
   const [titleDraft, setTitleDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [changingState, setChangingState] = useState(false);
+  const [condensed, setCondensed] = useState(false);
+  const [showsEnded, setShowsEnded] = useState(false);
+  const newThread = useNewThreadHandler();
   const listPanelRef = useContext(PullRequestMarkdownPanelContext);
   const panelRef = threadRef ?? listPanelRef;
   const scrollKey =
@@ -662,78 +685,97 @@ export function IssueDetailPanel({
     refreshIssueLists(environmentId);
   };
 
-  const currentStateIcon = (
-    <currentState.Icon
-      aria-hidden
-      className={cn("size-3.5 shrink-0", currentState.toneClassName)}
-    />
-  );
   const stateControl: ReactNode =
     otherStates.length > 0 ? (
       <Menu>
         <MenuTrigger
           render={
             <Button
-              size="xs"
+              size="sm"
               variant="outline"
               aria-label={gt`Issue state, ${{ state: currentState.label }}`}
               disabled={changingState}
             />
           }
         >
-          {currentStateIcon}
-          {currentState.label}
-          <ChevronDownIcon aria-hidden className="size-3" />
+          {gt`Change state`}
+          <ChevronDownIcon aria-hidden className="size-3.5" />
         </MenuTrigger>
         <MenuPopup align="end">
-          {otherStates.map((state) => {
-            const presentation = issueStatePresentation(state);
-            return (
-              <MenuItem key={state.name} onClick={() => void moveTo(state.name)}>
-                <presentation.Icon
-                  aria-hidden
-                  className={cn("size-3.5 shrink-0", presentation.toneClassName)}
-                />
-                {state.name}
-              </MenuItem>
-            );
-          })}
+          {otherStates.map((state) => (
+            <MenuItem key={state.name} onClick={() => void moveTo(state.name)}>
+              <IssueStateGlyph state={state} />
+              {state.name}
+            </MenuItem>
+          ))}
         </MenuPopup>
       </Menu>
-    ) : (
-      <span className="flex shrink-0 items-center gap-1 font-medium">
-        {currentStateIcon}
-        {currentState.label}
-      </span>
+    ) : null;
+  const openPullRequests = detail.linkedPullRequests.filter((link) => link.state === "open");
+  const endedPullRequests = detail.linkedPullRequests.filter((link) => link.state !== "open");
+  const linkedRow = (link: IssueLinkedPullRequest) => (
+    <LinkedPullRequestRow
+      key={`${link.repository}#${link.number}`}
+      link={link}
+      scope={detail.scope}
+      onSelect={
+        onSelectPullRequest
+          ? () =>
+              onSelectPullRequest({
+                projectId: reference.projectId,
+                ...(reference.host === undefined ? {} : { host: reference.host }),
+                repository: link.repository,
+                number: link.number,
+              })
+          : null
+      }
+    />
+  );
+  const startThread = async () => {
+    const opened = await newThread(scopeProjectRef(environmentId, reference.projectId), {
+      prompt: `Work on this issue: ${detail.url}`,
+    }).then(
+      (result) => result,
+      () => null,
     );
+    if (opened === null) {
+      toastManager.add({
+        type: "error",
+        title: messages(msg("Could not open a thread")),
+        description: messages(msg("Try again from the project, or open a thread first.")),
+      });
+    }
+  };
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col">
+    <div className="@container/work-detail relative flex h-full min-h-0 flex-col bg-background">
       <div
-        ref={scrollRef}
-        onScroll={(event) => {
-          if (scrollKey !== null && !restoringScroll.current) {
-            issueScrollPositions.set(
-              scrollKey,
-              event.currentTarget.scrollTop,
-              8 + scrollKey.length * 2,
-            );
-          }
-        }}
         className={cn(
-          "@container/work-detail min-h-0 flex-1 overflow-y-auto",
-          // Room for the floating composer, so the last comment can scroll clear of it.
-          detail.capabilities.comment && "pb-32",
+          "scrollbar-gutter-both shrink-0 overflow-hidden border-b",
+          condensed ? "border-border/60" : "border-transparent",
         )}
-        data-pull-request-summary-scroll
       >
-        <div className="px-4 pb-1">
-          <PullRequestDetailTitleRow className="h-7 gap-1 text-sm sm:text-xs">
-            <span className="min-w-0 truncate font-medium text-muted-foreground">
-              {detail.scope}
-            </span>
+        <div className={cn(WORK_COLUMN_CLASS, "flex h-11 items-center gap-1.5 text-xs")}>
+          {onBack ? (
+            <Button
+              size="icon-sm"
+              variant="ghost-muted"
+              className="-ml-2"
+              aria-label={gt`Back to issues`}
+              onClick={onBack}
+            >
+              <ArrowLeftIcon aria-hidden />
+            </Button>
+          ) : null}
+          <span className="flex min-w-0 flex-1 items-center gap-1">
+            {condensed ? null : (
+              <span dir="ltr" className="min-w-0 truncate font-medium text-muted-foreground">
+                {detail.scope}
+              </span>
+            )}
             <InlineButton
-              className={cn("shrink-0 font-medium", currentState.toneClassName)}
+              tone="muted"
+              className="shrink-0 font-medium"
               aria-label={gt`Open ${{ issue: detail.displayKey }} on ${{ provider: tracker.providerName }}`}
               render={<a href={detail.url} target="_blank" rel="noopener noreferrer" />}
               onClick={(event) => {
@@ -744,128 +786,172 @@ export function IssueDetailPanel({
               {detail.displayKey}
               <ExternalLinkIcon aria-hidden className="size-2.5" />
             </InlineButton>
-            <span className="flex-1" />
-            {stateControl}
-            <IssueThreadLinks
-              key={`${environmentId}:${detail.url}`}
-              environmentId={environmentId}
-              reference={{ ...reference, host: reference.host ?? detail.host }}
-              issue={detail}
-              threadRef={threadRef}
-            />
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              aria-label={gt`Refresh issue`}
-              disabled={detailQuery.isPending}
-              onClick={() =>
-                void pager.refresh(registry, () => {
-                  issueEnvironment.oweDetailRefresh(registry, detailAtom);
-                  return executeAtomQuery(registry, detailAtom, {
-                    refresh: true,
-                    reportFailure: false,
-                  });
-                })
-              }
-            >
-              <RefreshIcon size="sm" refreshing={detailQuery.isPending} />
-            </Button>
-          </PullRequestDetailTitleRow>
-
-          {detailQuery.error !== null && !detailQuery.isPending ? (
-            <div className="mt-2">
-              <Alert variant="error">
-                <AlertTitle>{gt`Could not refresh this issue`}</AlertTitle>
-                <AlertDescription>{detailQuery.error}</AlertDescription>
-              </Alert>
-            </div>
-          ) : null}
-
-          {editing === "title" ? (
-            <form
-              ref={titleFormRef}
-              className="mt-1 flex items-center gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const next = titleDraft.trim();
-                if (next.length > 0 && next !== detail.title) void save({ title: next });
-                else cancelEditing("title");
-              }}
-            >
-              <Input
-                autoFocus
-                aria-label={gt`Issue title`}
-                dir={textDirection(titleDraft) ?? "auto"}
-                value={titleDraft}
-                disabled={saving}
-                onChange={(event) => setTitleDraft(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key !== "Escape") return;
-                  event.preventDefault();
-                  event.stopPropagation();
-                  cancelEditing("title");
-                }}
-              />
-              <Button type="submit" size="sm" disabled={saving}>
-                <T>Save</T>
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={saving}
-                onClick={() => cancelEditing("title")}
-              >
-                <T>Cancel</T>
-              </Button>
-            </form>
-          ) : (
-            <PullRequestDetailTitleRow className="group mt-1 gap-1">
-              <h2
-                className="min-w-0 flex-1 text-lg font-semibold leading-snug tracking-tight"
-                dir={textDirection(detail.title)}
-              >
-                <WorkTitle title={detail.title} />
-              </h2>
-              {canEdit ? (
-                <PullRequestEditButton
-                  ref={editTitleButtonRef}
-                  aria-label={gt`Edit title`}
-                  onClick={() => {
-                    setTitleDraft(detail.title);
-                    setEditing("title");
-                  }}
-                />
-              ) : null}
-            </PullRequestDetailTitleRow>
-          )}
-
-          <PullRequestMetaLine className="mt-2 min-h-5 text-xs text-muted-foreground">
-            <PullRequestActorLabel actor={detail.author} />
-            <span>
-              <T>
-                opened <Var>{<RelativeTime timestamp={detail.createdAt} />}</Var>
-              </T>
-            </span>
-            {detail.closedAt ? (
-              <span>
-                <T>
-                  closed <Var>{<RelativeTime timestamp={detail.closedAt} />}</Var>
-                </T>
+            {condensed ? (
+              <span className="min-w-0 truncate font-medium" dir={textDirection(detail.title)}>
+                {detail.title}
               </span>
             ) : null}
-            {detail.writable ? null : (
-              <span>
-                <T>Read-only</T>
-              </span>
-            )}
-          </PullRequestMetaLine>
+          </span>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={gt`Refresh issue`}
+            disabled={detailQuery.isPending}
+            onClick={() =>
+              void pager.refresh(registry, () => {
+                issueEnvironment.oweDetailRefresh(registry, detailAtom);
+                return executeAtomQuery(registry, detailAtom, {
+                  refresh: true,
+                  reportFailure: false,
+                });
+              })
+            }
+          >
+            <RefreshIcon size="sm" refreshing={detailQuery.isPending} />
+          </Button>
+          <IssueThreadLinks
+            key={`${environmentId}:${detail.url}`}
+            environmentId={environmentId}
+            reference={{ ...reference, host: reference.host ?? detail.host }}
+            issue={detail}
+            threadRef={threadRef}
+          />
+          {stateControl}
+          {threadRef === null && detail.state.category === "open" ? (
+            <Button size="sm" onClick={() => void startThread()}>
+              <SquarePenIcon aria-hidden />
+              <T>Start a thread</T>
+            </Button>
+          ) : null}
         </div>
+      </div>
+      <div
+        ref={scrollRef}
+        tabIndex={-1}
+        data-workspace-focus-default
+        data-work-scroll
+        onScroll={(event) => {
+          setCondensed(event.currentTarget.scrollTop > 72);
+          if (scrollKey !== null && !restoringScroll.current) {
+            issueScrollPositions.set(
+              scrollKey,
+              event.currentTarget.scrollTop,
+              8 + scrollKey.length * 2,
+            );
+          }
+        }}
+        className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto outline-none"
+        data-pull-request-summary-scroll
+      >
+        <div className={cn(WORK_COLUMN_CLASS, "space-y-8 pt-3 pb-10")}>
+          <header>
+            {detailQuery.error !== null && !detailQuery.isPending ? (
+              <div className="mt-2">
+                <Alert variant="error">
+                  <AlertTitle>{gt`Could not refresh this issue`}</AlertTitle>
+                  <AlertDescription>{detailQuery.error}</AlertDescription>
+                </Alert>
+              </div>
+            ) : null}
 
-        <WorkDetailColumns
-          properties={
-            <>
-              <WorkProperty
+            {editing === "title" ? (
+              <form
+                ref={titleFormRef}
+                className="mt-1 flex items-center gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const next = titleDraft.trim();
+                  if (next.length > 0 && next !== detail.title) void save({ title: next });
+                  else cancelEditing("title");
+                }}
+              >
+                <Input
+                  autoFocus
+                  aria-label={gt`Issue title`}
+                  dir={textDirection(titleDraft) ?? "auto"}
+                  value={titleDraft}
+                  disabled={saving}
+                  onChange={(event) => setTitleDraft(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Escape") return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    cancelEditing("title");
+                  }}
+                />
+                <Button type="submit" size="sm" disabled={saving}>
+                  <T>Save</T>
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={saving}
+                  onClick={() => cancelEditing("title")}
+                >
+                  <T>Cancel</T>
+                </Button>
+              </form>
+            ) : (
+              <>
+                <div className="group flex items-start gap-2">
+                  <WorkHeading title={detail.title} />
+                  {canEdit ? (
+                    <PullRequestEditButton
+                      ref={editTitleButtonRef}
+                      className="mt-1"
+                      aria-label={gt`Edit title`}
+                      onClick={() => {
+                        setTitleDraft(detail.title);
+                        setEditing("title");
+                      }}
+                    />
+                  ) : null}
+                </div>
+              </>
+            )}
+            <PullRequestMetaLine className="mt-2 min-h-5 text-xs text-muted-foreground">
+              <PullRequestActorLabel actor={detail.author} />
+              <span>
+                <T>
+                  opened <Var>{<RelativeTime timestamp={detail.createdAt} />}</Var>
+                </T>
+              </span>
+              {detail.closedAt ? (
+                <span>
+                  <T>
+                    closed <Var>{<RelativeTime timestamp={detail.closedAt} />}</Var>
+                  </T>
+                </span>
+              ) : null}
+              {detail.writable ? null : (
+                <span>
+                  <T>Read-only</T>
+                </span>
+              )}
+            </PullRequestMetaLine>
+          </header>
+
+          <div className="space-y-4">
+            <div className="flex min-h-8 items-center gap-2.5">
+              <IssueStateGlyph state={detail.state} />
+              <p className="min-w-0 flex-1 text-base font-semibold tracking-tight">
+                {currentState.label}
+                {openPullRequests.length > 0 ? (
+                  <span className="ml-2 text-sm font-normal text-muted-foreground">
+                    {gt`${plural(
+                      { count: openPullRequests.length },
+                      {
+                        one: part`${{ count: openPullRequests.length }} pull request is open for it`,
+                        other: part`${{ count: openPullRequests.length }} pull requests are open for it`,
+                      },
+                    )}`}
+                  </span>
+                ) : null}
+              </p>
+            </div>
+            <WorkFacts>
+              <WorkFact
                 label={gt`Assignees`}
                 action={
                   detail.capabilities.assignees ? (
@@ -881,19 +967,19 @@ export function IssueDetailPanel({
                   ) : null
                 }
               >
-                <WorkPropertyList>
-                  {detail.assignees.length === 0 ? (
-                    <WorkPropertyNone>
-                      <T context="no assignees">None</T>
-                    </WorkPropertyNone>
-                  ) : (
-                    detail.assignees.map((actor) => (
-                      <PullRequestActorLabel key={actor.login} actor={actor} />
-                    ))
-                  )}
-                </WorkPropertyList>
-              </WorkProperty>
-              <WorkProperty
+                {detail.assignees.length === 0 ? (
+                  <span className="text-muted-foreground">
+                    {detail.state.category === "open"
+                      ? gt`Nobody is on it yet`
+                      : gt`Nobody was assigned`}
+                  </span>
+                ) : (
+                  detail.assignees.map((actor) => (
+                    <PullRequestActorLabel key={actor.login} actor={actor} />
+                  ))
+                )}
+              </WorkFact>
+              <WorkFact
                 label={gt`Labels`}
                 action={
                   detail.capabilities.labels ? (
@@ -909,27 +995,25 @@ export function IssueDetailPanel({
                   ) : null
                 }
               >
-                <span className="flex min-w-0 flex-wrap items-center gap-1">
-                  {detail.labels.length === 0 ? (
-                    <WorkPropertyNone>
-                      <T context="no labels">None</T>
-                    </WorkPropertyNone>
-                  ) : (
-                    detail.labels.map((label) => (
+                {detail.labels.length === 0 ? (
+                  <span className="text-muted-foreground">{gt`No labels`}</span>
+                ) : (
+                  <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    {detail.labels.map((label) => (
                       <PullRequestLabelChip
                         key={label.name}
                         label={label}
                         size="default"
                         className="max-w-48"
                       />
-                    ))
-                  )}
-                </span>
-              </WorkProperty>
-              <WorkflowRunsAbout item={workflowRunsAboutIssue(reference, detail)} />
-            </>
-          }
-        >
+                    ))}
+                  </span>
+                )}
+              </WorkFact>
+            </WorkFacts>
+          </div>
+          <WorkflowRunsAbout item={workflowRunsAboutIssue(reference, detail)} />
+
           <PullRequestSection
             key={`description:${detail.url}`}
             openKey={`${scrollKey}:description`}
@@ -988,139 +1072,148 @@ export function IssueDetailPanel({
               openKey={`${scrollKey}:linked`}
               title={gt`Linked pull requests`}
             >
-              <div className="flex flex-col gap-1">
-                {detail.linkedPullRequests.map((link) => (
-                  <LinkedPullRequestRow
-                    key={`${link.repository}#${link.number}`}
-                    link={link}
-                    scope={detail.scope}
-                    onSelect={
-                      onSelectPullRequest
-                        ? () =>
-                            onSelectPullRequest({
-                              projectId: reference.projectId,
-                              ...(reference.host === undefined ? {} : { host: reference.host }),
-                              repository: link.repository,
-                              number: link.number,
-                            })
-                        : null
-                    }
-                  />
-                ))}
+              <div className="-mt-4 divide-y divide-border/50">
+                {openPullRequests.map(linkedRow)}
+                {endedPullRequests.length > 0 ? (
+                  <div>
+                    <WorkFold open={showsEnded} onToggle={() => setShowsEnded(!showsEnded)}>
+                      {gt`${plural(
+                        { count: endedPullRequests.length },
+                        {
+                          one: part`${{ count: endedPullRequests.length }} merged or closed`,
+                          other: part`${{ count: endedPullRequests.length }} merged or closed`,
+                        },
+                      )}`}
+                    </WorkFold>
+                    {showsEnded ? (
+                      <div className="divide-y divide-border/50">
+                        {endedPullRequests.map(linkedRow)}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
             </PullRequestSection>
           ) : null}
 
-          <PullRequestSection
-            key={`activity:${detail.url}`}
-            openKey={`${scrollKey}:activity`}
-            title={
-              detail.commentCount > 0
-                ? gt`Activity (${{ count: formatCount(detail.commentCount, locale) }})`
-                : gt`Activity`
-            }
-          >
-            <div className="flex flex-col gap-3">
-              {nextCursor !== null ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="self-start"
-                  disabled={!canLoadOlder}
-                  onClick={() => void loadOlder()}
-                >
-                  {loadingOlder ? <T>Loading…</T> : <T>Load older comments</T>}
-                </Button>
-              ) : null}
-              {detail.commentsUnavailable ? (
-                <p className="text-sm text-muted-foreground">
-                  <T>Comments could not be loaded.</T>
-                </p>
-              ) : timeline.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  <T>Nothing has happened here yet.</T>
-                </p>
-              ) : null}
-              {timeline.map((item) =>
-                item.kind === "comment" ? (
-                  <article
-                    key={`c:${item.comment.id}`}
-                    className={cn(
-                      "flex flex-col gap-2 rounded-lg border border-border/60 p-3",
-                      item.comment.internal && "border-warning/32 bg-warning-surface",
-                    )}
+          {timeline.length > 0 || nextCursor !== null || detail.commentsUnavailable ? (
+            <PullRequestSection
+              key={`activity:${detail.url}`}
+              openKey={`${scrollKey}:activity`}
+              title={gt`Activity`}
+              {...(detail.commentCount > 0
+                ? { count: formatCount(detail.commentCount, locale) }
+                : {})}
+            >
+              <div className="flex flex-col gap-3">
+                {nextCursor !== null ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="self-start"
+                    disabled={!canLoadOlder}
+                    onClick={() => void loadOlder()}
                   >
-                    <h3>
-                      <PullRequestMetaLine className="text-xs text-muted-foreground">
-                        <PullRequestActorLabel actor={item.comment.author} />
-                        {item.comment.internal ? (
-                          <Badge size="sm" variant="warning">
-                            {gt`Internal note`}
-                          </Badge>
-                        ) : null}
-                        {item.comment.url ? (
-                          <InlineButton
-                            tone="muted"
-                            render={
-                              <a
-                                href={item.comment.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                              />
-                            }
-                            onClick={(event) => {
-                              event.preventDefault();
-                              void openLink(item.comment.url!, { event }).catch(console.error);
-                            }}
-                          >
-                            <RelativeTime timestamp={item.comment.createdAt} />
-                          </InlineButton>
-                        ) : (
-                          <span>
-                            <RelativeTime timestamp={item.comment.createdAt} />
-                          </span>
+                    {loadingOlder ? <T>Loading…</T> : <T>Load older comments</T>}
+                  </Button>
+                ) : null}
+                {detail.commentsUnavailable ? (
+                  <p className="text-sm text-muted-foreground">
+                    <T>Comments could not be loaded.</T>
+                  </p>
+                ) : null}
+                <div className="-mt-4 divide-y divide-border/50">
+                  {timeline.map((item) =>
+                    item.kind === "comment" ? (
+                      <article
+                        key={`c:${item.comment.id}`}
+                        className={cn(
+                          "group flex flex-col gap-2 py-4",
+                          item.comment.internal && "-mx-3 rounded-lg bg-warning-surface px-3",
                         )}
-                      </PullRequestMetaLine>
-                    </h3>
-                    <PullRequestMarkdownContext value={markdownContext}>
-                      <PullRequestCommentBody
-                        expandedKey={`${scrollKey}:${item.comment.id}`}
-                        text={item.comment.body}
-                        cwd={cwd}
-                        environmentId={environmentId}
-                        threadRef={threadRef}
-                      />
-                    </PullRequestMarkdownContext>
-                    {item.comment.reactions !== undefined ? (
-                      <IssueReactionBar
-                        reactions={item.comment.reactions}
-                        canReact={canReact}
-                        subjectId={item.comment.id}
-                        environmentId={environmentId}
-                        reference={reference}
-                      />
-                    ) : null}
-                  </article>
-                ) : (
-                  <PullRequestMetaLine
-                    key={`e:${item.event.id}`}
-                    className="px-1 text-xs text-muted-foreground"
-                  >
-                    <PullRequestActorLabel actor={item.event.actor} />
-                    <IssueEventText
-                      event={item.event}
-                      sentence={issueEventSentence(item.event, messages)}
-                      onOpen={openEventSource}
-                    />
-                    <span>
-                      <RelativeTime timestamp={item.event.createdAt} />
-                    </span>
-                  </PullRequestMetaLine>
-                ),
-              )}
-            </div>
-          </PullRequestSection>
-        </WorkDetailColumns>
+                      >
+                        <div className="flex min-h-7 items-center justify-between gap-3">
+                          <h3 className="min-w-0">
+                            <PullRequestMetaLine className="text-xs text-muted-foreground">
+                              <PullRequestActorLabel actor={item.comment.author} />
+                              {item.comment.internal ? (
+                                <Badge size="sm" variant="warning">
+                                  {gt`Internal note`}
+                                </Badge>
+                              ) : null}
+                              {item.comment.url ? (
+                                <InlineButton
+                                  tone="muted"
+                                  render={
+                                    <a
+                                      href={item.comment.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                    />
+                                  }
+                                  onClick={(event) => {
+                                    event.preventDefault();
+                                    void openLink(item.comment.url!, { event }).catch(
+                                      console.error,
+                                    );
+                                  }}
+                                >
+                                  <RelativeTime timestamp={item.comment.createdAt} />
+                                </InlineButton>
+                              ) : (
+                                <span>
+                                  <RelativeTime timestamp={item.comment.createdAt} />
+                                </span>
+                              )}
+                            </PullRequestMetaLine>
+                          </h3>
+                          {item.comment.reactions !== undefined ? (
+                            <IssueReactionBar
+                              reactions={item.comment.reactions}
+                              canReact={canReact}
+                              subjectId={item.comment.id}
+                              environmentId={environmentId}
+                              reference={reference}
+                            />
+                          ) : null}
+                        </div>
+                        <PullRequestMarkdownContext value={markdownContext}>
+                          <PullRequestCommentBody
+                            expandedKey={`${scrollKey}:${item.comment.id}`}
+                            text={item.comment.body}
+                            cwd={cwd}
+                            environmentId={environmentId}
+                            threadRef={threadRef}
+                          />
+                        </PullRequestMarkdownContext>
+                      </article>
+                    ) : (
+                      <div
+                        key={`e:${item.event.id}`}
+                        className="flex min-h-10 items-baseline gap-4 py-2.5 text-xs text-muted-foreground"
+                      >
+                        <span className="min-w-0 flex-1 text-pretty wrap-anywhere">
+                          <PullRequestActorLabel
+                            actor={item.event.actor}
+                            className="mr-1.5 inline-flex! align-bottom"
+                          />
+                          <IssueEventText
+                            event={item.event}
+                            sentence={issueEventSentence(item.event, messages)}
+                            onOpen={openEventSource}
+                          />
+                        </span>
+                        <span className="shrink-0 whitespace-nowrap">
+                          <RelativeTime timestamp={item.event.createdAt} />
+                        </span>
+                      </div>
+                    ),
+                  )}
+                </div>
+              </div>
+            </PullRequestSection>
+          ) : null}
+        </div>
       </div>
 
       {detail.capabilities.comment ? (

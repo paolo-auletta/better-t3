@@ -3051,6 +3051,11 @@ code {
   outline: none;
 }
 
+/* These columns take focus as they open, and their sticky headings would cut the ring into pieces. */
+[data-work-scroll][data-workspace-keyboard-focus]:focus {
+  outline: none;
+}
+
 /* Not sent or not read yet: the steer tab's darker fill, with the text muted to match. The
    message text reads its own token, so that is muted too. A theme may paint user bubbles with
    !important, so the pending fill states it as firmly. */
