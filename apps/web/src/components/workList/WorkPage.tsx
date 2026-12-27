@@ -28,6 +28,15 @@ export function WorkHeading({
   );
 }
 
+/** The one line under a title: who, where, when and how much. */
+export function WorkByline({ children }: { children: ReactNode }) {
+  return (
+    <div className="mt-2.5 flex min-h-5 min-w-0 flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-muted-foreground">
+      {children}
+    </div>
+  );
+}
+
 export const WORK_SECTION_TITLE_CLASS = "text-base font-semibold tracking-tight text-foreground";
 
 /** What to know at a glance: a name on the left, its value beside it, what changes it at the end. */

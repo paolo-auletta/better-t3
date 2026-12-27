@@ -8,8 +8,7 @@ import { cn } from "~/lib/utils";
 import { Badge } from "../ui/badge";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { WORK_COLUMN_CLASS } from "../workList/WorkPage";
-import { PullRequestMetaLine } from "./pullRequestPresentation";
+import { WORK_COLUMN_CLASS, WorkByline } from "../workList/WorkPage";
 
 export function PullRequestPrivateMark({ className }: { className?: string }) {
   const gt = useGT();
@@ -35,31 +34,63 @@ export function PullRequestPrivateBadge() {
 }
 
 export function PullRequestDetailHeaderBody({
+  back,
   title,
   author,
+  source,
   updated,
   files,
   diffStat,
 }: {
+  back?: ReactNode;
   title: ReactNode;
   author: ReactNode;
+  /** The repository, linking to the pull request on its host. */
+  source: ReactNode;
   updated: ReactNode;
   files: ReactNode;
   diffStat: ReactNode;
 }) {
   return (
-    <div className={cn(WORK_COLUMN_CLASS, "pt-1 pb-4")}>
+    <div className={cn(WORK_COLUMN_CLASS, "pt-4 pb-5")}>
+      {back ? <div className="mb-2">{back}</div> : null}
       {title}
-      <div className="mt-2 flex min-h-5 min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        <PullRequestMetaLine className="max-w-full whitespace-nowrap">
-          {author}
-          {updated}
-        </PullRequestMetaLine>
+      <WorkByline>
+        {author}
+        {source}
+        {updated}
         <span className="inline-flex shrink-0 items-baseline gap-2 tabular-nums">
           {files}
           {diffStat}
         </span>
-      </div>
+      </WorkByline>
+    </div>
+  );
+}
+
+/** The tabs with the actions beside them, or above them where one line cannot hold both. */
+export function PullRequestDetailToolbar({
+  condensed = false,
+  tabs,
+  children,
+}: {
+  /** Scrolled, only this row is left of the header. */
+  condensed?: boolean;
+  tabs: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        WORK_COLUMN_CLASS,
+        "flex min-w-0 justify-between gap-3",
+        condensed
+          ? "items-center py-2.5"
+          : "flex-col-reverse pb-3 @2xl/work-detail:flex-row @2xl/work-detail:items-center",
+      )}
+    >
+      {tabs}
+      <div className="flex min-h-7 shrink-0 select-none items-center gap-1.5">{children}</div>
     </div>
   );
 }
@@ -70,20 +101,15 @@ export function PullRequestDetailTabBar<Tab extends string>({
   onValueChange,
   onTabIntent,
   inert,
-  condensed = false,
   leading,
-  children,
 }: {
   tabs: ReadonlyArray<{ readonly value: Tab; readonly label: string }>;
   value: Tab;
   onValueChange?: (tab: Tab) => void;
   onTabIntent?: (tab: Tab) => void;
   inert?: boolean;
-  /** Scrolled, the tabs share one row with the main action and the rest of the header is gone. */
-  condensed?: boolean;
-  /** Before the tabs while condensed, such as the way back. */
+  /** Before the tabs, such as the way back once the header is scrolled away. */
   leading?: ReactNode;
-  children?: ReactNode;
 }) {
   const gt = useGT();
   const narrow = useMediaQuery("max-sm");
@@ -93,15 +119,11 @@ export function PullRequestDetailTabBar<Tab extends string>({
   useEffect(() => () => clearTimeout(pointerIntent.current), []);
   return (
     <nav
-      className={cn(
-        WORK_COLUMN_CLASS,
-        "flex min-w-0 items-center gap-2",
-        condensed ? "col-start-1 row-start-1 h-13" : "col-span-2 pb-3",
-      )}
+      className="flex min-w-0 items-center gap-2"
       aria-label={gt`Pull request tabs`}
       inert={inert}
     >
-      {condensed ? leading : null}
+      {leading}
       <ToggleGroup
         className="min-w-0 max-w-full overflow-x-auto [scrollbar-width:none]"
         size={narrow ? "segmented" : "toolbar"}
@@ -131,7 +153,6 @@ export function PullRequestDetailTabBar<Tab extends string>({
           </Toggle>
         ))}
       </ToggleGroup>
-      {children}
     </nav>
   );
 }

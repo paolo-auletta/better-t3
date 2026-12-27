@@ -109,6 +109,7 @@ export function PullRequestCheckoutMenu({
   onActingEnvironmentChange,
   term,
   checkoutCommand,
+  compact,
 }: {
   handoff: string | null;
   checkoutRoot: string | null;
@@ -121,6 +122,8 @@ export function PullRequestCheckoutMenu({
   term: ChangeRequestTermKind;
   /** The host's own command, to run in a terminal instead. */
   checkoutCommand: string | null;
+  /** Its icon alone, where fixing checks needs the room. */
+  compact: boolean;
 }) {
   const resolve = useMessages();
   const { copyToClipboard } = useCopyToClipboard({
@@ -147,7 +150,7 @@ export function PullRequestCheckoutMenu({
                 aria-label={handoff?.startsWith("checkout") ? gt`Checking out...` : gt`Check out`}
               >
                 <GitBranchIcon aria-hidden className="size-3.5" />
-                <span className="@max-[35rem]/pr-header:hidden">
+                <span className={compact ? "sr-only" : "@max-[35rem]/pr-header:hidden"}>
                   {handoff?.startsWith("checkout") ? gt`Checking out...` : gt`Check out`}
                 </span>
                 <ChevronDownIcon aria-hidden className="size-3.5 text-muted-foreground" />

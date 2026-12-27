@@ -905,6 +905,7 @@ export function PullRequestTimelineTab({
   threadRef = null,
   reference,
   order,
+  orderControl,
   onOpenCommit,
   onAddToChat,
   onRefresh,
@@ -918,6 +919,7 @@ export function PullRequestTimelineTab({
   threadRef?: ScopedThreadRef | null;
   reference: PullRequestRef;
   order: "newest" | "oldest";
+  orderControl?: ReactNode;
   onOpenCommit: (oid: string) => void;
   onAddToChat?: (subject: PullRequestChatSubject) => void;
   onRefresh: () => void;
@@ -1131,14 +1133,14 @@ export function PullRequestTimelineTab({
       tabIndex={-1}
       data-workspace-focus-default
       className="scrollbar-gutter-both h-full px-4 outline-none @xl/work-detail:px-6"
-      contentContainerClassName="relative mx-auto w-full max-w-[50rem] before:absolute before:top-10 before:bottom-10 before:left-3 before:w-px before:bg-border/60"
+      contentContainerClassName="relative mx-auto w-full max-w-[50rem] before:absolute before:top-16 before:bottom-10 before:left-3 before:w-px before:bg-border/60"
       ListHeaderComponent={
         anchor !== null && targetIndex < 0 && revealUrl === undefined ? (
           <p role="status" className="py-4 text-xs text-muted-foreground">
             <T>The linked item is not in the loaded activity.</T>
           </p>
         ) : (
-          <div className="h-5" />
+          <div className="flex min-h-5 justify-end pt-3 pb-1">{orderControl}</div>
         )
       }
       ListFooterComponent={<div className="h-5" />}

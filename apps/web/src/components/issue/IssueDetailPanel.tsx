@@ -60,6 +60,7 @@ import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
 import { Badge } from "../ui/badge";
 import {
   WORK_COLUMN_CLASS,
+  WorkByline,
   WorkFact,
   WorkFacts,
   WorkFold,
@@ -510,7 +511,6 @@ export function IssueDetailPanel({
   const [titleDraft, setTitleDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [changingState, setChangingState] = useState(false);
-  const [condensed, setCondensed] = useState(false);
   const [showsEnded, setShowsEnded] = useState(false);
   const newThread = useNewThreadHandler();
   const listPanelRef = useContext(PullRequestMarkdownPanelContext);
@@ -750,88 +750,11 @@ export function IssueDetailPanel({
   return (
     <div className="@container/work-detail relative flex h-full min-h-0 flex-col bg-background">
       <div
-        className={cn(
-          "scrollbar-gutter-both shrink-0 overflow-hidden border-b",
-          condensed ? "border-border/60" : "border-transparent",
-        )}
-      >
-        <div className={cn(WORK_COLUMN_CLASS, "flex h-11 items-center gap-1.5 text-xs")}>
-          {onBack ? (
-            <Button
-              size="icon-sm"
-              variant="ghost-muted"
-              className="-ml-2"
-              aria-label={gt`Back to issues`}
-              onClick={onBack}
-            >
-              <ArrowLeftIcon aria-hidden />
-            </Button>
-          ) : null}
-          <span className="flex min-w-0 flex-1 items-center gap-1">
-            {condensed ? null : (
-              <span dir="ltr" className="min-w-0 truncate font-medium text-muted-foreground">
-                {detail.scope}
-              </span>
-            )}
-            <InlineButton
-              tone="muted"
-              className="shrink-0 font-medium"
-              aria-label={gt`Open ${{ issue: detail.displayKey }} on ${{ provider: tracker.providerName }}`}
-              render={<a href={detail.url} target="_blank" rel="noopener noreferrer" />}
-              onClick={(event) => {
-                event.preventDefault();
-                void openLink(detail.url, { event }).catch(console.error);
-              }}
-            >
-              {detail.displayKey}
-              <ExternalLinkIcon aria-hidden className="size-2.5" />
-            </InlineButton>
-            {condensed ? (
-              <span className="min-w-0 truncate font-medium" dir={textDirection(detail.title)}>
-                {detail.title}
-              </span>
-            ) : null}
-          </span>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label={gt`Refresh issue`}
-            disabled={detailQuery.isPending}
-            onClick={() =>
-              void pager.refresh(registry, () => {
-                issueEnvironment.oweDetailRefresh(registry, detailAtom);
-                return executeAtomQuery(registry, detailAtom, {
-                  refresh: true,
-                  reportFailure: false,
-                });
-              })
-            }
-          >
-            <RefreshIcon size="sm" refreshing={detailQuery.isPending} />
-          </Button>
-          <IssueThreadLinks
-            key={`${environmentId}:${detail.url}`}
-            environmentId={environmentId}
-            reference={{ ...reference, host: reference.host ?? detail.host }}
-            issue={detail}
-            threadRef={threadRef}
-          />
-          {stateControl}
-          {threadRef === null && detail.state.category === "open" ? (
-            <Button size="sm" onClick={() => void startThread()}>
-              <SquarePenIcon aria-hidden />
-              <T>Start a thread</T>
-            </Button>
-          ) : null}
-        </div>
-      </div>
-      <div
         ref={scrollRef}
         tabIndex={-1}
         data-workspace-focus-default
         data-work-scroll
         onScroll={(event) => {
-          setCondensed(event.currentTarget.scrollTop > 72);
           if (scrollKey !== null && !restoringScroll.current) {
             issueScrollPositions.set(
               scrollKey,
@@ -843,8 +766,19 @@ export function IssueDetailPanel({
         className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto outline-none"
         data-pull-request-summary-scroll
       >
-        <div className={cn(WORK_COLUMN_CLASS, "space-y-8 pt-3 pb-10")}>
+        <div className={cn(WORK_COLUMN_CLASS, "space-y-8 pt-4 pb-10")}>
           <header>
+            {onBack ? (
+              <Button
+                size="icon-sm"
+                variant="ghost-muted"
+                className="-ml-2 mb-2"
+                aria-label={gt`Back to issues`}
+                onClick={onBack}
+              >
+                <ArrowLeftIcon aria-hidden />
+              </Button>
+            ) : null}
             {detailQuery.error !== null && !detailQuery.isPending ? (
               <div className="mt-2">
                 <Alert variant="error">
@@ -910,8 +844,23 @@ export function IssueDetailPanel({
                 </div>
               </>
             )}
-            <PullRequestMetaLine className="mt-2 min-h-5 text-xs text-muted-foreground">
+            <WorkByline>
               <PullRequestActorLabel actor={detail.author} />
+              <InlineButton
+                tone="muted"
+                className="min-w-0 font-normal"
+                aria-label={gt`Open ${{ issue: detail.displayKey }} on ${{ provider: tracker.providerName }}`}
+                render={<a href={detail.url} target="_blank" rel="noopener noreferrer" />}
+                onClick={(event) => {
+                  event.preventDefault();
+                  void openLink(detail.url, { event }).catch(console.error);
+                }}
+              >
+                <span dir="ltr" className="truncate">
+                  {detail.scope.split("/").at(-1)}
+                </span>
+                <ExternalLinkIcon aria-hidden className="size-3" />
+              </InlineButton>
               <span>
                 <T>
                   opened <Var>{<RelativeTime timestamp={detail.createdAt} />}</Var>
@@ -929,16 +878,16 @@ export function IssueDetailPanel({
                   <T>Read-only</T>
                 </span>
               )}
-            </PullRequestMetaLine>
+            </WorkByline>
           </header>
 
-          <div className="space-y-4">
-            <div className="flex min-h-8 items-center gap-2.5">
+          <div className="sticky top-0 z-10 -mt-3 mb-0 flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border/60 bg-background py-3">
+            <div className="flex min-w-0 items-center gap-2.5">
               <IssueStateGlyph state={detail.state} />
-              <p className="min-w-0 flex-1 text-base font-semibold tracking-tight">
+              <p className="min-w-0 truncate text-base font-semibold tracking-tight">
                 {currentState.label}
                 {openPullRequests.length > 0 ? (
-                  <span className="ml-2 text-sm font-normal text-muted-foreground">
+                  <span className="ml-2 text-sm font-normal text-muted-foreground @max-xl/work-detail:hidden">
                     {gt`${plural(
                       { count: openPullRequests.length },
                       {
@@ -950,6 +899,41 @@ export function IssueDetailPanel({
                 ) : null}
               </p>
             </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={gt`Refresh issue`}
+                disabled={detailQuery.isPending}
+                onClick={() =>
+                  void pager.refresh(registry, () => {
+                    issueEnvironment.oweDetailRefresh(registry, detailAtom);
+                    return executeAtomQuery(registry, detailAtom, {
+                      refresh: true,
+                      reportFailure: false,
+                    });
+                  })
+                }
+              >
+                <RefreshIcon size="sm" refreshing={detailQuery.isPending} />
+              </Button>
+              <IssueThreadLinks
+                key={`${environmentId}:${detail.url}`}
+                environmentId={environmentId}
+                reference={{ ...reference, host: reference.host ?? detail.host }}
+                issue={detail}
+                threadRef={threadRef}
+              />
+              {stateControl}
+              {threadRef === null && detail.state.category === "open" ? (
+                <Button size="sm" onClick={() => void startThread()}>
+                  <SquarePenIcon aria-hidden />
+                  <T>Start a thread</T>
+                </Button>
+              ) : null}
+            </div>
+          </div>
+          <div className="-mt-px">
             <WorkFacts>
               <WorkFact
                 label={gt`Assignees`}

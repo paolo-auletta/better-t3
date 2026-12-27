@@ -1,6 +1,6 @@
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { PullRequestListEntry, PullRequestSummary } from "@t3tools/contracts/pullRequest";
-import { ArrowLeftIcon, EllipsisIcon, ExternalLinkIcon, PanelRightIcon } from "lucide-react";
+import { EllipsisIcon, PanelRightIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, Var, select, plural, part } from "gt-react";
 import type { ReactNode } from "react";
 import {
@@ -8,7 +8,6 @@ import {
   type ChangeRequestTerminology,
 } from "@t3tools/client-runtime/source-control-clients";
 
-import { useOpenLink } from "~/browser/useOpenLink";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { cn } from "~/lib/utils";
 import { RelativeTime } from "~/components/RelativeTime";
@@ -20,8 +19,13 @@ import {
   WorkFacts,
   WorkHeading,
 } from "../workList/WorkPage";
-import { Button, InlineButton } from "../ui/button";
-import { PullRequestDetailHeaderBody, PullRequestDetailTabBar } from "./PullRequestDetailLayout";
+import { Button } from "../ui/button";
+import { PullRequestBackButton, PullRequestSourceLink } from "./PullRequestDetailCrumbs";
+import {
+  PullRequestDetailHeaderBody,
+  PullRequestDetailTabBar,
+  PullRequestDetailToolbar,
+} from "./PullRequestDetailLayout";
 import { PullRequestActorLabel, PullRequestDiffStat } from "./pullRequestPresentation";
 import { resolveFilterOptions } from "./pullRequestListOptions";
 
@@ -86,7 +90,6 @@ export function PullRequestDetailGhost({
   actions,
   tabs: requestedTabs,
   activeTab,
-  number,
   onBack,
   onClose,
   threadRef = null,
@@ -96,7 +99,6 @@ export function PullRequestDetailGhost({
   actions?: ReactNode;
   tabs?: ReadonlyArray<{ value: string; label: string }>;
   activeTab?: string;
-  number?: number;
   onBack?: (() => void) | undefined;
   onClose?: (() => void) | undefined;
   threadRef?: ScopedThreadRef | null | undefined;
@@ -104,7 +106,6 @@ export function PullRequestDetailGhost({
   const gt = useGT();
   const formatCount = new Intl.NumberFormat(useFormattingLocale()).format;
   const resolve = useMessages();
-  const openLink = useOpenLink(threadRef);
   const tabs = requestedTabs ?? resolveFilterOptions(DEFAULT_DETAIL_TABS, resolve);
   const seed = summary
     ? {
@@ -135,153 +136,115 @@ export function PullRequestDetailGhost({
       )}
     >
       <div className="scrollbar-gutter-both @container/pr-header shrink-0 overflow-hidden border-b border-border/60">
-        <div className="mx-auto grid max-w-[53rem] grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2">
-          <div className="grid h-11 min-w-0 items-center overflow-hidden pl-4 @xl/work-detail:pl-6">
-            <div className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground sm:text-xs">
-              {onBack ? (
-                <Button
-                  size="icon-micro"
-                  variant="ghost-muted"
-                  className="-ml-1.5"
-                  onClick={onBack}
-                  aria-label={gt`Back to this thread's pull requests`}
-                >
-                  <ArrowLeftIcon aria-hidden className="size-3.5" />
-                </Button>
-              ) : null}
-              {seed ? (
-                <>
-                  <span className="min-w-0 truncate font-medium">{seed.repository}</span>
-                  <InlineButton
-                    onClick={(event) => void openLink(seed.url, { event }).catch(console.error)}
-                    onAuxClick={(event) => {
-                      if (event.button === 1)
-                        void openLink(seed.url, { event }).catch(console.error);
-                    }}
-                    aria-label={gt`Open ${select(
-                      { term: changeRequestTermKind(terminology) },
-                      {
-                        mr: "merge request",
-                        cr: "change request",
-                        other: "pull request",
-                      },
-                    )} #${{ number: seed.number }} on host`}
-                  >
-                    <span className="text-muted-foreground">#{seed.number}</span>
-                    <ExternalLinkIcon aria-hidden className="size-2.5" />
-                  </InlineButton>
-                </>
-              ) : (
-                <>
-                  <GhostBar className="w-24" />
-                  <span className="shrink-0 text-xs text-muted-foreground">#{number ?? "…"}</span>
-                </>
-              )}
-            </div>
-          </div>
-          <div className="mr-4 flex h-11 shrink-0 items-center justify-end gap-1.5 @xl/work-detail:mr-6">
-            {actions ?? <GhostBar className="h-6 w-16 rounded-md" />}
+        <PullRequestDetailHeaderBody
+          back={onBack ? <PullRequestBackButton onBack={onBack} /> : null}
+          source={
+            seed ? (
+              <PullRequestSourceLink
+                detail={seed}
+                threadRef={threadRef}
+                openOnHostText={gt`Open on host`}
+              />
+            ) : (
+              <GhostBar className="w-28" />
+            )
+          }
+          title={
+            seed ? (
+              <div>
+                <WorkHeading title={seed.title} />
+              </div>
+            ) : (
+              <GhostBar className="my-1 h-6 w-4/5 max-w-md" />
+            )
+          }
+          author={
+            seed ? (
+              <PullRequestActorLabel actor={seed.author ?? null} tooltip={false} />
+            ) : (
+              <span className="flex items-center gap-1.5">
+                <GhostBar className="size-4 rounded-full" />
+                <GhostBar className="h-3 w-14" />
+              </span>
+            )
+          }
+          updated={
+            seed ? (
+              <span>
+                <T context="followed by a relative time such as 5m ago or just now">
+                  updated{" "}
+                  <Var>
+                    <RelativeTime timestamp={seed.updatedAt} />
+                  </Var>
+                </T>
+              </span>
+            ) : (
+              <GhostBar className="h-3 w-16" />
+            )
+          }
+          files={
+            changedFiles === null ? (
+              <GhostBar className="h-3 w-10" />
+            ) : (
+              gt`${plural(
+                { count: changedFiles },
+                {
+                  one: part`${{ formatted: formatCount(changedFiles) }} file`,
+                  other: part`${{ formatted: formatCount(changedFiles) }} files`,
+                },
+              )}`
+            )
+          }
+          diffStat={
+            seed ? (
+              <PullRequestDiffStat
+                formatCount={formatCount}
+                additions={seed.additions ?? 0}
+                deletions={seed.deletions ?? 0}
+                className="shrink-0 font-mono text-sm"
+              />
+            ) : (
+              <GhostBar className="h-3 w-20" />
+            )
+          }
+        />
+        <PullRequestDetailToolbar
+          tabs={<PullRequestDetailTabBar tabs={tabs} value={selectedTab} inert />}
+        >
+          {actions ?? <GhostBar className="h-6 w-16 rounded-md" />}
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            disabled
+            aria-label={gt`${select(
+              { term: changeRequestTermKind(terminology) },
+              {
+                mr: "Merge request",
+                cr: "Change request",
+                other: "Pull request",
+              },
+            )} actions loading`}
+          >
+            <EllipsisIcon aria-hidden className="size-4" />
+          </Button>
+          {onClose ? (
             <Button
               size="icon-xs"
               variant="ghost"
-              disabled
-              aria-label={gt`${select(
+              aria-label={gt`Collapse ${select(
                 { term: changeRequestTermKind(terminology) },
                 {
-                  mr: "Merge request",
-                  cr: "Change request",
-                  other: "Pull request",
+                  mr: "merge request",
+                  cr: "change request",
+                  other: "pull request",
                 },
-              )} actions loading`}
+              )} panel`}
+              onClick={onClose}
             >
-              <EllipsisIcon aria-hidden className="size-4" />
+              <PanelRightIcon aria-hidden className="size-3.5" />
             </Button>
-            {onClose ? (
-              <Button
-                size="icon-xs"
-                variant="ghost"
-                aria-label={gt`Collapse ${select(
-                  { term: changeRequestTermKind(terminology) },
-                  {
-                    mr: "merge request",
-                    cr: "change request",
-                    other: "pull request",
-                  },
-                )} panel`}
-                onClick={onClose}
-              >
-                <PanelRightIcon aria-hidden className="size-3.5" />
-              </Button>
-            ) : null}
-          </div>
-
-          <div className="col-span-2 grid grid-rows-[1fr]">
-            <div className="min-h-0 overflow-hidden">
-              <PullRequestDetailHeaderBody
-                title={
-                  seed ? (
-                    <div>
-                      <WorkHeading title={seed.title} />
-                    </div>
-                  ) : (
-                    <GhostBar className="my-1 h-6 w-4/5 max-w-md" />
-                  )
-                }
-                author={
-                  seed ? (
-                    <PullRequestActorLabel actor={seed.author ?? null} tooltip={false} />
-                  ) : (
-                    <span className="flex items-center gap-1.5">
-                      <GhostBar className="size-4 rounded-full" />
-                      <GhostBar className="h-3 w-14" />
-                    </span>
-                  )
-                }
-                updated={
-                  seed ? (
-                    <span>
-                      <T context="followed by a relative time such as 5m ago or just now">
-                        updated{" "}
-                        <Var>
-                          <RelativeTime timestamp={seed.updatedAt} />
-                        </Var>
-                      </T>
-                    </span>
-                  ) : (
-                    <GhostBar className="h-3 w-16" />
-                  )
-                }
-                files={
-                  changedFiles === null ? (
-                    <GhostBar className="h-3 w-10" />
-                  ) : (
-                    gt`${plural(
-                      { count: changedFiles },
-                      {
-                        one: part`${{ formatted: formatCount(changedFiles) }} file`,
-                        other: part`${{ formatted: formatCount(changedFiles) }} files`,
-                      },
-                    )}`
-                  )
-                }
-                diffStat={
-                  seed ? (
-                    <PullRequestDiffStat
-                      formatCount={formatCount}
-                      additions={seed.additions ?? 0}
-                      deletions={seed.deletions ?? 0}
-                      className="shrink-0 font-mono text-xs"
-                    />
-                  ) : (
-                    <GhostBar className="h-3 w-20" />
-                  )
-                }
-              />
-            </div>
-          </div>
-
-          <PullRequestDetailTabBar tabs={tabs} value={selectedTab} inert></PullRequestDetailTabBar>
-        </div>
+          ) : null}
+        </PullRequestDetailToolbar>
       </div>
 
       <div

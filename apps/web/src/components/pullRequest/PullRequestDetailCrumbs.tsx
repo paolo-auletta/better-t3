@@ -6,7 +6,6 @@ import { ArrowLeftIcon, ExternalLinkIcon } from "lucide-react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 
 import { useOpenLink } from "~/browser/useOpenLink";
-import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { openOnHostLabel, showPullRequestLinkContextMenu } from "./pullRequestLinkContextMenu";
@@ -56,15 +55,14 @@ export function PullRequestBackButton({ onBack }: { onBack: () => void }) {
   );
 }
 
-function NumberLink({
+/** The repository, which opens the pull request on its host. */
+export function PullRequestSourceLink({
   detail,
   threadRef,
-  toneClassName,
   openOnHostText,
 }: {
   detail: CrumbsPullRequest;
   threadRef: ScopedThreadRef | null;
-  toneClassName: string;
   openOnHostText: string;
 }) {
   const m = useMessages();
@@ -80,10 +78,7 @@ function NumberLink({
             if (event.button === 1) void openLink(detail.url, { event }).catch(console.error);
           }}
           onContextMenu={(event) => openNumberContextMenu(event, detail, m)}
-          className={cn(
-            "inline-flex shrink-0 cursor-pointer items-center gap-0.5 font-medium underline-offset-2 hover:underline",
-            toneClassName,
-          )}
+          className="inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-sm underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           aria-label={gt`Open ${select(
             {
               term: changeRequestTermKind(sourceControlClients.get(detail.provider).changeRequest),
@@ -95,77 +90,13 @@ function NumberLink({
             },
           )} #${{ number: detail.number }} on host`}
         >
-          #{detail.number}
-          <ExternalLinkIcon aria-hidden className="size-2.5" />
+          <span dir="ltr" className="truncate">
+            {detail.repository.split("/").at(-1)}
+          </span>
+          <ExternalLinkIcon aria-hidden className="size-3 shrink-0" />
         </button>
       }
       label={openOnHostText}
     />
-  );
-}
-
-/** The repository and number above the title. */
-export function PullRequestDetailCrumbs({
-  detail,
-  threadRef,
-  toneClassName,
-  repositoryUrl,
-  openOnHostText,
-  onBack,
-}: {
-  detail: CrumbsPullRequest | null;
-  threadRef: ScopedThreadRef | null;
-  toneClassName: string | null;
-  repositoryUrl: string | null;
-  openOnHostText: string;
-  onBack: (() => void) | undefined;
-}) {
-  const gt = useGT();
-  const openLink = useOpenLink(threadRef);
-  const ready = detail !== null && toneClassName !== null;
-  return (
-    <div className="grid h-11 min-w-0 pl-4 @xl/work-detail:pl-6 items-center overflow-hidden">
-      <div className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-        {ready ? (
-          <>
-            {onBack ? <PullRequestBackButton onBack={onBack} /> : null}
-            <SharedTooltipTrigger
-              render={
-                repositoryUrl ? (
-                  <button
-                    type="button"
-                    onClick={(event) =>
-                      void openLink(repositoryUrl, { event }).catch(console.error)
-                    }
-                    onAuxClick={(event) => {
-                      if (event.button === 1)
-                        void openLink(repositoryUrl, { event }).catch(console.error);
-                    }}
-                    className="min-w-0 cursor-pointer truncate text-left font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                  >
-                    {detail.repository}
-                  </button>
-                ) : (
-                  <span className="min-w-0 truncate font-medium text-muted-foreground">
-                    {detail.repository}
-                  </span>
-                )
-              }
-              label={
-                repositoryUrl
-                  ? gt`Open ${{ repository: detail.repository }} repository`
-                  : detail.repository
-              }
-            />
-            <NumberLink
-              detail={detail}
-              threadRef={threadRef}
-              toneClassName={toneClassName}
-              openOnHostText={openOnHostText}
-            />
-          </>
-        ) : null}
-      </div>
-    </div>
   );
 }
