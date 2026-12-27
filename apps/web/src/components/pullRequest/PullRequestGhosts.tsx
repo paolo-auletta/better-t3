@@ -9,7 +9,6 @@ import {
   PanelRightIcon,
   TagIcon,
   UserPlusIcon,
-  UsersIcon,
 } from "lucide-react";
 import { msg, T, useGT, useMessages, Var, select, plural, part } from "gt-react";
 import type { ReactNode } from "react";
@@ -23,6 +22,8 @@ import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { cn } from "~/lib/utils";
 import { RelativeTime } from "~/components/RelativeTime";
 
+import { WorkDetailColumns, WorkProperty, WorkPropertyNone } from "../workList/WorkProperties";
+import { WorkTitle } from "../workList/WorkTitle";
 import { Button, InlineButton } from "../ui/button";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { PullRequestCopyableCode } from "./PullRequestCopyableCode";
@@ -73,23 +74,18 @@ export function PullRequestListGhost({
     >
       {/* Outside the pulse so the explanation stays readable. */}
       {caption ? (
-        <p className="px-3 pb-1 text-xs font-medium text-muted-foreground">{caption}</p>
+        <p className="flex h-8 items-center rounded-md bg-muted/40 px-3 text-xs font-medium text-muted-foreground">
+          {caption}
+        </p>
       ) : null}
       <div className="motion-safe:animate-skeleton space-y-0.5">
         {Array.from({ length: rows }, (_, index) => (
-          <div
-            key={index}
-            className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-md px-3 py-2.5"
-          >
-            <GhostBar className="size-4 rounded-full" />
-            <div className="min-w-0 space-y-1.5">
-              <GhostBar className={cn("h-4", TITLE_WIDTHS[index % TITLE_WIDTHS.length])} />
-              <GhostBar className={cn("h-3.5", META_WIDTHS[index % META_WIDTHS.length])} />
-            </div>
-            <div className="flex flex-col items-end gap-1.5">
-              <GhostBar className="w-12" />
-              <GhostBar className="w-16" />
-            </div>
+          <div key={index} className="flex h-9 items-center gap-2.5 px-3">
+            <GhostBar className="size-4 shrink-0 rounded-full" />
+            <GhostBar className="hidden w-10 shrink-0 @lg/work-list:block" />
+            <GhostBar className={cn("h-3.5", TITLE_WIDTHS[index % TITLE_WIDTHS.length])} />
+            <GhostBar className="ml-auto size-4 shrink-0 rounded-full" />
+            <GhostBar className="w-6 shrink-0" />
           </div>
         ))}
       </div>
@@ -256,10 +252,10 @@ export function PullRequestDetailGhost({
                 <PullRequestDetailTitleRow>
                   {seed ? (
                     <h1
-                      className="line-clamp-2 min-w-0 flex-1 wrap-anywhere text-base font-semibold leading-snug"
+                      className="line-clamp-2 min-w-0 flex-1 wrap-anywhere text-lg font-semibold leading-snug tracking-tight"
                       dir={textDirection(seed.title)}
                     >
-                      {seed.title}
+                      <WorkTitle title={seed.title} />
                     </h1>
                   ) : (
                     <GhostBar className="h-5 w-4/5 max-w-md" />
@@ -408,30 +404,51 @@ export function PullRequestDetailGhost({
       <div
         tabIndex={-1}
         data-workspace-focus-default
-        className="min-h-0 flex-1 overflow-hidden outline-none"
+        className="@container/work-detail min-h-0 flex-1 overflow-hidden outline-none"
       >
-        <section className="px-4 pt-2.5 pb-1">
-          <div className="space-y-2">
-            <div className="grid min-h-7 min-w-0 grid-cols-[6rem_minmax(0,1fr)] items-center gap-2 text-xs sm:min-h-6">
-              <span className="flex items-center gap-1.5 text-muted-foreground">
-                <UsersIcon aria-hidden className="size-3.5" />
-                <T>Reviewers</T>
-              </span>
-              <span className="flex min-w-0 items-center gap-1.5 text-foreground">
-                <GhostBar className="h-3 w-10" />
-                <Button size="icon-xs" variant="ghost" disabled aria-label={gt`Reviewers loading`}>
-                  <UserPlusIcon aria-hidden className="size-3.5" />
-                </Button>
-              </span>
-            </div>
-            <div className="grid min-h-7 min-w-0 grid-cols-[6rem_minmax(0,1fr)] items-center gap-2 text-xs sm:min-h-6">
-              <span className="flex items-center gap-1.5 text-muted-foreground">
-                <TagIcon aria-hidden className="size-3.5" />
-                <T>Labels</T>
-              </span>
-              <span className="flex min-w-0 flex-wrap items-center gap-1 text-foreground">
-                {entry?.labels ? (
-                  entry.labels.length > 0 ? (
+        <WorkDetailColumns
+          properties={
+            <>
+              <WorkProperty label={gt({ context: "pull request filter" })`State`}>
+                {statePresentation ? (
+                  <span className="flex items-center gap-1.5">
+                    <statePresentation.Icon
+                      aria-hidden
+                      className={cn("size-3.5 shrink-0", statePresentation.toneClassName)}
+                    />
+                    {statePresentation.label}
+                  </span>
+                ) : (
+                  <GhostBar className="w-14" />
+                )}
+              </WorkProperty>
+              <WorkProperty
+                label={gt`Reviewers`}
+                action={
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    disabled
+                    aria-label={gt`Reviewers loading`}
+                  >
+                    <UserPlusIcon aria-hidden />
+                  </Button>
+                }
+              >
+                <GhostBar className="w-20" />
+              </WorkProperty>
+              <WorkProperty
+                label={gt`Labels`}
+                action={
+                  <Button size="icon-xs" variant="ghost" disabled aria-label={gt`Labels loading`}>
+                    <TagIcon aria-hidden />
+                  </Button>
+                }
+              >
+                <span className="flex min-w-0 flex-wrap items-center gap-1">
+                  {entry?.labels === undefined ? (
+                    <GhostBar className="w-24" />
+                  ) : entry.labels.length > 0 ? (
                     entry.labels.map((label) => (
                       <PullRequestLabelChip
                         key={label.name}
@@ -441,46 +458,38 @@ export function PullRequestDetailGhost({
                       />
                     ))
                   ) : (
-                    <span className="text-muted-foreground">
+                    <WorkPropertyNone>
                       <T context="no labels">None</T>
-                    </span>
-                  )
-                ) : (
-                  <>
-                    <GhostBar className="h-4.5 w-24" />
-                    <GhostBar className="h-4.5 w-20" />
-                  </>
-                )}
-                <Button size="icon-xs" variant="ghost" disabled aria-label={gt`Labels loading`}>
-                  <TagIcon aria-hidden className="size-3.5" />
-                </Button>
-              </span>
+                    </WorkPropertyNone>
+                  )}
+                </span>
+              </WorkProperty>
+            </>
+          }
+        >
+          <section>
+            <div className="sticky top-0 z-10 flex w-full items-center bg-background pr-4">
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 px-4 py-3 text-left text-xs font-medium text-muted-foreground">
+                <span>
+                  <T>Description</T>
+                </span>
+                <ChevronRightIcon
+                  aria-hidden
+                  className="size-3.5 rotate-90 text-muted-foreground/60"
+                />
+              </div>
             </div>
-          </div>
-        </section>
-
-        <section>
-          <div className="sticky top-0 z-10 flex w-full items-center bg-background pr-4">
-            <div className="flex min-w-0 flex-1 items-center gap-1.5 px-4 py-3 text-left text-xs font-medium text-muted-foreground">
-              <span>
-                <T>Description</T>
-              </span>
-              <ChevronRightIcon
-                aria-hidden
-                className="size-3.5 rotate-90 text-muted-foreground/60"
-              />
+            <div className="space-y-3 px-4 pb-4">
+              <GhostBar className="h-5 w-40" />
+              <div className="space-y-2">
+                <GhostBar className="h-4 w-full" />
+                <GhostBar className="h-4 w-11/12" />
+                <GhostBar className="h-4 w-4/5" />
+                <GhostBar className="h-4 w-2/3" />
+              </div>
             </div>
-          </div>
-          <div className="space-y-3 px-4 pb-4">
-            <GhostBar className="h-5 w-40" />
-            <div className="space-y-2">
-              <GhostBar className="h-4 w-full" />
-              <GhostBar className="h-4 w-11/12" />
-              <GhostBar className="h-4 w-4/5" />
-              <GhostBar className="h-4 w-2/3" />
-            </div>
-          </div>
-        </section>
+          </section>
+        </WorkDetailColumns>
       </div>
     </div>
   );

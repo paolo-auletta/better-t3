@@ -56,6 +56,7 @@ import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { RelativeTime } from "~/components/RelativeTime";
 import { ThreadDetailsIssueRows } from "../chat/ThreadDetailsIssueRows";
+import { WorkListEmpty } from "../workList/WorkListEmpty";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { MiddleTruncate } from "../ui/middle-truncate";
@@ -686,8 +687,6 @@ function EnabledThreadPullRequestsPanel({ threadRef }: { threadRef: ScopedThread
         label={gt`Sort pull requests`}
         triggerIcon={<ArrowDownUpIcon aria-hidden className="size-3.5" />}
         triggerLabel={gt({ context: "verb, sort a list" })`Sort`}
-        outlined
-        small
         value={sort}
         options={resolveFilterOptions(LINKED_SORT_OPTIONS, resolve)}
         onChange={setSort}
@@ -697,21 +696,17 @@ function EnabledThreadPullRequestsPanel({ threadRef }: { threadRef: ScopedThread
 
   if (linkCount === 0 && issues.length === 0) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
-        <PullRequestGlyph.link aria-hidden className="size-6 text-muted-foreground/60" />
-        <p className="text-sm font-medium">
-          <T>No linked pull requests</T>
-        </p>
-        <p className="max-w-60 text-xs text-muted-foreground">
-          <T>
-            Pull requests the agent opens from this thread land here. Link one yourself from a URL
-            or a number.
-          </T>
-        </p>
-        <Button size="sm" variant="outline" onClick={openLinkDialog}>
-          <PlusIcon className="size-3.5" />
-          <T>Link pull request</T>
-        </Button>
+      <div className="flex h-full flex-col justify-center-safe overflow-y-auto">
+        <WorkListEmpty
+          icon={<PullRequestGlyph.link aria-hidden />}
+          title={gt`No linked pull requests`}
+          description={gt`Pull requests the agent opens from this thread land here. Link one yourself from a URL or a number.`}
+        >
+          <Button size="sm" variant="outline" onClick={openLinkDialog}>
+            <PlusIcon aria-hidden />
+            <T>Link pull request</T>
+          </Button>
+        </WorkListEmpty>
       </div>
     );
   }

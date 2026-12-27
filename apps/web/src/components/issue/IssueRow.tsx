@@ -1,22 +1,16 @@
 import type { EnvironmentIssueEntry } from "@t3tools/client-runtime/issue-list";
 import { formatCount } from "@t3tools/shared/usageFormat";
 import { MessageSquareIcon } from "lucide-react";
+import { useGT } from "gt-react";
 import { memo } from "react";
 
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { cn } from "~/lib/utils";
 
-import {
-  PULL_REQUEST_PAGE_ROW_CLASS,
-  PULL_REQUEST_ROW_CLASS,
-  PULL_REQUEST_ROW_NUMBER_CLASS,
-  PullRequestRowAuthor,
-  PullRequestRowLines,
-} from "../pullRequest/PullRequestListRow";
-import {
-  PullRequestLabelChip,
-  PullRequestActorAvatar,
-} from "../pullRequest/pullRequestPresentation";
+import { PullRequestActorAvatar } from "../pullRequest/pullRequestPresentation";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { WORK_ROW_WIDE_CLASS, WorkListRow } from "../workList/WorkListRow";
+import { WorkRowLabels } from "../workList/WorkRowLabels";
 import { IssueStateGlyph, issueTrackerPresentation } from "./issuePresentation";
 
 export type IssueRowTarget = Pick<
@@ -24,7 +18,7 @@ export type IssueRowTarget = Pick<
   "environmentId" | "projectId" | "tracker" | "host" | "scope" | "key" | "url"
 >;
 
-/** The page row in the pull-request list's shape: state glyph, then key and title over meta. */
+/** The issue list's row, in the pull request list's shape: who has it where that names an author. */
 function IssueRowImpl({
   entry,
   selected,
@@ -45,95 +39,77 @@ function IssueRowImpl({
   onSelect: (entry: IssueRowTarget) => void;
   onIntent?: (entry: IssueRowTarget | null) => void;
 }) {
+  const gt = useGT();
   const locale = useFormattingLocale();
   const tracker = issueTrackerPresentation(entry.tracker);
   return (
-    <div
-      className={cn(
-        "flex items-center rounded-md [content-visibility:auto] [contain-intrinsic-block-size:56.5px]",
-        // The browser anchors scrolling on the selected row; a write that moves it to the top
-        // would drag the list there with it.
-        selected
-          ? "bg-accent [overflow-anchor:none] forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2"
-          : "hover:bg-accent/60",
-      )}
-    >
-      <button
-        type="button"
-        aria-current={selected ? "true" : undefined}
-        onClick={() => onSelect(entry)}
-        onPointerEnter={() => onIntent?.(entry)}
-        onPointerLeave={(event) => {
-          if (event.currentTarget !== document.activeElement) onIntent?.(null);
-        }}
-        onFocus={() => onIntent?.(entry)}
-        onBlur={(event) => {
-          if (!event.currentTarget.matches(":hover")) onIntent?.(null);
-        }}
-        className={cn(
-          PULL_REQUEST_ROW_CLASS,
-          PULL_REQUEST_PAGE_ROW_CLASS,
-          "@container/issue-row-meta container-unskipped",
-        )}
-      >
-        <IssueStateGlyph state={entry.state} />
-        <PullRequestRowLines
-          number={<span className={PULL_REQUEST_ROW_NUMBER_CLASS}>{entry.displayKey}</span>}
-          title={entry.title}
-          status={
-            <>
-              {entry.assignees.length > 0 ? (
-                <span className="flex items-center -space-x-1">
-                  {entry.assignees.slice(0, 3).map((assignee) => (
-                    <PullRequestActorAvatar
-                      key={assignee.login}
-                      actor={assignee}
-                      className="ring-1 ring-background"
-                    />
-                  ))}
-                </span>
-              ) : null}
-              {entry.commentCount > 0 ? (
-                <span className="inline-flex items-center gap-0.5 tabular-nums">
-                  <MessageSquareIcon aria-hidden className="size-3" />
-                  {formatCount(entry.commentCount, locale)}
-                </span>
-              ) : null}
-            </>
-          }
-          meta={
-            <>
-              <PullRequestRowAuthor actor={entry.author} />
+    <WorkListRow
+      selected={selected}
+      onOpen={() => onSelect(entry)}
+      onIntent={(resting) => onIntent?.(resting ? entry : null)}
+      glyph={<IssueStateGlyph state={entry.state} />}
+      number={entry.displayKey}
+      title={entry.title}
+      aside={<WorkRowLabels labels={entry.labels} />}
+      trailing={
+        <>
+          {entry.commentCount > 0 ? (
+            <span className="hidden items-center gap-1 tabular-nums @2xl/work-list:inline-flex">
+              <MessageSquareIcon aria-hidden className="size-3" />
+              {formatCount(entry.commentCount, locale)}
+            </span>
+          ) : null}
+          {environmentLabel ? (
+            <span className={cn(WORK_ROW_WIDE_CLASS, "max-w-28")}>
+              <span dir="auto" className="truncate">
+                {environmentLabel}
+              </span>
+            </span>
+          ) : null}
+          {showScope || showTracker ? (
+            <SharedTooltipTrigger
+              render={<span className={cn(WORK_ROW_WIDE_CLASS, "w-32 items-center gap-1.5")} />}
+              label={`${tracker.providerName}, ${entry.scope}`}
+            >
               {showTracker ? (
-                <span className="inline-flex shrink-0 items-center gap-1">
-                  <tracker.Icon aria-hidden className="size-3" />
-                  <span className="sr-only">{tracker.providerName}</span>
-                </span>
+                <tracker.Icon role="img" aria-label={tracker.providerName} className="size-3" />
               ) : null}
-              {showScope ? <span className="truncate">{entry.scope}</span> : null}
-              {environmentLabel ? (
-                <span dir="auto" className="truncate">
-                  {environmentLabel}
-                </span>
-              ) : null}
-              {entry.labels.length > 0 ? (
-                <span className="hidden min-w-0 items-center gap-1 @xl/issue-row-meta:flex">
-                  {entry.labels.slice(0, 3).map((label, index) => (
-                    <PullRequestLabelChip key={label.name} label={label}>
-                      {index === 2 && entry.labels.length > 3 ? (
-                        <span className="shrink-0">+{entry.labels.length - 3}</span>
-                      ) : null}
-                    </PullRequestLabelChip>
-                  ))}
-                </span>
-              ) : null}
-            </>
-          }
-          updatedAt={entry.updatedAt}
-          layout="page"
-        />
-      </button>
-    </div>
+              <span dir="ltr" className="truncate">
+                {entry.scope.slice(entry.scope.lastIndexOf("/") + 1)}
+              </span>
+            </SharedTooltipTrigger>
+          ) : null}
+          {entry.assignees.length > 0 ? (
+            <SharedTooltipTrigger
+              render={<span className="flex items-center -space-x-1" />}
+              label={gt`Assignees: ${{
+                names: entry.assignees.map((assignee) => assignee.login).join(", "),
+              }}`}
+            >
+              {entry.assignees.slice(0, 3).map((assignee) => (
+                <PullRequestActorAvatar
+                  key={assignee.login}
+                  actor={assignee}
+                  className="ring-1 ring-background"
+                />
+              ))}
+            </SharedTooltipTrigger>
+          ) : (
+            <SharedTooltipTrigger
+              render={
+                <span
+                  role="img"
+                  aria-label={gt`No assignee`}
+                  className="size-4 rounded-full border border-dashed border-muted-foreground/40"
+                />
+              }
+              label={gt`No assignee`}
+            />
+          )}
+        </>
+      }
+      updatedAt={entry.updatedAt}
+    />
   );
 }
 

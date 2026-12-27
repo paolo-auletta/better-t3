@@ -10,6 +10,7 @@ import type { ShortcutMatchContext } from "~/keybindings";
 import type { ReviewCommentContext } from "~/reviewCommentContext";
 
 import { Alert, AlertAction, AlertDescription } from "../ui/alert";
+import { WorkListEmpty } from "../workList/WorkListEmpty";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import type { ExcerptCommenting } from "./guide/GuideExcerpt";
@@ -131,28 +132,40 @@ export function PullRequestGuideTab({
         data-workspace-focus-default
         className="scrollbar-gutter-both flex h-full flex-col items-center justify-center-safe gap-2 overflow-y-auto px-4 py-10 text-center outline-none"
       >
-        <p className="text-sm font-medium text-foreground">
-          {running
-            ? gt`Writing a review guide`
-            : failure === null
-              ? gt`No review guide yet`
-              : gt`Could not write a review guide`}
-        </p>
-        <p className="max-w-md text-xs text-muted-foreground">
-          {running ? (
-            (query.error ??
-            gt`An agent is reading the change. A large one takes a few minutes. You can leave; you will be told when it is ready.`)
-          ) : failure === null ? (
-            (query.error ??
-            gt`A guide is a tour of the change: stops through the code in reading order, with the calls only a maintainer can make.`)
-          ) : (
-            <T>
-              Check the review guide model in{" "}
-              <Link {...guideSettings}>Settings → Diffs & pull requests</Link>.
-            </T>
-          )}
-        </p>
-        {writeButton(failure === null ? gt`Write guide` : gt`Try again`, "sm")}
+        <WorkListEmpty
+          icon={
+            running ? (
+              <Spinner />
+            ) : failure === null ? (
+              <ScrollTextIcon aria-hidden />
+            ) : (
+              <TriangleAlertIcon aria-hidden />
+            )
+          }
+          title={
+            running
+              ? gt`Writing a review guide`
+              : failure === null
+                ? gt`No review guide yet`
+                : gt`Could not write a review guide`
+          }
+          description={
+            running ? (
+              (query.error ??
+              gt`An agent is reading the change. A large one takes a few minutes. You can leave; you will be told when it is ready.`)
+            ) : failure === null ? (
+              (query.error ??
+              gt`A guide is a tour of the change: stops through the code in reading order, with the calls only a maintainer can make.`)
+            ) : (
+              <T>
+                Check the review guide model in{" "}
+                <Link {...guideSettings}>Settings → Diffs & pull requests</Link>.
+              </T>
+            )
+          }
+        >
+          {writeButton(failure === null ? gt`Write guide` : gt`Try again`, "sm")}
+        </WorkListEmpty>
         {failure === null || running ? null : <FailureDetails detail={failure} />}
       </div>
     );

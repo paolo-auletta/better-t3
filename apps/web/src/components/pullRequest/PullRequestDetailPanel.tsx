@@ -2244,7 +2244,10 @@ export function PullRequestDetailPanel({
                 />
               ) : (
                 <PullRequestChecksStatusLine
-                  className="text-muted-foreground"
+                  className={cn(
+                    "text-muted-foreground",
+                    !checksStale && checksState !== null && "@3xl/pr-header:hidden",
+                  )}
                   aria-label={
                     checksSummary
                       ? gt`Checks: ${{ summary: checksSummary }}`

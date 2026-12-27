@@ -3,6 +3,7 @@ import {
   pullRequestAnchorMatchesUrl,
   resolvePullRequestReviewAnchor,
 } from "@t3tools/shared/pullRequestAnchor";
+import { WorkListEmpty } from "../workList/WorkListEmpty";
 import { holdLinkedNodeInView, holdScrollTop } from "./holdLinkedNodeInView";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -17,6 +18,7 @@ import type {
 import {
   ChevronDownIcon,
   CircleCheckIcon,
+  ClockIcon,
   ExternalLinkIcon,
   FileCode2Icon,
   GitCommitHorizontalIcon,
@@ -942,6 +944,7 @@ export function PullRequestTimelineTab({
   onAddToChat?: (subject: PullRequestChatSubject) => void;
   onRefresh: () => void;
 }) {
+  const gt = useGT();
   const resolve = useMessages();
   const events = buildPullRequestTimeline(detail, resolve);
   const location = parsePullRequestAnchor(revealUrl);
@@ -1119,12 +1122,11 @@ export function PullRequestTimelineTab({
         data-workspace-focus-default
         className="scrollbar-gutter-both h-full overflow-y-auto px-4 py-5 outline-none"
       >
-        <div className="flex flex-col items-center justify-center py-16 text-center text-muted-foreground">
-          <PullRequestGlyph.pullRequest className="mb-2 size-5" />
-          <p className="text-xs">
-            <T>No activity yet.</T>
-          </p>
-        </div>
+        <WorkListEmpty
+          icon={<ClockIcon aria-hidden />}
+          title={gt`No activity yet`}
+          description={gt`Commits, reviews and comments appear here as they happen.`}
+        />
       </div>
     );
   }

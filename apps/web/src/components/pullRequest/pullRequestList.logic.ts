@@ -1,3 +1,4 @@
+import type { PullRequestLane } from "@t3tools/client-runtime/pull-request-lanes";
 import {
   pullRequestAuthorPriority,
   pullRequestMergeReadinessTier,
@@ -44,6 +45,13 @@ export type PullRequestGroupKey = "reviewRequested" | "authored" | "others";
 
 export interface PullRequestGroup<Entry extends PullRequestListEntry = PullRequestListEntry> {
   readonly key: PullRequestGroupKey;
+  readonly label: string;
+  readonly entries: ReadonlyArray<Entry>;
+}
+
+/** A group as the list draws it: by involvement, or split into lanes by what comes next. */
+export interface PullRequestDisplayGroup<Entry extends PullRequestListEntry> {
+  readonly key: PullRequestGroupKey | PullRequestLane;
   readonly label: string;
   readonly entries: ReadonlyArray<Entry>;
 }

@@ -8,7 +8,7 @@ import { ExternalLinkIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "../ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../ui/empty";
+import { WorkListEmpty } from "../workList/WorkListEmpty";
 import { PullRequestGlyph } from "./pullRequestIcons";
 
 export function PullRequestsUnavailableState({
@@ -35,14 +35,14 @@ export function PullRequestsUnavailableState({
   const gt = useGT();
   const openLink = useOpenLink(host?.threadRef);
   return (
-    <Empty className="scrollbar-gutter-both min-h-0 justify-center-safe overflow-y-auto [&>*]:shrink-0">
-      <EmptyMedia variant="icon">{icon ?? <PullRequestGlyph.pullRequest />}</EmptyMedia>
-      <EmptyHeader>
-        <EmptyTitle>{title ?? gt`Could not load pull requests`}</EmptyTitle>
-        <EmptyDescription>{error}</EmptyDescription>
-      </EmptyHeader>
+    <WorkListEmpty
+      className="my-auto"
+      icon={icon ?? <PullRequestGlyph.pullRequest />}
+      title={title ?? gt`Could not load pull requests`}
+      description={error}
+    >
       {onRetry || host || settingsEnvironmentId ? (
-        <div className="flex flex-wrap justify-center gap-2">
+        <>
           {settingsEnvironmentId ? (
             <Button
               size="sm"
@@ -80,8 +80,8 @@ export function PullRequestsUnavailableState({
               {host.openLabel}
             </Button>
           ) : null}
-        </div>
+        </>
       ) : null}
-    </Empty>
+    </WorkListEmpty>
   );
 }

@@ -3,16 +3,11 @@ import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import type { IssueCandidatesTarget } from "@t3tools/client-runtime/state/issues";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import {
-  ISSUE_CANDIDATES_QUERY_MAX_LENGTH,
-  type IssueInvolvement,
-  type IssueListState,
-} from "@t3tools/contracts/issue";
+import { ISSUE_CANDIDATES_QUERY_MAX_LENGTH, type IssueListState } from "@t3tools/contracts/issue";
 import { FolderGit2Icon, LayersIcon, ListFilterIcon, TagIcon, UserIcon } from "lucide-react";
 import { T, useGT, plural, part } from "gt-react";
 import { useState, type ReactNode } from "react";
 
-import { Button } from "~/components/ui/button";
 import {
   Menu,
   MenuCheckboxItem,
@@ -25,7 +20,6 @@ import {
   MenuSub,
   MenuSubPopup,
   MenuSubTrigger,
-  MenuTrigger,
 } from "~/components/ui/menu";
 import { useClientSettings } from "~/hooks/useSettings";
 import { useIssueFilterCandidates } from "~/state/issues";
@@ -40,6 +34,7 @@ import {
   pullRequestProjectKey,
   type PullRequestFilterOption,
 } from "../pullRequest/PullRequestListFilters";
+import { WorkListMenuTrigger } from "../workList/WorkListToolbar";
 import { pullRequestLabelColor } from "../pullRequest/pullRequestList.logic";
 import {
   issueFilterAssigneeChoices,
@@ -52,9 +47,9 @@ export function IssueFiltersMenu(props: {
   state: IssueListState;
   stateOptions: ReadonlyArray<PullRequestFilterOption<IssueListState>>;
   onState: (state: IssueListState) => void;
-  involvement: IssueInvolvement;
-  involvementOptions: ReadonlyArray<PullRequestFilterOption<IssueInvolvement>>;
-  onInvolvement: (involvement: IssueInvolvement) => void;
+  host: string | undefined;
+  hostOptions: ReadonlyArray<PullRequestFilterOption<string>>;
+  onHost: (host: string | undefined) => void;
   scopes: ReadonlyArray<IssueCandidatesTarget>;
   labels: ReadonlyArray<string>;
   onLabels: (labels: ReadonlyArray<string>) => void;
@@ -66,28 +61,22 @@ export function IssueFiltersMenu(props: {
 }) {
   const gt = useGT();
   const [open, setOpen] = useState(false);
-  const count = [
-    props.state !== "open",
-    props.involvement !== "all",
-    props.hiddenProjects.size > 0,
-    props.assignee,
-    ...props.labels,
-  ].filter(Boolean).length;
+  const filtered = Boolean(
+    props.state !== "open" ||
+    props.hiddenProjects.size > 0 ||
+    props.assignee ||
+    props.labels.length > 0 ||
+    props.host,
+  );
   // Read when the menu opens, not with every listing: one request per scope.
   const scopes = open ? props.scopes : [];
   return (
     <Menu onOpenChange={setOpen}>
-      <MenuTrigger render={<Button variant="outline" />}>
-        <ListFilterIcon className="size-4" />
-        <span>
-          <T>Filters</T>
-        </span>
-        {count > 0 ? (
-          <span className="rounded-full bg-muted px-1.5 text-xs text-muted-foreground tabular-nums">
-            {count}
-          </span>
-        ) : null}
-      </MenuTrigger>
+      <WorkListMenuTrigger
+        icon={<ListFilterIcon aria-hidden />}
+        label={gt`Filters`}
+        active={filtered}
+      />
       <MenuPopup align="end" side="bottom">
         <PullRequestFilterRadioSubmenu
           label={gt({ context: "issue state filter" })`State`}
@@ -95,12 +84,14 @@ export function IssueFiltersMenu(props: {
           options={props.stateOptions}
           onChange={props.onState}
         />
-        <PullRequestFilterRadioSubmenu
-          label={gt`Involvement`}
-          value={props.involvement}
-          options={props.involvementOptions}
-          onChange={props.onInvolvement}
-        />
+        {props.hostOptions.length > 2 || props.host ? (
+          <PullRequestFilterRadioSubmenu
+            label={gt({ context: "issue filter" })`Tracker`}
+            value={props.host ?? ""}
+            options={props.hostOptions}
+            onChange={(host) => props.onHost(host || undefined)}
+          />
+        ) : null}
         {props.projects.length > 0 || props.hiddenProjects.size > 0 ? (
           <ProjectsSubmenu searchable={props.projects.length > PROJECT_SEARCH_THRESHOLD}>
             <MenuSubTrigger>

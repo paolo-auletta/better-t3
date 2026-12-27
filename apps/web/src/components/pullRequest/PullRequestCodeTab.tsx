@@ -39,6 +39,8 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   Columns2Icon,
+  FileDiffIcon,
+  FlaskConicalIcon,
   FlaskConicalOffIcon,
   FolderTreeIcon,
   InfoIcon,
@@ -127,7 +129,7 @@ import { useCodeViewScrollRestore } from "../diffs/useCodeViewScrollRestore";
 import { useHideTestFiles } from "../diffs/useHideTestFiles";
 import { diffFileTreeEntries } from "../diffs/diffFileTree.logic";
 import { StyledDiffCodeView } from "../diffs/StyledDiffCodeView";
-import { Button, InlineButton } from "../ui/button";
+import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import {
@@ -152,6 +154,7 @@ import {
 } from "./PullRequestReviewAnnotation";
 import { pullRequestCompletionScope } from "./PullRequestMarkdownTextarea";
 import { getFileViewedRange, isLineInFileDiff } from "./pullRequestDiff.logic";
+import { WorkListEmpty } from "../workList/WorkListEmpty";
 import { PullRequestDiffStat, PullRequestMetaLine } from "./pullRequestPresentation";
 import { PullRequestDiffUnavailableState } from "./PullRequestDiffUnavailableState";
 import { usePullRequestFilesViewed } from "./usePullRequestFilesViewed";
@@ -2063,25 +2066,36 @@ function PullRequestCodeTab({
   if (items.length === 0 && nextCursor === null) {
     if (hiddenTestFilesLabel !== null && files.length === 0) {
       return withToolbar(
-        <div className="flex flex-wrap items-center gap-2 px-4 py-5 text-sm text-muted-foreground">
-          <p>{hiddenTestFilesLabel}</p>
-          <InlineButton onClick={() => setHideTestFiles(false)}>{gt`Show test files`}</InlineButton>
-        </div>,
+        <WorkListEmpty
+          className="my-auto"
+          icon={<FlaskConicalIcon aria-hidden />}
+          title={gt`Only test files changed`}
+          description={hiddenTestFilesLabel}
+        >
+          <Button size="sm" variant="outline" onClick={() => setHideTestFiles(false)}>
+            {gt`Show test files`}
+          </Button>
+        </WorkListEmpty>,
       );
     }
     return withToolbar(
-      <p className="px-4 py-5 text-sm text-muted-foreground">
-        {commit === null
-          ? gt`This ${select(
-              { term },
-              {
-                mr: "merge request",
-                cr: "change request",
-                other: "pull request",
-              },
-            )} has no file changes.`
-          : gt`This commit has no file changes.`}
-      </p>,
+      <WorkListEmpty
+        className="my-auto"
+        icon={<FileDiffIcon aria-hidden />}
+        title={gt`No file changes`}
+        description={
+          commit === null
+            ? gt`This ${select(
+                { term },
+                {
+                  mr: "merge request",
+                  cr: "change request",
+                  other: "pull request",
+                },
+              )} has no file changes.`
+            : gt`This commit has no file changes.`
+        }
+      />,
     );
   }
 

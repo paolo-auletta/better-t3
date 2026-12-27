@@ -8,8 +8,10 @@ import {
   issueFilterScopes,
   issueTrackerKey,
   createIssuePageRereader,
+  type EnvironmentIssueEntry,
   type HeldIssuePage,
 } from "@t3tools/client-runtime/issue-list";
+import { groupIssuesByState } from "@t3tools/client-runtime/issue-states";
 import { issueTrackerDetailText } from "@t3tools/client-runtime/state/issue-trackers";
 import { issueEntryKey } from "@t3tools/client-runtime/state/issues";
 import { leftOutEnvironmentIds } from "@t3tools/client-runtime/state/workspace";
@@ -30,9 +32,14 @@ import {
   CalendarArrowDownIcon,
   CircleCheckIcon,
   ClockIcon,
+  EyeOffIcon,
+  FolderGit2Icon,
   LayersIcon,
+  ListFilterIcon,
   PenLineIcon,
   Plug2Icon,
+  PlusIcon,
+  SearchIcon,
   UserCheckIcon,
   UsersIcon,
 } from "lucide-react";
@@ -65,7 +72,6 @@ import { PullRequestDetailPanel } from "~/components/pullRequest/PullRequestDeta
 import { PullRequestMarkdownPanelContext } from "~/components/pullRequest/PullRequestMarkdown";
 import { PullRequestListGhost } from "~/components/pullRequest/PullRequestGhosts";
 import {
-  PullRequestFilterOptionIcon,
   pullRequestProjectKey,
   PullRequestSearchInput,
   type PullRequestFilterOption,
@@ -84,18 +90,13 @@ import { WorkspacePageContainer } from "~/components/WorkspacePageContainer";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { PanelLayoutControls } from "~/components/chat/PanelLayoutControls";
 import { Button } from "~/components/ui/button";
-import { Separator } from "~/components/ui/separator";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "~/components/ui/empty";
-import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "~/components/ui/menu";
+import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+import { WorkListEmpty } from "~/components/workList/WorkListEmpty";
+import { WorkListGroup } from "~/components/workList/WorkListGroup";
+import { WorkListToolbar, type WorkListFilterChip } from "~/components/workList/WorkListToolbar";
+import { useWorkListKeys } from "~/components/workList/useWorkListKeys";
 import { SidebarInset } from "~/components/ui/sidebar";
-import { isCommandPaletteOpen } from "~/commandPaletteBus";
+import { isCommandPaletteOpen, openCommandPalette } from "~/commandPaletteBus";
 import { isElectron } from "~/env";
 import { useActiveCopyReferenceReader } from "~/hooks/useActiveCopyReferenceTarget";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
@@ -143,10 +144,10 @@ const STATE_TABS = [
 ] as const satisfies ReadonlyArray<Unresolved<PullRequestFilterOption<IssueListState>>>;
 
 const INVOLVEMENT_TABS = [
-  { value: "all", label: msg({ context: "issue filter" })`Everyone`, Icon: UsersIcon },
-  { value: "assigned", label: msg("Assigned to me"), Icon: UserCheckIcon },
-  { value: "authored", label: msg("Opened by me"), Icon: PenLineIcon },
-  { value: "mentioned", label: msg("Mentioning me"), Icon: AtSignIcon },
+  { value: "all", label: msg({ context: "issue filter" })`All`, Icon: UsersIcon },
+  { value: "assigned", label: msg({ context: "issue filter" })`Assigned`, Icon: UserCheckIcon },
+  { value: "authored", label: msg({ context: "issue filter" })`Authored`, Icon: PenLineIcon },
+  { value: "mentioned", label: msg({ context: "issue filter" })`Mentioned`, Icon: AtSignIcon },
 ] as const satisfies ReadonlyArray<Unresolved<PullRequestFilterOption<IssueInvolvement>>>;
 
 const SORT_OPTIONS = [
@@ -158,6 +159,7 @@ const SORT_OPTIONS = [
   },
 ] as const satisfies ReadonlyArray<Unresolved<PullRequestFilterOption<IssueListSort>>>;
 
+const FOLDED_STORAGE_KEY = "t3.issues.foldedGroups";
 const PAGE_SIZE = 50;
 const EMPTY_SET: ReadonlySet<string> = new Set();
 const EMPTY_RECORD = {} as const;
@@ -581,6 +583,8 @@ export function IssuesPage() {
     thread: null,
   });
 
+  const columnRef = useRef<HTMLDivElement | null>(null);
+  useWorkListKeys(columnRef);
   const rightPanelTabsRef = useRef<RightPanelTabsHandle>(null);
   const onRightPanelKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || isCommandPaletteOpen() || panelSurface === null) return;
@@ -615,6 +619,81 @@ export function IssuesPage() {
 
   // Every writable scope the workspace has, for the composer.
 
+  const allGroupsEmpty = groups.every(
+    (group) => group.tracker.configured && group.rows.length === 0 && group.errors.length === 0,
+  );
+  const filterChips: ReadonlyArray<WorkListFilterChip> = [
+    ...(search.status === "open"
+      ? []
+      : [
+          {
+            key: "state",
+            label: gt({ context: "issue state filter" })`State`,
+            value:
+              resolveFilterOptions(STATE_TABS, resolve).find((tab) => tab.value === search.status)
+                ?.label ?? search.status,
+            onRemove: () => updateSearch({ status: "open" }),
+          },
+        ]),
+    ...(search.host
+      ? [
+          {
+            key: "tracker",
+            label: gt({ context: "issue filter" })`Tracker`,
+            value: hostOptions.find((option) => option.value === search.host)?.label ?? search.host,
+            onRemove: () => updateSearch({ host: undefined }),
+          },
+        ]
+      : []),
+    ...(hiddenProjects.size > 0
+      ? [
+          {
+            key: "projects",
+            label: gt`Projects`,
+            value: gt`${plural(
+              { hidden: hiddenProjects.size },
+              {
+                one: part`${{ hidden: hiddenProjects.size }} hidden`,
+                other: part`${{ hidden: hiddenProjects.size }} hidden`,
+              },
+            )}`,
+            onRemove: () => updateSearch({ hideProjects: undefined }),
+          },
+        ]
+      : []),
+    ...(search.label ?? []).map((label) => ({
+      key: `label:${label}`,
+      label: gt`Label`,
+      value: label,
+      onRemove: () =>
+        updateSearch({ label: search.label?.filter((candidate) => candidate !== label) }),
+    })),
+    ...(search.assignee
+      ? [
+          {
+            key: "assignee",
+            label: gt`Assignee`,
+            value: search.assignee,
+            onRemove: () => updateSearch({ assignee: undefined }),
+          },
+        ]
+      : []),
+  ];
+  const clearFilters = () =>
+    updateSearch({
+      status: "open",
+      host: undefined,
+      hideProjects: undefined,
+      label: undefined,
+      assignee: undefined,
+    });
+  const clearFiltersButton =
+    filterChips.length > 0 ? (
+      <Button size="sm" variant="outline" onClick={clearFilters}>
+        <T>Clear filters</T>
+      </Button>
+    ) : null;
+
   const showTracker = groups.length > 1;
   const noneAnswered = list.answers.length === 0;
 
@@ -635,37 +714,77 @@ export function IssuesPage() {
       refreshing={list.isPending}
     />
   ) : everyProjectHidden ? (
-    <Empty>
-      <EmptyMedia variant="icon">
-        <IssueGlyph.issue />
-      </EmptyMedia>
-      <EmptyHeader>
-        <EmptyTitle>
-          <T>Every project is hidden</T>
-        </EmptyTitle>
-      </EmptyHeader>
-      <EmptyContent>
-        <Button variant="outline" onClick={() => updateSearch({ hideProjects: undefined })}>
-          <T>Show all projects</T>
-        </Button>
-      </EmptyContent>
-    </Empty>
+    <WorkListEmpty
+      layout="list"
+      icon={<EyeOffIcon aria-hidden />}
+      title={gt`Every project is hidden`}
+      description={gt`Issues come from the projects you show.`}
+    >
+      <Button size="sm" variant="outline" onClick={() => updateSearch({ hideProjects: undefined })}>
+        <T>Show all projects</T>
+      </Button>
+    </WorkListEmpty>
   ) : groups.length === 0 ? (
-    <Empty>
-      <EmptyMedia variant="icon">
-        <IssueGlyph.issue />
-      </EmptyMedia>
-      <EmptyHeader>
-        <EmptyTitle>
-          <T>No trackers to read</T>
-        </EmptyTitle>
-        <EmptyDescription>
-          <T>Add a project whose remote is on a supported tracker.</T>
-        </EmptyDescription>
-      </EmptyHeader>
-    </Empty>
+    <WorkListEmpty
+      layout="list"
+      icon={<FolderGit2Icon aria-hidden />}
+      title={gt`No trackers to read`}
+      description={gt`Add a project whose remote is on a supported tracker, and its issues appear here.`}
+    >
+      <Button size="sm" onClick={() => openCommandPalette({ open: "add-project" })}>
+        <PlusIcon aria-hidden />
+        <T>Add project</T>
+      </Button>
+    </WorkListEmpty>
+  ) : allGroupsEmpty ? (
+    debouncedQuery ? (
+      <WorkListEmpty
+        layout="list"
+        icon={<SearchIcon aria-hidden />}
+        title={
+          <T>
+            Nothing matches “<Var>{debouncedQuery}</Var>”
+          </T>
+        }
+        description={gt`Try fewer words, or search by number.`}
+      >
+        <Button size="sm" variant="outline" onClick={() => updateQuery("")}>
+          <T>Clear search</T>
+        </Button>
+        {clearFiltersButton}
+      </WorkListEmpty>
+    ) : filterChips.length > 0 ? (
+      <WorkListEmpty
+        layout="list"
+        icon={<ListFilterIcon aria-hidden />}
+        title={gt`Nothing under these filters`}
+        description={gt`No issue fits all of them.`}
+      >
+        {clearFiltersButton}
+      </WorkListEmpty>
+    ) : (
+      <WorkListEmpty
+        layout="list"
+        icon={search.who === "assigned" ? <CircleCheckIcon /> : <IssueGlyph.issue />}
+        title={search.who === "assigned" ? gt`Nothing assigned to you` : gt`No open issues`}
+        description={
+          search.who === "assigned"
+            ? gt`Issues someone gives you appear here.`
+            : search.who === "authored"
+              ? gt`Issues you open appear here.`
+              : search.who === "mentioned"
+                ? gt`Issues that mention you appear here.`
+                : gt`Issues from every project in this workspace appear here.`
+        }
+      >
+        <Button size="sm" variant="outline" disabled={list.isPending} onClick={list.refresh}>
+          <RefreshIcon size="sm" refreshing={list.isPending} />
+          {list.isPending ? gt`Checking...` : gt`Check again`}
+        </Button>
+      </WorkListEmpty>
+    )
   ) : (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       {list.error ? (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-surface px-3 py-2 text-xs">
           <span>
@@ -681,26 +800,24 @@ export function IssuesPage() {
       {groups.map((group) => {
         const presentation = issueTrackerPresentation(group.tracker.tracker);
         const showScope = new Set(group.rows.map((row) => row.scope.toLowerCase())).size > 1;
-        return (
-          <section key={issueTrackerKey(group.tracker)} className="flex flex-col gap-1">
-            <h2 className="flex min-w-0 items-center gap-1.5 whitespace-nowrap px-3 text-xs font-medium text-muted-foreground">
-              <presentation.Icon aria-hidden className="size-3.5 shrink-0" />
-              <span className="shrink-0">{presentation.providerName}</span>
-              <span className="min-w-0 truncate font-normal">
-                {presentation.providerName.toLowerCase() !== group.tracker.host
-                  ? `${group.tracker.host}, `
-                  : null}
-                {gt`${plural(
-                  { count: group.tracker.projectCount },
-                  {
-                    one: part`${{ count: group.tracker.projectCount }} project`,
-                    other: part`${{ count: group.tracker.projectCount }} projects`,
-                  },
-                )}`}
-              </span>
-            </h2>
+        const renderRow = (row: EnvironmentIssueEntry) => (
+          <IssueRow
+            key={`${row.environmentId}:${issueEntryKey(row)}`}
+            entry={row}
+            selected={row === panelListEntry}
+            showScope={showScope}
+            showTracker={showTracker}
+            {...(capableEnvironments.length > 1 && environmentLabels.has(row.environmentId)
+              ? { environmentLabel: environmentLabels.get(row.environmentId) }
+              : {})}
+            onSelect={selectEntry}
+            onIntent={prefetchEntry}
+          />
+        );
+        const notes = (
+          <>
             {!group.tracker.configured ? (
-              <p className="px-3 text-sm text-muted-foreground">
+              <p className="px-3 py-2 text-sm text-muted-foreground">
                 {group.tracker.detail === null
                   ? gt`This tracker cannot be read right now.`
                   : issueTrackerDetailText(group.tracker.detail, resolve)}
@@ -709,13 +826,13 @@ export function IssuesPage() {
             {group.errors.map((error) => (
               <p
                 key={`${error.environmentId}:${error.projectTitle}`}
-                className="px-3 text-xs text-destructive"
+                className="px-3 py-1.5 text-xs text-destructive"
               >
                 {error.projectTitle}: {error.message}
               </p>
             ))}
             {group.tracker.configured && group.rows.length === 0 && group.errors.length === 0 ? (
-              <p className="px-3 text-sm text-muted-foreground">
+              <p className="px-3 py-2 text-sm text-muted-foreground">
                 {debouncedQuery ? (
                   <T>Nothing matches that.</T>
                 ) : (
@@ -723,24 +840,10 @@ export function IssuesPage() {
                 )}
               </p>
             ) : null}
-            {group.rows.map((row, index) => {
-              return (
-                <Fragment key={`${row.environmentId}:${issueEntryKey(row)}`}>
-                  {index > 0 ? <Separator /> : null}
-                  <IssueRow
-                    entry={row}
-                    selected={row === panelListEntry}
-                    showScope={showScope}
-                    showTracker={showTracker}
-                    {...(capableEnvironments.length > 1 && environmentLabels.has(row.environmentId)
-                      ? { environmentLabel: environmentLabels.get(row.environmentId) }
-                      : {})}
-                    onSelect={selectEntry}
-                    onIntent={prefetchEntry}
-                  />
-                </Fragment>
-              );
-            })}
+          </>
+        );
+        const more = (
+          <>
             {group.more.map((environmentId) => {
               const page = held.get(environmentId);
               const moreFailure = page ? issueMoreFailureForHost(page, group.tracker.host) : null;
@@ -767,19 +870,68 @@ export function IssuesPage() {
                 </Fragment>
               );
             })}
-          </section>
+          </>
+        );
+        // One tracker needs no heading of its own, so its issues go by state.
+        if (!showTracker) {
+          return (
+            <Fragment key={issueTrackerKey(group.tracker)}>
+              {notes}
+              {groupIssuesByState(group.rows).map(({ state, entries }) => (
+                <WorkListGroup
+                  key={`${state.category} ${state.name}`}
+                  storageKey={FOLDED_STORAGE_KEY}
+                  id={`state:${state.name.toLowerCase()}`}
+                  label={state.name}
+                  count={entries.length}
+                >
+                  {entries.map(renderRow)}
+                </WorkListGroup>
+              ))}
+              {more}
+            </Fragment>
+          );
+        }
+        return (
+          <WorkListGroup
+            key={issueTrackerKey(group.tracker)}
+            storageKey={FOLDED_STORAGE_KEY}
+            id={issueTrackerKey(group.tracker)}
+            icon={<presentation.Icon aria-hidden className="size-3.5 shrink-0" />}
+            label={presentation.providerName}
+            count={group.rows.length}
+            detail={
+              <>
+                {presentation.providerName.toLowerCase() !== group.tracker.host
+                  ? `${group.tracker.host}, `
+                  : null}
+                {gt`${plural(
+                  { count: group.tracker.projectCount },
+                  {
+                    one: part`${{ count: group.tracker.projectCount }} project`,
+                    other: part`${{ count: group.tracker.projectCount }} projects`,
+                  },
+                )}`}
+              </>
+            }
+          >
+            {notes}
+            {group.rows.map(renderRow)}
+            {more}
+          </WorkListGroup>
         );
       })}
     </div>
   );
 
   return (
-    <SidebarInset
-      {...workspaceAreaProps("issues", 1)}
-      className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
-    >
+    <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
       <div className="relative flex min-h-0 flex-1">
-        <div className="@container/issue-list flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background">
+        <div
+          {...workspaceAreaProps("issues", 1)}
+          ref={columnRef}
+          className="@container/work-list flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background outline-none"
+        >
           <WorkspacePageHeader
             electron={isElectron}
             reserveNativeControls={!rightPanelState.isOpen}
@@ -819,10 +971,16 @@ export function IssuesPage() {
             </div>
           </WorkspacePageHeader>
 
-          <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
-            <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="min-w-0 basis-full @lg/issue-list:min-w-48 @lg/issue-list:basis-0 @lg/issue-list:flex-1">
+          <div className="scrollbar-gutter-both shrink-0 overflow-hidden">
+            <WorkspacePageContainer width="full" className="pt-4 pb-1">
+              <WorkListToolbar
+                tabsLabel={gt`Involvement`}
+                tabs={resolveFilterOptions(INVOLVEMENT_TABS, resolve)}
+                tab={search.who}
+                onTab={(who) => updateSearch({ who })}
+                chips={filterChips}
+                onClearChips={clearFilters}
+                search={
                   <PullRequestSearchInput
                     value={search.q ?? ""}
                     label={gt`Search issues`}
@@ -834,69 +992,76 @@ export function IssuesPage() {
                     onChange={updateQuery}
                     onSubmit={updateQuery}
                   />
-                </div>
-                <PullRequestCompactFilterMenu
-                  label={gt`Sort issues`}
-                  triggerIcon={<ArrowDownUpIcon aria-hidden className="size-4" />}
-                  triggerLabel={gt({ context: "verb, button that sorts a list" })`Sort`}
-                  outlined
-                  value={search.order ?? "updated"}
-                  options={resolveFilterOptions(SORT_OPTIONS, resolve)}
-                  onChange={(order) =>
-                    updateSearch({ order: order === "created" ? "created" : undefined })
-                  }
-                />
-                <IssueFiltersMenu
-                  state={search.status}
-                  stateOptions={resolveFilterOptions(STATE_TABS, resolve)}
-                  onState={(status) => updateSearch({ status })}
-                  involvement={search.who}
-                  involvementOptions={resolveFilterOptions(INVOLVEMENT_TABS, resolve)}
-                  onInvolvement={(who) => updateSearch({ who })}
-                  scopes={filterScopes}
-                  labels={search.label ?? []}
-                  onLabels={(label) => updateSearch({ label })}
-                  assignee={search.assignee}
-                  onAssignee={(assignee) => updateSearch({ assignee })}
-                  projects={filterProjects}
-                  hiddenProjects={hiddenProjects}
-                  onHiddenProjects={(hideProjects) => updateSearch({ hideProjects })}
-                />
-                <SavedViewsMenu
-                  kind={ISSUE_SAVED_VIEWS}
-                  preferences={search}
-                  onApply={(view) =>
-                    // Explicit clears replace the old list scope; the selected issue stays open.
-                    updateSearch({
-                      who: view.who,
-                      status: view.status,
-                      hideProjects: view.hideProjects,
-                      host: view.host,
-                      q: view.q,
-                      label: view.label,
-                      assignee: view.assignee,
-                      order: view.order,
-                    })
-                  }
-                />
-                {hostOptions.length > 1 ? (
-                  <FilterMenu
-                    label={gt`Filter by tracker`}
-                    value={search.host ?? ""}
-                    options={hostOptions}
-                    onChange={(host) => updateSearch({ host: host || undefined })}
-                  />
-                ) : null}
-                <Button
-                  size="icon"
-                  variant="outline"
-                  aria-label={gt`Refresh issues`}
-                  onClick={list.refresh}
-                  disabled={list.isPending}
-                >
-                  <RefreshIcon size="md" refreshing={list.isPending} />
-                </Button>
-              </div>
+                }
+                actions={
+                  <>
+                    <PullRequestCompactFilterMenu
+                      label={gt`Sort issues`}
+                      triggerIcon={<ArrowDownUpIcon aria-hidden />}
+                      value={search.order ?? "updated"}
+                      options={resolveFilterOptions(SORT_OPTIONS, resolve)}
+                      onChange={(order) =>
+                        updateSearch({ order: order === "created" ? "created" : undefined })
+                      }
+                    />
+                    <IssueFiltersMenu
+                      state={search.status}
+                      stateOptions={resolveFilterOptions(STATE_TABS, resolve)}
+                      onState={(status) => updateSearch({ status })}
+                      host={search.host}
+                      hostOptions={hostOptions}
+                      onHost={(host) => updateSearch({ host })}
+                      scopes={filterScopes}
+                      labels={search.label ?? []}
+                      onLabels={(label) => updateSearch({ label })}
+                      assignee={search.assignee}
+                      onAssignee={(assignee) => updateSearch({ assignee })}
+                      projects={filterProjects}
+                      hiddenProjects={hiddenProjects}
+                      onHiddenProjects={(hideProjects) => updateSearch({ hideProjects })}
+                    />
+                    <SavedViewsMenu
+                      kind={ISSUE_SAVED_VIEWS}
+                      preferences={search}
+                      onApply={(view) =>
+                        // Explicit clears replace the old list scope; the selected issue stays open.
+                        updateSearch({
+                          who: view.who,
+                          status: view.status,
+                          hideProjects: view.hideProjects,
+                          host: view.host,
+                          q: view.q,
+                          label: view.label,
+                          assignee: view.assignee,
+                          order: view.order,
+                        })
+                      }
+                    />
+                    <SharedTooltipTrigger
+                      render={
+                        <Button
+                          size="icon"
+                          variant="ghost-muted"
+                          aria-label={gt`Refresh issues`}
+                          onClick={list.refresh}
+                          disabled={list.isPending}
+                        />
+                      }
+                      label={gt`Refresh issues`}
+                    >
+                      <RefreshIcon size="md" refreshing={list.isPending} />
+                    </SharedTooltipTrigger>
+                  </>
+                }
+              />
+            </WorkspacePageContainer>
+          </div>
+          <div
+            tabIndex={-1}
+            data-workspace-focus-default
+            className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto outline-none"
+          >
+            <WorkspacePageContainer width="full" className="min-h-full gap-4 pt-4">
               {listBody}
             </WorkspacePageContainer>
           </div>
@@ -1016,44 +1181,5 @@ export function IssuesPage() {
         ) : null}
       </div>
     </SidebarInset>
-  );
-}
-
-function FilterMenu<Value extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: Value;
-  options: ReadonlyArray<PullRequestFilterOption<Value>>;
-  onChange: (value: Value) => void;
-}) {
-  const current = options.find((option) => option.value === value) ?? options[0];
-  if (!current) return null;
-  return (
-    <Menu>
-      <MenuTrigger aria-label={`${label}: ${current.label}`} render={<Button variant="outline" />}>
-        <PullRequestFilterOptionIcon option={current} />
-        <span className="truncate">{current.label}</span>
-      </MenuTrigger>
-      <MenuPopup align="start">
-        <MenuRadioGroup value={value} onValueChange={(next) => onChange(next as Value)}>
-          {options.map((option) => (
-            <MenuRadioItem
-              key={option.value}
-              value={option.value}
-              disabled={option.unavailable !== undefined}
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                <PullRequestFilterOptionIcon option={option} />
-                <span className="min-w-0 flex-1 truncate">{option.label}</span>
-              </span>
-            </MenuRadioItem>
-          ))}
-        </MenuRadioGroup>
-      </MenuPopup>
-    </Menu>
   );
 }

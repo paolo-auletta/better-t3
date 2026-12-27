@@ -53,17 +53,14 @@ export function PullRequestDetailHeaderBody({
 }) {
   const gt = useGT();
   return (
-    <div className="col-span-2 mt-1 min-w-0 px-4 pb-4">
+    <div className="col-span-2 mt-1 min-w-0 px-4 pb-3">
       {title}
-      <div className="mt-2 flex min-h-5 min-w-0 items-center gap-2 text-xs text-muted-foreground">
-        <PullRequestMetaLine className="max-w-[calc(100%-5rem)] shrink-0 whitespace-nowrap only:max-w-full">
+      <div className="mt-1.5 flex min-h-5 min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+        <PullRequestMetaLine className="max-w-full whitespace-nowrap">
           {author}
           {updated}
         </PullRequestMetaLine>
-        {checkout}
-      </div>
-      <div className="mt-4 flex min-h-5 min-w-0 items-center gap-2 text-xs text-muted-foreground">
-        <span className="flex min-w-0 flex-1 items-center gap-1.5 font-mono text-xs text-muted-foreground/70">
+        <span className="flex min-w-0 max-w-full items-center gap-1.5 font-mono text-xs text-muted-foreground/70">
           {base}
           <ArrowLeftIcon
             aria-label={gt({
@@ -74,13 +71,14 @@ export function PullRequestDetailHeaderBody({
           />
           {head}
         </span>
-        <span className="ml-auto inline-flex shrink-0 items-baseline justify-end gap-2">
-          <span className="inline-flex min-w-16 items-baseline justify-end gap-1.5 tabular-nums">
+        <span className="inline-flex shrink-0 items-baseline gap-2">
+          <span className="inline-flex items-baseline gap-1.5 tabular-nums">
             <FileDiffIcon aria-hidden className="size-3.5 self-center" />
             {files}
           </span>
           {diffStat}
         </span>
+        {checkout}
       </div>
     </div>
   );

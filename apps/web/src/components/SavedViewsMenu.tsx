@@ -1,5 +1,5 @@
 import { T, useGT, useMessages, select } from "gt-react";
-import { BookmarkIcon, CheckIcon, ChevronDownIcon, PlusIcon } from "lucide-react";
+import { BookmarkIcon, CheckIcon, PlusIcon } from "lucide-react";
 import { useId, useState } from "react";
 import type * as Schema from "effect/Schema";
 import {
@@ -22,9 +22,10 @@ import {
 } from "./ui/dialog";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
-import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuSeparator, MenuTrigger } from "./ui/menu";
+import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuSeparator } from "./ui/menu";
 import { toastManager } from "./ui/toast";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+import { WorkListMenuTrigger } from "./workList/WorkListToolbar";
 import { textDirection } from "../textDirection";
 
 export interface SavedView<Preferences> {
@@ -147,11 +148,10 @@ export function SavedViewsMenu<Preferences extends Stored, Stored, Encoded>({
   return (
     <>
       <Menu>
-        <SharedTooltipTrigger
-          render={
-            <MenuTrigger render={<Button variant="outline" />} aria-label={savedViewsLabel} />
-          }
-          label={
+        <WorkListMenuTrigger
+          icon={<BookmarkIcon aria-hidden />}
+          label={savedViewsLabel}
+          tooltip={
             selectedView ? (
               <span dir={textDirection(selectedView.name)}>{selectedView.name}</span>
             ) : (
@@ -159,16 +159,15 @@ export function SavedViewsMenu<Preferences extends Stored, Stored, Encoded>({
             )
           }
         >
-          <BookmarkIcon aria-hidden className="size-4" />
-          <span
-            className="max-w-40 truncate"
-            dir={selectedView ? textDirection(selectedView.name) : undefined}
-          >
-            {selectedView?.name ?? gt({ context: "saved filter views menu" })`Views`}
-          </span>
-          {modified ? <span aria-label={gt`Modified view`}>*</span> : null}
-          <ChevronDownIcon aria-hidden className="size-3 shrink-0" />
-        </SharedTooltipTrigger>
+          {selectedView ? (
+            <span className="flex min-w-0 max-w-40 items-center">
+              <span className="truncate" dir={textDirection(selectedView.name)}>
+                {selectedView.name}
+              </span>
+              {modified ? <span aria-label={gt`Modified view`}>*</span> : null}
+            </span>
+          ) : null}
+        </WorkListMenuTrigger>
         <MenuPopup align="start">
           {views.map((view) => (
             <SharedTooltipTrigger

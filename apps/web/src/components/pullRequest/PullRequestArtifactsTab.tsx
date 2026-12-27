@@ -15,7 +15,7 @@ import { useImperativeHandle, useState, type Ref } from "react";
 
 import { useOpenLink } from "~/browser/useOpenLink";
 import { Button } from "~/components/ui/button";
-import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "~/components/ui/empty";
+import { WorkListEmpty } from "../workList/WorkListEmpty";
 import { Spinner } from "~/components/ui/spinner";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { pullRequestEnvironment } from "~/state/pullRequests";
@@ -120,16 +120,12 @@ export default function PullRequestArtifactsTab({
   }
   if (!error && data?.items.length === 0 && page === 1) {
     return (
-      <Empty size="compact">
-        <EmptyMedia variant="icon">
-          <PackageOpenIcon />
-        </EmptyMedia>
-        <EmptyHeader>
-          <EmptyTitle>
-            <T>No artifacts for this revision</T>
-          </EmptyTitle>
-        </EmptyHeader>
-      </Empty>
+      <WorkListEmpty
+        className="my-auto"
+        icon={<PackageOpenIcon aria-hidden />}
+        title={gt`No artifacts for this revision`}
+        description={gt`Files that agents or checks attach to the latest commit appear here.`}
+      />
     );
   }
   return (

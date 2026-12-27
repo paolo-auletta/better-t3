@@ -9,6 +9,7 @@ import { sourceControlClients } from "@t3tools/client-runtime/source-control-cli
 import { textDirection } from "~/textDirection";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useAtomCommand } from "~/state/use-atom-command";
+import { WorkTitle } from "../workList/WorkTitle";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { toastManager } from "../ui/toast";
@@ -80,10 +81,10 @@ export function PullRequestTitleEditor({
         <SharedTooltipTrigger
           render={
             <h1
-              className="line-clamp-2 min-w-0 flex-1 wrap-anywhere text-base font-semibold leading-snug"
+              className="line-clamp-2 min-w-0 flex-1 wrap-anywhere text-lg font-semibold leading-snug tracking-tight"
               dir={textDirection(detail.title)}
             >
-              {detail.title}
+              <WorkTitle title={detail.title} />
             </h1>
           }
           label={detail.title}

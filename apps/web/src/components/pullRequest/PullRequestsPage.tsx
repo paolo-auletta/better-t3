@@ -32,7 +32,6 @@ import type {
   PullRequestListCursors,
   PullRequestListInput,
   PullRequestListResult,
-  PullRequestListState,
   PullRequestSummary,
 } from "@t3tools/contracts/pullRequest";
 import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
@@ -76,8 +75,11 @@ import { PULL_REQUEST_SAVED_VIEWS, pullRequestSavedViewPatch } from "./pullReque
 import { environmentMachineIcon } from "../EnvironmentMachineIcon";
 import { PullRequestDetailPanel } from "./PullRequestDetailPanel";
 import {
+  CHECKS_OPTIONS,
+  DRAFT_OPTIONS,
   PullRequestFiltersMenu,
   PullRequestSearchInput,
+  REVIEW_OPTIONS,
   pullRequestHostLabel,
   pullRequestProjectKey,
   type PullRequestFilterOption,
@@ -113,6 +115,9 @@ import { isRightPanelShortcutBlockedByContextMenu } from "~/shortcuts/rightPanel
 import { isTerminalFocused } from "~/lib/terminalFocus";
 import { PanelLayoutControls, RightPanelMaximizeControl } from "../chat/PanelLayoutControls";
 import { Button } from "../ui/button";
+import { RefreshIcon } from "../ui/refresh-icon";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { WorkListToolbar, type WorkListFilterChip } from "../workList/WorkListToolbar";
 import { SidebarInset, useMobileSidebarSheetMounted } from "../ui/sidebar";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
 import { useStableCallback } from "~/hooks/useStableCallback";
@@ -1365,6 +1370,133 @@ export function PullRequestsPage() {
     shownCount === 0 &&
     typedQuery.length === 0 &&
     (!querySettled || (showingCarried && listQuery.isPending));
+  const hostMenuOptions: ReadonlyArray<PullRequestFilterOption<string>> = [
+    { value: "", label: gt({ context: "all hosts" })`All`, Icon: Plug2Icon },
+    ...hostEntries.map((entry) => {
+      const summary = "configured" in entry ? entry : undefined;
+      return {
+        value: entry.host,
+        label: pullRequestHostLabel(hostEntries, entry),
+        Icon: getSourceControlPresentationForKind(entry.kind).Icon,
+        ...(summary === undefined || summary.configured
+          ? {}
+          : { unavailable: summary.detail ?? gt`This host could not be read.` }),
+      };
+    }),
+  ];
+  const serverMenuOptions: ReadonlyArray<PullRequestFilterOption<string>> = [
+    { value: "", label: gt`All servers`, Icon: LayersIcon },
+    ...capableEnvironments.map((environment) => ({
+      value: environment.environmentId,
+      label: environment.label,
+      Icon: environmentMachineIcon(resolveEnvironmentMachineKind(environment.serverConfig)),
+    })),
+  ];
+  const optionLabel = (
+    options: ReadonlyArray<{ readonly value: string; readonly label: string }>,
+    value: string,
+  ) => options.find((option) => option.value === value)?.label ?? value;
+  const filterChips: ReadonlyArray<WorkListFilterChip> = [
+    ...(search.state === "open"
+      ? []
+      : [
+          {
+            key: "state",
+            label: gt({ context: "pull request filter" })`State`,
+            value: optionLabel(resolveFilterOptions(STATE_TABS, resolve), search.state),
+            onRemove: () => updateListScope({ state: "open" }),
+          },
+        ]),
+    ...(search.author
+      ? [
+          {
+            key: "author",
+            label: gt`Author`,
+            value: search.author,
+            onRemove: () => updateListScope({ author: undefined }),
+          },
+        ]
+      : []),
+    ...(search.labels ?? []).map((label) => ({
+      key: `label:${label}`,
+      label: gt`Label`,
+      value: label,
+      onRemove: () =>
+        updateListScope({ labels: search.labels?.filter((candidate) => candidate !== label) }),
+    })),
+    ...(search.draft
+      ? [
+          {
+            key: "draft",
+            label: gt({ context: "pull request filter" })`Draft`,
+            value: optionLabel(resolveFilterOptions(DRAFT_OPTIONS, resolve), search.draft),
+            onRemove: () => updateListScope({ draft: undefined }),
+          },
+        ]
+      : []),
+    ...(search.review
+      ? [
+          {
+            key: "review",
+            label: gt({ context: "pull request filter" })`Review`,
+            value: optionLabel(resolveFilterOptions(REVIEW_OPTIONS, resolve), search.review),
+            onRemove: () => updateListScope({ review: undefined }),
+          },
+        ]
+      : []),
+    ...(search.checks
+      ? [
+          {
+            key: "checks",
+            label: gt({ context: "pull request filter" })`Checks`,
+            value: optionLabel(resolveFilterOptions(CHECKS_OPTIONS, resolve), search.checks),
+            onRemove: () => updateListScope({ checks: undefined }),
+          },
+        ]
+      : []),
+    ...(search.host
+      ? [
+          {
+            key: "host",
+            label: gt({ context: "pull request filter" })`Host`,
+            value: optionLabel(hostMenuOptions, search.host),
+            onRemove: () => updateListScope({ host: undefined }),
+          },
+        ]
+      : []),
+    ...(scopedEnvironmentId !== null && capableEnvironments.length > 1
+      ? [
+          {
+            key: "server",
+            label: gt({ context: "pull request filter" })`Server`,
+            value: optionLabel(serverMenuOptions, scopedEnvironmentId),
+            onRemove: () => updateListScope({ environmentId: undefined, projectId: undefined }),
+          },
+        ]
+      : []),
+    ...(scopedProjectId === undefined
+      ? []
+      : [
+          {
+            key: "project",
+            label: gt({ context: "pull request filter" })`Project`,
+            value: scopedProject?.title ?? gt`Unavailable project`,
+            onRemove: () => updateListScope({ projectId: undefined }),
+          },
+        ]),
+  ];
+  const clearFilters = () =>
+    updateListScope({
+      state: "open",
+      author: undefined,
+      labels: undefined,
+      draft: undefined,
+      review: undefined,
+      checks: undefined,
+      host: undefined,
+      environmentId: undefined,
+      projectId: undefined,
+    });
   const listBody = (
     <>
       {!capabilityKnown ? (
@@ -1391,13 +1523,9 @@ export function PullRequestsPage() {
           refreshing={refreshing}
           onRefresh={() => void refreshFromHost()}
           query={typedQuery}
-          filtered={
-            menuFiltered ||
-            search.state !== "open" ||
-            search.involvement !== "all" ||
-            scopedProjectId !== undefined ||
-            search.host !== undefined
-          }
+          involvement={search.involvement}
+          filtered={filterChips.length > 0}
+          onClearFilters={clearFilters}
           searching={typedQuery.length > 0 && (!querySettled || showingCarried)}
           listErrors={answered?.errors ?? []}
           canLoadMore={answered?.truncated === true && (canContinue || pageSize < MAX_PAGE_SIZE)}
@@ -1469,34 +1597,10 @@ export function PullRequestsPage() {
       ) : null}
     </>
   );
-  const hostMenuOptions: ReadonlyArray<PullRequestFilterOption<string>> = [
-    { value: "", label: gt({ context: "all hosts" })`All`, Icon: Plug2Icon },
-    ...hostEntries.map((entry) => {
-      const summary = "configured" in entry ? entry : undefined;
-      return {
-        value: entry.host,
-        label: pullRequestHostLabel(hostEntries, entry),
-        Icon: getSourceControlPresentationForKind(entry.kind).Icon,
-        ...(summary === undefined || summary.configured
-          ? {}
-          : { unavailable: summary.detail ?? gt`This host could not be read.` }),
-      };
-    }),
-  ];
-  const serverMenuOptions: ReadonlyArray<PullRequestFilterOption<string>> = [
-    { value: "", label: gt`All servers`, Icon: LayersIcon },
-    ...capableEnvironments.map((environment) => ({
-      value: environment.environmentId,
-      label: environment.label,
-      Icon: environmentMachineIcon(resolveEnvironmentMachineKind(environment.serverConfig)),
-    })),
-  ];
   const sortMenu = (
     <PullRequestCompactFilterMenu
       label={gt`Sort pull requests`}
-      triggerIcon={<ArrowDownUpIcon aria-hidden className="size-4" />}
-      triggerLabel={gt({ context: "verb, sort a list" })`Sort`}
-      outlined
+      triggerIcon={<ArrowDownUpIcon aria-hidden />}
       value={sort}
       options={resolveFilterOptions(SORT_OPTIONS, resolve)}
       onChange={(next) => updateListScope({ sort: next })}
@@ -1508,9 +1612,6 @@ export function PullRequestsPage() {
       state={search.state}
       stateOptions={resolveFilterOptions(STATE_TABS, resolve)}
       onState={(state) => updateListScope({ state })}
-      involvement={search.involvement}
-      involvementOptions={resolveFilterOptions(INVOLVEMENT_TABS, resolve)}
-      onInvolvement={(involvement) => updateListScope({ involvement })}
       filters={pullRequestMenuFilters(typedParsed.filters, menuFilters)}
       onFilters={(value) => {
         const { query, filters: next } = applyPullRequestFilterChange(
@@ -1545,27 +1646,44 @@ export function PullRequestsPage() {
       }
     />
   );
+  const toolbar = (
+    <WorkListToolbar
+      tabsLabel={gt`Involvement`}
+      tabs={resolveFilterOptions(INVOLVEMENT_TABS, resolve)}
+      tab={search.involvement}
+      onTab={(involvement) => updateListScope({ involvement })}
+      search={searchInput}
+      chips={filterChips}
+      onClearChips={clearFilters}
+      actions={
+        <>
+          {sortMenu}
+          {filtersMenu}
+          <SavedViewsMenu
+            kind={PULL_REQUEST_SAVED_VIEWS}
+            preferences={search}
+            onApply={(preferences) => updateListScope(pullRequestSavedViewPatch(preferences))}
+          />
+          <SharedTooltipTrigger
+            render={
+              <Button
+                size="icon"
+                variant="ghost-muted"
+                aria-label={gt`Refresh pull requests`}
+                onClick={() => void refreshFromHost()}
+                disabled={refreshing}
+              />
+            }
+            label={gt`Refresh pull requests`}
+          >
+            <RefreshIcon size="md" refreshing={refreshing} />
+          </SharedTooltipTrigger>
+        </>
+      }
+    />
+  );
   const columnProps = {
-    refreshing,
-    onRefresh: () => void refreshFromHost(),
-    searchValue: search.q ?? "",
-    involvement: search.involvement,
-    state: search.state,
-    host: search.host,
-    hostMenuOptions,
-    onInvolvement: (involvement: PullRequestInvolvement) => updateListScope({ involvement }),
-    onState: (state: PullRequestListState) => updateListScope({ state }),
-    onHost: (host: string | undefined) => updateListScope({ host }),
-    searchInput,
-    sortMenu,
-    filtersMenu,
-    savedViewsMenu: (
-      <SavedViewsMenu
-        kind={PULL_REQUEST_SAVED_VIEWS}
-        preferences={search}
-        onApply={(preferences) => updateListScope(pullRequestSavedViewPatch(preferences))}
-      />
-    ),
+    toolbar,
     rightPanelControl: !pullRequestsSupported ? null : (
       <span
         aria-hidden

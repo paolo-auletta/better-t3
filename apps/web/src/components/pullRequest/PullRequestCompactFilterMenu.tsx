@@ -1,5 +1,4 @@
 import { useGT } from "gt-react";
-import { ChevronDownIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
@@ -10,26 +9,23 @@ import {
   type PullRequestFilterOption,
 } from "./PullRequestListFilters";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { WorkListMenuTrigger } from "../workList/WorkListToolbar";
 
 export function PullRequestCompactFilterMenu<Value extends string>({
   label,
   triggerIcon,
   triggerLabel,
-  outlined = false,
-  small = false,
-  iconOnly = false,
   value,
   options,
   onChange,
   className,
 }: {
   label: string;
-  triggerIcon?: ReactNode;
+  triggerIcon: ReactNode;
+  /** Words beside the icon; without them it is one of a list toolbar's icon buttons. */
   triggerLabel?: string;
-  outlined?: boolean;
-  small?: boolean;
-  iconOnly?: boolean;
   value: Value;
+  /** The first option is the default. */
   options: ReadonlyArray<PullRequestFilterOption<Value>>;
   onChange: (value: Value) => void;
   className?: string;
@@ -37,36 +33,21 @@ export function PullRequestCompactFilterMenu<Value extends string>({
   const gt = useGT();
   const current = options.find((option) => option.value === value) ?? options[0];
   if (!current) return null;
+  const named = gt`${{ label }}: ${{ value: current.label }}`;
   return (
     <Menu>
-      <MenuTrigger
-        aria-label={
-          triggerLabel || iconOnly ? gt`${{ label }}: ${{ value: current.label }}` : label
-        }
-        title={iconOnly ? gt`${{ label }}: ${{ value: current.label }}` : undefined}
-        render={
-          outlined ? (
-            <Button variant="outline" size={iconOnly ? "icon" : small ? "xs" : "default"} />
-          ) : (
-            <Button variant="ghost-muted" size="sm" />
-          )
-        }
-        className={cn("min-w-0", className)}
-      >
-        {iconOnly ? (
-          <current.Icon aria-hidden className="size-4" />
-        ) : triggerLabel ? (
-          <>
-            {triggerIcon}
-            <span>{triggerLabel}</span>
-          </>
-        ) : (
-          <>
-            <span className="truncate">{current.label}</span>
-            <ChevronDownIcon aria-hidden className="size-3 shrink-0 text-muted-foreground/70" />
-          </>
-        )}
-      </MenuTrigger>
+      {triggerLabel ? (
+        <MenuTrigger
+          aria-label={named}
+          render={<Button variant="outline" size="xs" />}
+          className={cn("min-w-0", className)}
+        >
+          {triggerIcon}
+          <span>{triggerLabel}</span>
+        </MenuTrigger>
+      ) : (
+        <WorkListMenuTrigger icon={triggerIcon} label={named} active={current !== options[0]} />
+      )}
       <MenuPopup align="start" side="bottom">
         <MenuRadioGroup value={value} onValueChange={(next) => onChange(next as Value)}>
           {options.map((option) => {

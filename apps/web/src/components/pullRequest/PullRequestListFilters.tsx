@@ -5,7 +5,6 @@ import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type {
   PullRequestActor,
   PullRequestFilterOptionsInput,
-  PullRequestInvolvement,
   PullRequestLabel,
   PullRequestListFilters,
   PullRequestListState,
@@ -35,7 +34,6 @@ import { useDebouncedValue } from "~/state/queries";
 import { type EnvironmentQueryTarget, usePullRequestFilterOptions } from "~/state/pullRequests";
 import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
-import { Button } from "../ui/button";
 
 import {
   Menu,
@@ -51,7 +49,6 @@ import {
   MenuSub,
   MenuSubPopup,
   MenuSubTrigger,
-  MenuTrigger,
 } from "../ui/menu";
 import {
   pullRequestAuthorChoices,
@@ -68,6 +65,7 @@ import { resolveFilterOptions } from "./pullRequestListOptions";
 import { PullRequestActorAvatar } from "./pullRequestPresentation";
 import { PullRequestGlyph } from "./pullRequestIcons";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { WorkListMenuTrigger } from "../workList/WorkListToolbar";
 import type { Unresolved } from "~/i18n/messages";
 
 type ProjectFilterProject = ProjectFaviconProject & { readonly id: ProjectId };
@@ -181,7 +179,7 @@ export const pullRequestProjectKey = (project: {
   readonly environmentId: EnvironmentId;
 }) => JSON.stringify([project.environmentId, project.id]);
 
-const DRAFT_OPTIONS = [
+export const DRAFT_OPTIONS = [
   {
     value: UNFILTERED_VALUE,
     label: msg({ context: "pull request filter" })`All`,
@@ -191,7 +189,7 @@ const DRAFT_OPTIONS = [
   { value: "hide", label: msg("Hide drafts"), Icon: EyeOffIcon },
 ] as const satisfies ReadonlyArray<Unresolved<PullRequestFilterOption<string>>>;
 
-const REVIEW_OPTIONS = [
+export const REVIEW_OPTIONS = [
   {
     value: UNFILTERED_VALUE,
     label: msg({ context: "pull request filter" })`All`,
@@ -207,7 +205,7 @@ const REVIEW_OPTIONS = [
   { value: "none", label: msg("No reviews"), Icon: CircleSlashIcon },
 ] as const satisfies ReadonlyArray<Unresolved<PullRequestFilterOption<string>>>;
 
-const CHECKS_OPTIONS = [
+export const CHECKS_OPTIONS = [
   {
     value: UNFILTERED_VALUE,
     label: msg({ context: "pull request filter" })`All`,
@@ -574,9 +572,6 @@ export function PullRequestFiltersMenu({
   state,
   stateOptions,
   onState,
-  involvement,
-  involvementOptions,
-  onInvolvement,
   filters,
   onFilters,
   authorOptions = [],
@@ -598,9 +593,6 @@ export function PullRequestFiltersMenu({
   state: PullRequestListState;
   stateOptions: ReadonlyArray<PullRequestFilterOption<PullRequestListState>>;
   onState: (state: PullRequestListState) => void;
-  involvement: PullRequestInvolvement;
-  involvementOptions: ReadonlyArray<PullRequestFilterOption<PullRequestInvolvement>>;
-  onInvolvement: (involvement: PullRequestInvolvement) => void;
   filters: PullRequestListFilters;
   onFilters: (filters: PullRequestListFilters) => void;
   authorOptions?: ReadonlyArray<PullRequestAuthorFacet>;
@@ -622,18 +614,17 @@ export function PullRequestFiltersMenu({
   const resolve = useMessages();
   const selectedLabels = (filters.labels ?? []).flatMap((group) => group);
   const showsServerFilter = serverOptions.length > 2;
-  const filterCount = [
-    state !== "open",
-    involvement !== "all",
-    host,
-    showsServerFilter && server,
-    projectId,
-    filters.draft,
-    filters.review,
-    filters.checks,
-    filters.author,
-    ...selectedLabels,
-  ].filter(Boolean).length;
+  const filtered = Boolean(
+    state !== "open" ||
+    host ||
+    (showsServerFilter && server) ||
+    projectId ||
+    filters.draft ||
+    filters.review ||
+    filters.checks ||
+    filters.author ||
+    selectedLabels.length > 0,
+  );
   const updateFilters = (next: Partial<PullRequestListFilters>) =>
     onFilters(
       Object.fromEntries(
@@ -668,29 +659,17 @@ export function PullRequestFiltersMenu({
   ];
   return (
     <Menu onOpenChange={onOpenChange}>
-      <MenuTrigger render={<Button variant="outline" />}>
-        <ListFilterIcon className="size-4" />
-        <span>
-          <T>Filters</T>
-        </span>
-        {filterCount > 0 ? (
-          <span className="rounded-full bg-muted px-1.5 text-xs text-muted-foreground tabular-nums">
-            {filterCount}
-          </span>
-        ) : null}
-      </MenuTrigger>
+      <WorkListMenuTrigger
+        icon={<ListFilterIcon aria-hidden />}
+        label={gt`Filters`}
+        active={filtered}
+      />
       <MenuPopup align="end" side="bottom">
         <PullRequestFilterRadioSubmenu
           label={gt({ context: "pull request filter" })`State`}
           value={state}
           options={stateOptions}
           onChange={onState}
-        />
-        <PullRequestFilterRadioSubmenu
-          label={gt`Involvement`}
-          value={involvement}
-          options={involvementOptions}
-          onChange={onInvolvement}
         />
         <MenuSeparator />
         <PullRequestAuthorFilter

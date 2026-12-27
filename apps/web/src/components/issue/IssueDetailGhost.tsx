@@ -6,6 +6,7 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 
+import { WorkTitle } from "../workList/WorkTitle";
 import { Button } from "../ui/button";
 import { PullRequestDetailTitleRow } from "../pullRequest/PullRequestDetailLayout";
 import { GhostBar } from "../pullRequest/PullRequestGhosts";
@@ -51,8 +52,11 @@ export function IssueDetailGhost({ seed }: { seed?: IssueListEntry | null }) {
             </Button>
           </PullRequestDetailTitleRow>
           {/* Leaves room for the edit button, so the title wraps the same once loaded. */}
-          <h2 className="pr-7 text-base font-semibold leading-snug" dir={textDirection(seed.title)}>
-            {seed.title}
+          <h2
+            className="pr-7 text-lg font-semibold leading-snug tracking-tight"
+            dir={textDirection(seed.title)}
+          >
+            <WorkTitle title={seed.title} />
           </h2>
           <PullRequestMetaLine className="text-xs text-muted-foreground">
             <PullRequestActorLabel actor={seed.author} />

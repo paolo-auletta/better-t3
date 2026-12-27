@@ -6,6 +6,7 @@ import {
   pullRequestProjectQueries,
   type PullRequestHostAvailability,
 } from "@t3tools/client-runtime/pull-request-list-merge";
+import { pullRequestLanes } from "@t3tools/client-runtime/pull-request-lanes";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import {
   boundPullRequestFilters,
@@ -39,6 +40,7 @@ import {
   sortPullRequestGroups,
   withDiffStat,
   type PullRequestDiffStats,
+  type PullRequestDisplayGroup,
   type PullRequestGroup,
   type PullRequestListOverride,
 } from "./pullRequestList.logic";
@@ -331,7 +333,9 @@ export function usePullRequestDisplayGroups({
   const { hosts, refined } = sameScope ? hostsState : { hosts: [], refined: undefined };
   const hostEntries =
     sameScope && hostsState.complete ? hosts : mergePullRequestHosts(expectedHosts, hosts, refined);
-  const displayGroups = (() => {
+  const displayGroups = ((): ReadonlyArray<
+    PullRequestDisplayGroup<EnvironmentPullRequestEntry>
+  > => {
     const enriched = groups.map((group) => {
       const overridden = applyPullRequestOverrides(
         group.entries.map((entry) => withDiffStat(entry, statsByRow)),
@@ -355,7 +359,7 @@ export function usePullRequestDisplayGroups({
             : overridden,
       };
     });
-    return sortPullRequestGroups(
+    const sorted = sortPullRequestGroups(
       enriched,
       sort,
       text,
@@ -363,6 +367,11 @@ export function usePullRequestDisplayGroups({
         entry.additions + entry.deletions > 0 ||
         readPullRequestDiffStat(statsByRow, entry) !== undefined,
       involvement,
+    );
+    // A search answers by how well a row matches, so its results stay in their few groups.
+    if (text.trim().length > 0 || involvement === "reviewing") return sorted;
+    return pullRequestLanes(
+      involvement === "authored" ? sorted.map((group) => ({ ...group, key: "authored" })) : sorted,
     );
   })();
   const shownCount = displayGroups.reduce((count, group) => count + group.entries.length, 0);

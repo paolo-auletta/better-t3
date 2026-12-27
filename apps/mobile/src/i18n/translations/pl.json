@@ -8929,5 +8929,11 @@
   "bb1270b2126e33f3": ["W środowiskach: ", ["count"]],
   "7411bdeb7cecff5d": ["Wylogować wszystkich pozostałych klientów na ", ["environment"], "?"],
   "a3ba97233cdeb61c": ["Wylogować wszystkich pozostałych klientów w środowiskach (", ["count"], ")?"],
-  "5effc6199cade99e": ["Połączenia z innych komputerów przestaną działać: ", ["machines"], "."]
+  "5effc6199cade99e": ["Połączenia z innych komputerów przestaną działać: ", ["machines"], "."],
+  "93d4299ed8cd851f": "Czeka na Twoją recenzję",
+  "6fc1b33c09ab80e2": "Wymaga poprawek",
+  "9f6c523d5c8281ea": "W toku",
+  "cd5ecc149906cb2e": "Gotowe do scalenia",
+  "01ae2533bad86ff9": "Autorstwo",
+  "37305383d6d62f7a": "Pozostali"
 }
