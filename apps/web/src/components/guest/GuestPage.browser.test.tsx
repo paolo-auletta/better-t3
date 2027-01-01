@@ -1,4 +1,4 @@
-import { GuestShareId, MessageId, RunId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { GuestShareId, MessageId, NodeId, RunId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import {
   GUEST_COMMAND_OUTPUT_ROUTE,
   GUEST_HISTORY_ROUTE,
@@ -250,6 +250,66 @@ describe("GuestPage", () => {
     expect(socket).not.toHaveBeenCalled();
     // The composer names the thread's model, as the owner's does, with nothing to pick.
     await expect.element(screen.getByLabelText("Model: GPT-5.4")).toBeVisible();
+  });
+
+  it("keeps a subagent that outlives its turn in view until it finishes", async () => {
+    using _page = visit(`/guest?share=${SHARE_ID}`);
+    using _session = vi
+      .spyOn(window, "fetch")
+      .mockImplementation(async () => new Response(null, { status: 204 }));
+    // Its own run: the timeline remembers the fold another test opened.
+    const runId = "run-agent";
+    const subagent = (status: "running" | "completed") =>
+      ({
+        ...itemBase("agent", 2, runId),
+        status,
+        completedAt: status === "running" ? null : finished,
+        type: "subagent",
+        subagentId: NodeId.make("agent-node"),
+        origin: "provider_native",
+        driver: ProviderDriverKind.make("codex"),
+        providerInstanceId: fixture.thread.providerInstanceId,
+        childThreadId: null,
+        prompt: "Survey dependencies",
+        title: "Survey dependencies",
+        result: null,
+      }) satisfies OrchestrationV2TurnItem;
+    const state = (
+      runStatus: OrchestrationV2Run["status"],
+      agentStatus: "running" | "completed",
+      text: string,
+    ) =>
+      opening(
+        [run(runId, 1, runStatus)],
+        [
+          { ...items[0]!, runId: RunId.make(runId) },
+          { ...items[1]!, runId: RunId.make(runId) },
+          subagent(agentStatus),
+          reply("reply", 3, text, runId),
+        ],
+      );
+    const sources: EventTarget[] = [];
+    using _stream = vi
+      .spyOn(window, "EventSource")
+      .mockImplementation(
+        fakeEventSource(state("running", "running", "Started."), sources) as never,
+      );
+    await using screen = await render(<GuestPage />);
+    const send = (events: ReadonlyArray<GuestStreamEvent>) =>
+      act(() => {
+        for (const event of events) {
+          sources[0]!.dispatchEvent(new MessageEvent("message", { data: encodeEvent(event) }));
+        }
+      });
+
+    await expect.element(screen.getByText("Started.")).toBeVisible();
+    await expect.element(screen.getByText("Survey dependencies")).toBeVisible();
+    await send(state("completed", "running", "Turn over."));
+    await expect.element(screen.getByText("Turn over.")).toBeVisible();
+    await expect.element(screen.getByText("Survey dependencies")).toBeVisible();
+    await send(state("completed", "completed", "Agent done."));
+    await expect.element(screen.getByText("Agent done.")).toBeVisible();
+    await expect.element(screen.getByText("Survey dependencies")).not.toBeInTheDocument();
   });
 
   it("sends attached files with the message, as form data", async () => {

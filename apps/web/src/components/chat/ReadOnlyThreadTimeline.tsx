@@ -3,6 +3,7 @@ import type { LegendListRef } from "@legendapp/list/react";
 import {
   deriveRunlessWorkStartedAt,
   deriveThreadActivityRun,
+  deriveThreadPendingBackgroundTasks,
   deriveThreadStructureRuntime,
 } from "@t3tools/client-runtime/state/thread-execution";
 import { createQuestionHistoryProjector } from "@t3tools/client-runtime/state/thread-requests";
@@ -127,6 +128,7 @@ export function ReadOnlyThreadTimeline(props: {
             turnDiffSummaries={NO_TURN_DIFFS}
             runs={projection.runs}
             workflowAgents={deriveWorkflowAgentCounts(projection.subagents)}
+            pendingBackgroundTasks={deriveThreadPendingBackgroundTasks(projection)}
             routeThreadKey={threadKey}
             onOpenThread={ignore}
             supportsConversationRollback={false}
