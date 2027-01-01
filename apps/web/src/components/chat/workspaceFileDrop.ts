@@ -74,6 +74,7 @@ export function makeWorkspaceFileDropHandlers(host: WorkspaceFileDropHost) {
     onDragEnter(event: WorkspaceFileDragEvent) {
       if (!isFileDrag(event)) return;
       event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
       if (movedWithinDropTarget(event)) return;
       host.setDragActive(true);
     },

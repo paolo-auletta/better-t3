@@ -38,13 +38,7 @@ import { LegendList } from "@legendapp/list/react";
 import { useNavigate } from "@tanstack/react-router";
 import * as DateTime from "effect/DateTime";
 import { T, useGT, useMessages, Var } from "gt-react";
-import {
-  ArrowUpRightIcon,
-  ChevronDownIcon,
-  GitBranchIcon,
-  GitForkIcon,
-  SquareIcon,
-} from "lucide-react";
+import { ChevronDownIcon, GitBranchIcon, GitForkIcon, SquareIcon } from "lucide-react";
 import { createContext, Fragment, use, useState, type ReactNode } from "react";
 
 import { RelativeTime } from "~/components/RelativeTime";
@@ -97,9 +91,9 @@ import {
 } from "./threadSubagentsPanel.logic";
 
 const ROW_CLASS =
-  "group/subagent-row relative flex w-full items-center gap-2 rounded-lg py-2 pr-2.5 text-left transition-colors hover:bg-accent/60";
+  "group/subagent-row relative flex w-full items-center gap-2 rounded-lg py-2 pr-2.5 text-left hover:bg-accent/60";
 const HOVER_HIDE_CLASS =
-  "transition-opacity group-hover/subagent-row:opacity-0 group-has-[[data-subagent-action]:focus-visible]/subagent-row:opacity-0 pointer-coarse:opacity-0";
+  "group-hover/subagent-row:opacity-0 group-has-[[data-subagent-action]:focus-visible]/subagent-row:opacity-0 pointer-coarse:opacity-0";
 const TRIGGER_CLASS =
   "flex min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70";
 
@@ -128,7 +122,6 @@ interface PanelCtxValue {
   readonly canOperate: boolean;
   readonly canOperateWorkflow: boolean;
   readonly openSideThread: (threadId: ThreadId, intent: SideThreadOpenIntent) => void;
-  readonly openInMain: (threadId: ThreadId) => void;
   readonly stopTarget: (stopKey: string, target: PanelSubagentStopTarget) => void;
 }
 
@@ -341,7 +334,7 @@ function SubagentRowLayout(props: {
       {props.tooltip ? (
         <Tooltip>
           <TooltipTrigger
-            delay={300}
+            delay={200}
             render={
               props.triggerProps ? (
                 <button type="button" {...props.triggerProps} className={TRIGGER_CLASS} />
@@ -365,15 +358,14 @@ function SubagentRowLayout(props: {
       {props.actions ? (
         <span
           className={cn(
-            "absolute top-1/2 flex -translate-y-1/2 items-center gap-0.5 rounded-r-md bg-background py-0.5 pr-0.5 pl-4",
-            props.endAccessory ? "right-9" : "right-1",
-            "[mask-image:linear-gradient(to_right,transparent,black_1rem)]",
+            // Centered on the title's line, where the status it replaces was.
+            "absolute top-4.5 flex -translate-y-1/2 items-center",
+            props.endAccessory ? "right-9" : "right-1.5",
             "pointer-events-none opacity-0 group-hover/subagent-row:pointer-events-auto group-hover/subagent-row:opacity-100",
             "has-[[data-subagent-action]:focus-visible]:pointer-events-auto has-[[data-subagent-action]:focus-visible]:opacity-100",
             "pointer-coarse:pointer-events-auto pointer-coarse:opacity-100",
           )}
         >
-          <span aria-hidden className="absolute inset-0 bg-accent/60" />
           {props.actions}
         </span>
       ) : null}
@@ -817,41 +809,25 @@ function SubagentRowItem(props: {
           ) : null
         }
         actions={
-          stopTarget !== null || childThreadId !== null ? (
-            <>
-              {stopTarget !== null ? (
-                <RowActionButton
-                  label={
-                    stopTarget.kind === "workflow"
-                      ? gt`Stop entire workflow`
-                      : gt`Stop subagent ${{ threadTitle: title }}`
-                  }
-                  tooltip={
-                    stopTarget.kind === "workflow" ? (
-                      <T>Stop entire workflow</T>
-                    ) : (
-                      <T>Stop subagent</T>
-                    )
-                  }
-                  disabled={ctx.stoppingId !== null}
-                  onClick={() => ctx.stopTarget(stopKey, stopTarget)}
-                >
-                  {ctx.stoppingId === stopKey ? (
-                    <Spinner size="xs" />
-                  ) : (
-                    <SquareIcon aria-hidden className="size-3 fill-current text-destructive" />
-                  )}
-                </RowActionButton>
-              ) : null}
-              {childThreadId !== null ? (
-                <RowActionButton
-                  label={gt`Open in main view`}
-                  onClick={() => ctx.openInMain(childThreadId)}
-                >
-                  <ArrowUpRightIcon aria-hidden className="size-3.5" />
-                </RowActionButton>
-              ) : null}
-            </>
+          stopTarget !== null ? (
+            <RowActionButton
+              label={
+                stopTarget.kind === "workflow"
+                  ? gt`Stop entire workflow`
+                  : gt`Stop subagent ${{ threadTitle: title }}`
+              }
+              tooltip={
+                stopTarget.kind === "workflow" ? <T>Stop entire workflow</T> : <T>Stop subagent</T>
+              }
+              disabled={ctx.stoppingId !== null}
+              onClick={() => ctx.stopTarget(stopKey, stopTarget)}
+            >
+              {ctx.stoppingId === stopKey ? (
+                <Spinner size="xs" />
+              ) : (
+                <SquareIcon aria-hidden className="size-3 fill-current text-destructive" />
+              )}
+            </RowActionButton>
           ) : null
         }
       />
@@ -973,13 +949,6 @@ export function ThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
         : [],
     ),
   );
-  const openInMain = (targetThreadId: ThreadId) => {
-    if (targetThreadId === threadId) return;
-    void navigate({
-      to: "/$environmentId/$threadId",
-      params: buildThreadRouteParams(scopeThreadRef(environmentId, targetThreadId)),
-    });
-  };
   const stopTarget = async (stopKey: string, target: PanelSubagentStopTarget) => {
     if (stoppingId !== null) return;
     setStoppingId(stopKey);
@@ -1079,7 +1048,6 @@ export function ThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
             });
             if (target === "panel") focusOpenedPanelThread(threadRef, targetThreadId);
           },
-          openInMain,
           stopTarget: (stopKey, target) => void stopTarget(stopKey, target),
         }}
       >
