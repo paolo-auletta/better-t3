@@ -27,6 +27,7 @@ Updates that only keep up with T3 Code don't need an entry.
 - Add handwritten labels and edit, move or resize them later
 - Hold Option and drag to copy a mark, and clear the whole drawing with one click
 - Close the tools and come back later: your drawing is still there
+- Drag the video timeline to seek without attaching the video to your message
 
 ## January 1, 2027: See agents while they work
 
