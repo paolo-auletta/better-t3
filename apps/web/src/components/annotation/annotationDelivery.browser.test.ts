@@ -204,4 +204,26 @@ describe("annotation delivery from a web page", () => {
       expect(moved, name).toEqual(shown ? [red, black] : null);
     }
   });
+
+  it("stops watching the page after a failed shot, and the retry works", async () => {
+    const page = await openPage("failed shot");
+    await using _stack = page.stack;
+    const observe = vi.spyOn(page.inPage().ResizeObserver.prototype, "observe");
+    const looksAfterwards = async () => {
+      observe.mockClear();
+      for (let frame = 0; frame < 4; frame += 1)
+        await new Promise((resolve) => page.inPage().requestAnimationFrame(resolve));
+      return observe.mock.calls.length;
+    };
+    const deliver = () => deliverDrawing(page.source, [cover(1, 20)], new Map(), () => {});
+    page.shoot.mockRejectedValueOnce(new Error("No picture"));
+    expect(await deliver()).toEqual({ status: "failed" });
+    expect(observe).toHaveBeenCalled();
+    expect(await looksAfterwards()).toBe(0);
+    page.shoot.mockResolvedValueOnce(new Blob(["not a picture"]));
+    expect(await deliver()).toEqual({ status: "failed" });
+    expect(await looksAfterwards()).toBe(0);
+    expect(await deliver()).toEqual({ status: "added" });
+    expect(await looksAfterwards()).toBe(0);
+  });
 });

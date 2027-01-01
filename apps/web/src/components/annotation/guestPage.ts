@@ -298,29 +298,35 @@ const GUEST_SCRIPT = `(() => {
       await this.painted();
     },
     /**
-     * Draws the marks where their content is now, and watches that it stays there until \`confirm\`.
+     * Draws the marks where their content is now, and watches that it stays there until \`release\`.
      * A resize observer answers after layout and before paint, so it sees what each frame shows.
      */
     hold() {
+      this.release();
       show(true);
       if (slipped()) moved();
       else place();
-      const watch = { slipped: false, done: false };
-      holding = watch;
       const root = document.documentElement;
       const look = new ResizeObserver(() => {
         look.disconnect();
-        if (watch.done) return;
         watch.slipped ||= slipped();
-        requestAnimationFrame(() => look.observe(root));
+        watch.frame = requestAnimationFrame(() => look.observe(root));
       });
+      const watch = { slipped: false, frame: 0, look };
+      holding = watch;
       look.observe(root);
+    },
+    release() {
+      if (!holding) return;
+      holding.look.disconnect();
+      cancelAnimationFrame(holding.frame);
+      holding = null;
     },
     /**
      * Waits until what is there now has been painted, and tells whether these marks are part of it,
      * still where \`hold\` drew them. A frame that never comes means no.
      */
-    async confirm(ids, last) {
+    async confirm(ids) {
       const watch = holding;
       const painted = await this.painted(2000);
       const there = host.isConnected && host.matches(":popover-open") && ids.every((id) => {
@@ -329,7 +335,6 @@ const GUEST_SCRIPT = `(() => {
           (node.dataset.frame === "page" || !!areaOf(node.dataset.frame)?.isConnected);
       });
       const still = !!watch && watch === holding && !watch.slipped && !slipped();
-      if (last && watch) watch.done = true;
       return { covered: painted && there && still, state: state() };
     },
     lost(frames) {
@@ -342,7 +347,7 @@ const GUEST_SCRIPT = `(() => {
     ]),
     // Stays ready to open again, so a drawing left for later finds the same scrolling areas.
     close() {
-      if (holding) holding.done = true;
+      this.release();
       host.remove();
       for (const node of marks.values()) node.remove();
       marks.clear();
@@ -585,27 +590,31 @@ export class GuestPage implements AnnotationPage {
    */
   private async photograph(document: string, covers: ReadonlyArray<string>) {
     for (let attempt = 0; attempt < MAX_SHOTS; attempt += 1) {
-      await this.call("hold()");
-      const before = await this.confirm(document, covers, false);
-      const bitmap = await createImageBitmap(await this.shoot());
+      let bitmap: ImageBitmap | null = null;
       try {
-        const after = await this.confirm(document, covers, true);
+        await this.call("hold()");
+        const before = await this.confirm(document, covers);
+        bitmap = await createImageBitmap(await this.shoot());
+        const after = await this.confirm(document, covers);
         if (
           covers.length === 0 ||
           (before.covered && after.covered && isSameView(before.state, after.state))
-        )
-          return { bitmap, state: before.state };
-      } catch (error) {
-        bitmap.close();
-        throw error;
+        ) {
+          const taken = { bitmap, state: before.state };
+          bitmap = null;
+          return taken;
+        }
+      } finally {
+        bitmap?.close();
+        // A page that is gone took its watcher with it.
+        await this.call("release()").catch(() => {});
       }
-      bitmap.close();
     }
     throw new Error("The covers could not be confirmed");
   }
 
-  private async confirm(document: string, covers: ReadonlyArray<string>, last: boolean) {
-    const answer = (await this.call(`confirm(${JSON.stringify(covers)}, ${last})`)) as
+  private async confirm(document: string, covers: ReadonlyArray<string>) {
+    const answer = (await this.call(`confirm(${JSON.stringify(covers)})`)) as
       | { readonly covered: boolean; readonly state: unknown }
       | undefined;
     const state = answer?.state;
@@ -637,7 +646,7 @@ export class GuestPage implements AnnotationPage {
       // All of them, in case the page never got an earlier one.
       this.sent = new Map();
       await this.send(specs);
-      const { state: start } = await this.confirm(document, covers, false);
+      const { state: start } = await this.confirm(document, covers);
       const { views, left } = viewsFor(targets, start);
       const shots: Array<{ bitmap: ImageBitmap; state: PageState }> = [];
       if (views.length === 0) shots.push(await this.photograph(document, covers));
