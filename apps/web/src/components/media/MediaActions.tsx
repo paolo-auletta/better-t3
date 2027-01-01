@@ -177,7 +177,7 @@ export function MediaActions({
   source,
   children,
   showTooltip = true,
-  draggable = source.kind === "image",
+  draggable,
 }: {
   source: MediaActionSource;
   children: ReactElement;
@@ -199,7 +199,7 @@ export function MediaActions({
   const reference = source.reference;
   const tooltip = reference?.kind === "file" ? reference.path : (reference?.url ?? source.name);
   // A draggable ancestor steals scrubbing and volume gestures from native video controls.
-  const canDrag = Boolean(draggable && canReadMedia && source.src);
+  const canDrag = Boolean((draggable ?? source.kind === "image") && canReadMedia && source.src);
   const onDragStart = (event: ReactDragEvent) => {
     if (!canDrag || event.currentTarget.getAttribute("role") === "alert") {
       event.preventDefault();
