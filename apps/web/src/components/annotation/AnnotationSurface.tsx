@@ -165,6 +165,7 @@ interface Press {
   readonly pointerId: number;
   readonly pointerType: string;
   frame: string;
+  frameSize?: readonly [number, number] | undefined;
   /** Unset until the page says what is under the pointer. */
   gesture: Gesture | null;
   readonly early: Array<{ readonly points: ReadonlyArray<Point>; readonly even: boolean }>;
@@ -766,9 +767,11 @@ export function AnnotationSurface({
           width: PEN_WIDTHS[size]! * scale,
         };
         gesture.mark =
-          shape === "rect" || shape === "ellipse" || shape === "cover"
-            ? { ...base, kind: shape, box: boxBetween(start, to) }
-            : { ...base, kind: shape, from: start, to };
+          shape === "cover"
+            ? { ...base, kind: shape, box: boxBetween(start, to), frameSize: press.frameSize }
+            : shape === "rect" || shape === "ellipse"
+              ? { ...base, kind: shape, box: boxBetween(start, to) }
+              : { ...base, kind: shape, from: start, to };
         press.marks = [...marks, gesture.mark];
         break;
       }
@@ -1008,6 +1011,7 @@ export function AnnotationSurface({
     void page.locate(point).then((spot) => {
       if (pressRef.current !== next && !next.released) return;
       if (spot) next.frame = spot.frame;
+      if (spot) next.frameSize = page.state().frames[spot.frame]?.size;
       begin(next, point, even, spot?.element ?? null);
     });
   };

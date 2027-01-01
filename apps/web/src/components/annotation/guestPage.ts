@@ -2,7 +2,6 @@ import {
   pictureGrid,
   union,
   type AnnotationPage,
-  type Frame,
   type PageCapture,
   type PageSpot,
   type PageState,
@@ -11,6 +10,7 @@ import {
 import {
   loadTextFont,
   PAGE_FRAME,
+  paintSpecs,
   TEXT_FONT_FAMILY,
   type MarkSpec,
   type Point,
@@ -90,7 +90,6 @@ const GUEST_SCRIPT = `(() => {
   let waiting = [];
   const held = new Map();
   let holding = null;
-  const LAYER_EVENTS = ["beforetoggle", "toggle", "fullscreenchange"];
   // "@" marks an element that sticks to the screen: marks on it follow its box, not a scroll offset.
   const idOf = (el, kind) => {
     for (const [id, area] of areas) if (area === el && id.startsWith("@") === (kind === "@")) return id;
@@ -334,8 +333,6 @@ const GUEST_SCRIPT = `(() => {
     /**
      * Draws the marks where their content is now, and watches that it stays there until \`release\`.
      * A resize observer answers after layout and before paint, so it sees what each frame shows.
-     * Anything the page puts in the top layer since, even a dialog it closes and opens again in the
-     * same place, can be above the marks, so that counts as a move too.
      */
     hold() {
       this.release();
@@ -348,20 +345,13 @@ const GUEST_SCRIPT = `(() => {
         watch.slipped ||= slipped();
         watch.frame = requestAnimationFrame(() => look.observe(root));
       });
-      const layered = (event) => { if (event.target !== host) watch.slipped = true; };
-      const opened = new MutationObserver(() => { watch.slipped = true; });
-      const watch = { slipped: false, frame: 0, look, layered, opened };
+      const watch = { slipped: false, frame: 0, look };
       holding = watch;
       look.observe(root);
-      // \`open\` is how a dialog goes in and out; popovers and full screen only tell by events.
-      opened.observe(document, { subtree: true, attributes: true, attributeFilter: ["open"] });
-      for (const type of LAYER_EVENTS) addEventListener(type, layered, true);
     },
     release() {
       if (!holding) return;
       holding.look.disconnect();
-      holding.opened.disconnect();
-      for (const type of LAYER_EVENTS) removeEventListener(type, holding.layered, true);
       cancelAnimationFrame(holding.frame);
       holding = null;
     },
@@ -413,7 +403,6 @@ interface GuestState extends PageState {
   /** Tells one load of a page from the next. */
   readonly document: string;
   readonly address: string;
-  readonly frames: Readonly<Record<string, Frame & { readonly size?: readonly [number, number] }>>;
 }
 
 const isState = (value: unknown): value is GuestState =>
@@ -422,8 +411,7 @@ const isState = (value: unknown): value is GuestState =>
 const isSameView = (a: PageState, b: PageState) =>
   a.version === b.version && JSON.stringify(a.frames) === JSON.stringify(b.frames);
 
-const sizesOf = (state: GuestState, frames: ReadonlyArray<string>) =>
-  JSON.stringify(frames.map((frame) => state.frames[frame]?.size));
+type Cover = Extract<MarkSpec, { readonly path: string }>;
 
 const withoutHash = (url: string) => url.replace(/#.*$/, "");
 
@@ -642,27 +630,25 @@ export class GuestPage implements AnnotationPage {
   /**
    * A picture of the page as it is now. What a cover hides must never be in it, so nothing is
    * returned unless the page confirms the covers, in the same place, before and after, on frames
-   * still the \`sizes\` they were when the capture began: a cover stays where its frame starts.
+   * still the size they were when each cover was drawn.
    */
-  private async photograph(
-    document: string,
-    covers: ReadonlyArray<string>,
-    frames: ReadonlyArray<string>,
-    sizes: string,
-  ) {
+  private async photograph(document: string, covers: ReadonlyArray<Cover>, drawn: string) {
+    const ids = covers.map((spec) => spec.id);
+    const sizes = (state: PageState) =>
+      JSON.stringify(covers.map((spec) => state.frames[spec.frame]?.size));
     for (let attempt = 0; attempt < MAX_SHOTS; attempt += 1) {
       let bitmap: ImageBitmap | null = null;
       try {
         await this.call("hold()");
-        const before = await this.confirm(document, covers);
+        const before = await this.confirm(document, ids);
         bitmap = await createImageBitmap(await this.shoot());
-        const after = await this.confirm(document, covers);
+        const after = await this.confirm(document, ids);
         if (
           covers.length === 0 ||
           (before.covered &&
             after.covered &&
             isSameView(before.state, after.state) &&
-            sizesOf(before.state, frames) === sizes)
+            sizes(before.state) === drawn)
         ) {
           const taken = { bitmap, state: before.state };
           bitmap = null;
@@ -704,32 +690,37 @@ export class GuestPage implements AnnotationPage {
     this.capturing = true;
     const { document } = this.current;
     // Only covers are filled among what a picture shows.
-    const filled = specs.filter((spec) => "path" in spec && spec.fill);
-    const covers = filled.map((spec) => spec.id);
-    const frames = [...new Set(filled.map((spec) => spec.frame))];
+    const covers = specs.filter((spec): spec is Cover => "path" in spec && !!spec.fill);
+    const shots: Array<{ bitmap: ImageBitmap; state: PageState }> = [];
     let moved = false;
     try {
       // All of them, in case the page never got an earlier one.
       this.sent = new Map();
       await this.send(specs);
-      const { state: start } = await this.confirm(document, covers);
-      const sizes = sizesOf(start, frames);
+      const { state: start } = await this.confirm(
+        document,
+        covers.map((spec) => spec.id),
+      );
+      // A cover from before its frame had a size is measured now.
+      const drawn = JSON.stringify(
+        covers.map((spec) => spec.frameSize ?? start.frames[spec.frame]?.size),
+      );
       const { views, left } = viewsFor(targets, start);
-      const shots: Array<{ bitmap: ImageBitmap; state: PageState }> = [];
-      if (views.length === 0) shots.push(await this.photograph(document, covers, frames, sizes));
+      if (views.length === 0) shots.push(await this.photograph(document, covers, drawn));
       else cover(await this.shoot());
       for (const { frame, x, y } of views) {
         moved = true;
         await this.call(`reveal(${JSON.stringify(frame)}, ${x}, ${y})`);
-        shots.push(await this.photograph(document, covers, frames, sizes));
+        shots.push(await this.photograph(document, covers, drawn));
       }
       const isPictured = (target: T) => shots.some(({ state }) => isShown(target, state));
       return {
-        ...compose(shots, region),
+        ...compose(shots, specs, region),
         shown: new Set(marks.filter(isPictured)),
         left: left.filter((target) => !isPictured(target)),
       };
     } finally {
+      for (const { bitmap } of shots) bitmap.close();
       if (moved) {
         await this.call("restore()").catch(() => {});
         cover(null);
@@ -750,8 +741,14 @@ export class GuestPage implements AnnotationPage {
   }
 }
 
+/**
+ * The page can put anything above its own marks, even a dialog in a closed shadow root, so each
+ * solid cover is painted again where the confirmed frame put it, with what was drawn after it on
+ * top. Inside a cover that replaces every pixel, so nothing there is painted twice.
+ */
 function compose(
   shots: ReadonlyArray<{ readonly bitmap: ImageBitmap; readonly state: PageState }>,
+  specs: ReadonlyArray<MarkSpec>,
   region: Region | null,
 ): Pick<PageCapture<Target>, "canvas" | "region" | "note"> {
   const { width, height } = shots[0]!.bitmap;
@@ -759,11 +756,38 @@ function compose(
   let place: Rect | null = null;
   shots.forEach(({ bitmap, state }, index) => {
     const { x, y } = cells[index]!;
+    const scale = width / state.width;
     context.drawImage(bitmap, x, y, width, height);
-    bitmap.close();
+    // Clips to what the frame shows and moves to where its content starts, as the page does.
+    const enter = (frame: string) => {
+      const at = state.frames[frame];
+      if (!at) throw new Error("A mark lost its frame");
+      context.setTransform(scale, 0, 0, scale, x, y);
+      context.beginPath();
+      context.rect(
+        at.left,
+        at.top,
+        Math.max(0, at.right - at.left),
+        Math.max(0, at.bottom - at.top),
+      );
+      context.clip();
+      context.translate(at.x, at.y);
+    };
+    specs.forEach((cover, from) => {
+      if (!("path" in cover) || !cover.fill || cover.opacity !== 1) return;
+      context.save();
+      enter(cover.frame);
+      context.clip(new Path2D(cover.path));
+      for (const spec of specs.slice(from)) {
+        context.save();
+        enter(spec.frame);
+        paintSpecs(context, [spec]);
+        context.restore();
+      }
+      context.restore();
+    });
     const frame = region && state.frames[region.frame];
     if (!region || !frame || place) return;
-    const scale = width / state.width;
     const { x: originX, y: originY, left, top, right, bottom } = frame;
     const box = {
       left: Math.max(left, region.box.x + originX),

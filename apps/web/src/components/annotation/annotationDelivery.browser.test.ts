@@ -5,7 +5,7 @@ import { cdp } from "vite-plus/test/browser";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { deliverComment, deliverDrawing, type DeliverySource } from "./annotationDelivery";
 import { GuestPage } from "./guestPage";
-import { PAGE_FRAME, type BoxMark } from "./marks";
+import { PAGE_FRAME, type BoxMark, type MarkSpec, type Point } from "./marks";
 
 const view = { width: 300, height: 200 };
 const cover = (id: number, y: number): BoxMark => ({
@@ -97,7 +97,7 @@ const moveCard = (page: Page) => (card(page).style.left = "180px");
 const [BLACK, RED] = ["0,0,0,255", "255,0,0,255"];
 
 /** Takes real pictures, and covers all 100×100 of what is under \`point\`. */
-async function coverFor(page: Page, point: { x: number; y: number }) {
+async function coverFor(page: Page, point: Point, origin: Point = { x: 0, y: 0 }) {
   page.shoot.mockImplementation(async () => {
     const { left, top } = page.frame.getBoundingClientRect();
     const outer = window.frameElement?.getBoundingClientRect();
@@ -107,18 +107,32 @@ async function coverFor(page: Page, point: { x: number; y: number }) {
     });
     return (await fetch(`data:image/png;base64,${data}`)).blob();
   });
-  const { frame } = (await page.guestPage.locate(point))!;
-  const whole = { frame, box: { x: 0, y: 0, width: 100, height: 100 } };
-  const spec = {
-    id: "cover",
-    frame,
-    color: "#000000",
-    path: "M0 0H100V100H0Z",
-    fill: true,
-    width: 0,
-    opacity: 1,
+  // As the app does: the page tells what is under the pointer, and the cover keeps its frame's size.
+  const draw = async (path: string) => {
+    const { frame } = (await page.guestPage.locate(point))!;
+    const frameSize = page.guestPage.state().frames[frame]!.size;
+    return {
+      id: "cover",
+      frame,
+      color: "#000000",
+      path,
+      fill: true,
+      width: 0,
+      opacity: 1,
+      frameSize,
+    };
   };
-  return () => page.guestPage.capture([spec], [whole], [whole], null, () => {});
+  const spec = await draw(`M${origin.x} ${origin.y}h100v100h-100Z`);
+  const whole = { frame: spec.frame, box: { ...origin, width: 100, height: 100 } };
+  /** \`later\` is drawn after the cover, and \`path\` draws a new one instead. */
+  return async ({ later = [], path }: { later?: MarkSpec[]; path?: string } = {}) =>
+    page.guestPage.capture(
+      [path ? await draw(path) : spec, ...later.map((mark) => ({ ...mark, frame: spec.frame }))],
+      [whole],
+      [whole],
+      null,
+      () => {},
+    );
 }
 /** The colors in the picture at the middle of the cover, and right of it. */
 const colors = ({ canvas }: { canvas: HTMLCanvasElement }) => {
@@ -216,6 +230,7 @@ describe("annotation delivery from a web page", () => {
   it("never shows a fixed card that grew out from under the cover", async () => {
     const grow = (page: Page) => (card(page).style.width = "260px");
     const grows: Record<string, (page: Page) => void> = {
+      "before the capture": grow,
       "as the cover is drawn": (page) => changeAfter(page, ".hold(", 1, grow),
       "while the page confirms": (page) => changeAfter(page, ".confirm(", 2, grow),
       "for each shot, and back": (page) =>
@@ -236,38 +251,105 @@ describe("annotation delivery from a web page", () => {
       expect(colors(await capture()), name).toEqual([BLACK, RED]);
       change(page);
       expect(await capture().then(colors, () => null), name).toBeNull();
+      if (name === "for each shot, and back") continue;
+      // Drawn again over where its contents are now, it is a new cover.
+      expect(colors(await capture({ path: "M0 0H260V100H0Z" })), name).toEqual([BLACK, BLACK]);
     }
   });
 
   it("never shows a dialog the page opened again above the cover", async () => {
-    const reopen = (page: Page) => {
-      const dialog = page.inPage().document.querySelector("dialog")!;
-      dialog.close();
-      dialog.showModal();
+    const dialog =
+      '<style>dialog::backdrop{background:none}</style><dialog style="position:fixed;inset:auto;top:50px;left:20px;margin:0;padding:0;border:0;width:100px;height:100px;background:#00ff00"></dialog>';
+    const open =
+      "const dialog = root.querySelector('dialog'); dialog.showModal(); window.reopen = () => { dialog.close(); dialog.showModal(); };";
+    // The page's own marks can end up under it, and one in a closed shadow root tells nobody.
+    const pages = {
+      "in the document": `<body style="margin:0;background:red">${dialog}<script>const root = document; ${open}</script></body>`,
+      "in a shadow root": `<body style="margin:0;background:red"><div id="host"></div><script>const root = host.attachShadow({ mode: "closed" }); root.innerHTML = '${dialog.replaceAll("'", "\\'")}'; ${open}</script></body>`,
     };
-    const reopens: Record<string, { change: (page: Page) => void; shown: boolean }> = {
-      // Once is a failed try, and the next one puts the cover back on top.
-      "as the cover is drawn": {
-        change: (page) => changeAfter(page, ".hold(", 1, reopen),
-        shown: true,
-      },
-      "while the page confirms": {
-        change: (page) => changeAfter(page, ".confirm(", 2, reopen),
-        shown: true,
-      },
-      "for each shot": { change: (page) => during(page, () => reopen(page)), shown: false },
+    const reopen = (page: Page) => (page.inPage() as unknown as { reopen: () => void }).reopen();
+    const reopens: Record<string, (page: Page) => void> = {
+      "as the cover is drawn": (page) => changeAfter(page, ".hold(", 1, reopen),
+      "while the page confirms": (page) => changeAfter(page, ".confirm(", 2, reopen),
+      "for each shot": (page) => during(page, () => reopen(page)),
     };
-    for (const [name, { change, shown }] of Object.entries(reopens)) {
-      const page = await openPage(
-        `reopened: ${name}`,
-        '<body style="margin:0;background:red"><style>dialog::backdrop{background:none}</style><dialog style="position:fixed;inset:auto;top:50px;left:20px;margin:0;padding:0;border:0;width:100px;height:100px;background:#00ff00"></dialog><script>document.querySelector("dialog").showModal()</script></body>',
-      );
-      await using _stack = page.stack;
-      const capture = await coverFor(page, { x: 65, y: 95 });
-      expect(colors(await capture()), name).toEqual([BLACK, RED]);
-      change(page);
-      expect(await capture().then(colors, () => null), name).toEqual(shown ? [BLACK, RED] : null);
-    }
+    for (const [where, html] of Object.entries(pages))
+      for (const [when, change] of Object.entries(reopens)) {
+        const name = `${where}, ${when}`;
+        const page = await openPage(`reopened: ${name}`, html);
+        await using _stack = page.stack;
+        // A closed shadow root hides the dialog, so the cover is on the page where it shows.
+        const capture = await coverFor(
+          page,
+          { x: 65, y: 95 },
+          where === "in a shadow root" ? { x: 20, y: 50 } : undefined,
+        );
+        expect(colors(await capture()), name).toEqual([BLACK, RED]);
+        change(page);
+        expect(colors(await capture()), name).toEqual([BLACK, RED]);
+      }
+  });
+
+  it("keeps what was drawn over a cover on top of it", async () => {
+    const page = await openPage("drawn over", FIXED_CARD);
+    await using _stack = page.stack;
+    const capture = await coverFor(page, { x: 65, y: 95 });
+    const label = {
+      id: "label",
+      color: "#ffffff",
+      lines: [{ text: "WWW", x: 5, y: 45 }],
+      font: "bold 40px sans-serif",
+      outline: "#ffffff",
+      outlineWidth: 0,
+    };
+    const highlight = {
+      id: "highlight",
+      color: "#ffffff",
+      path: "M50 60H95V95H50Z",
+      fill: true,
+      width: 0,
+      opacity: 0.5,
+    };
+    const { canvas } = await capture({ later: [label, highlight] as MarkSpec[] });
+    const scale = canvas.width / view.width;
+    const inCover = canvas
+      .getContext("2d")!
+      .getImageData(20 * scale, 50 * scale, 100 * scale, 50 * scale);
+    let bright = 0;
+    for (let index = 0; index < inCover.data.length; index += 4)
+      if (inCover.data[index]! > 200 && inCover.data[index + 1]! > 200) bright += 1;
+    expect(bright).toBeGreaterThan(50);
+    // Painted once over the cover: half white, not three quarters.
+    const [gray] = canvas.getContext("2d")!.getImageData(90 * scale, 130 * scale, 1, 1).data;
+    expect(Math.abs(gray! - 128)).toBeLessThan(6);
+  });
+
+  it("lets go of every view when a later one fails", async () => {
+    const page = await openPage("failed view");
+    await using _stack = page.stack;
+    const bitmaps: ImageBitmap[] = [];
+    const create = window.createImageBitmap.bind(window);
+    vi.spyOn(window, "createImageBitmap").mockImplementation(
+      async (...args: [ImageBitmapSource]) => {
+        const bitmap = await create(...args);
+        bitmaps.push(bitmap);
+        return bitmap;
+      },
+    );
+    // The still shown while it scrolls, the first view, then no second one.
+    const shot = page.shoot.getMockImplementation()!;
+    let shots = 0;
+    page.shoot.mockImplementation(async () => {
+      if (++shots === 3) throw new Error("No picture");
+      return shot();
+    });
+    const marks = [cover(1, 20), cover(2, 1200)];
+    expect(await deliverDrawing(page.source, marks, new Map(), () => {})).toEqual({
+      status: "failed",
+    });
+    expect(bitmaps).not.toHaveLength(0);
+    expect(bitmaps.map(({ width }) => width)).toEqual(bitmaps.map(() => 0));
+    vi.restoreAllMocks();
   });
 
   it("stops watching the page after a failed shot, and the retry works", async () => {

@@ -15,6 +15,8 @@ export interface Frame {
   readonly height: number;
   readonly scrollX: number;
   readonly scrollY: number;
+  /** Its own box, where content can keep to its far edges, so a cover must not outlive a resize. */
+  readonly size?: readonly [number, number];
 }
 
 export interface PageState {
