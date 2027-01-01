@@ -223,6 +223,64 @@ describe("one answer at a time", () => {
     ).toContain("agent-a1");
   });
 
+  it("lists a working turn's subagents where they were launched, running ones first", () => {
+    const live = (statuses: string[], extra: TimelineEntry[] = []) =>
+      present(
+        [
+          prompt,
+          work("launch", "r0", 1),
+          ...statuses.map((status, index) => agent(`a${index + 1}`, "r0", 2, status)),
+          ...extra,
+        ],
+        { run: "r0", working: true, runningRunId: RunId.make("r0") },
+      );
+    const shown = (rows: ReturnType<typeof present>) =>
+      rows.flatMap((row) =>
+        row.kind === "event"
+          ? (row.subagents ?? [row.projectedItem]).map(({ item }) => item.id as string)
+          : [],
+      );
+    expect(shown(live(["running", "completed"]))).toEqual(["agent-a1", "agent-a2"]);
+
+    const many = live([...Array.from({ length: 6 }, () => "completed"), "running", "running"]);
+    expect(shown(many)).toEqual(["a1", "a2", "a3", "a4", "a7", "a8"].map((id) => `agent-${id}`));
+    expect(many.find((row) => row.kind === "event")).toMatchObject({
+      agentDisclosure: { count: 2, expanded: false },
+    });
+
+    const steered = live(
+      ["running", "completed"],
+      [message("steer", "r0", 5, "Also the footer", "user", { inputIntent: "steer" })],
+    );
+    expect(shown(steered)).toContain("agent-a1");
+  });
+
+  it("keeps a running subagent in view when the updates around it fold", () => {
+    const entries = council(3).map((entry) =>
+      entry.id === "agent-a3" ? agent("a3", "r0", 2, "running") : entry,
+    );
+    const shown = ids(
+      present(entries.slice(0, -3), {
+        run: "r2",
+        working: true,
+        runningRunId: RunId.make("r2"),
+      }),
+    );
+    expect(shown).toContain("agent-a3");
+    expect(shown).not.toContain("agent-a1");
+
+    // Once the turn is over, only an agent the server still tracks counts as running.
+    const ended = (taskId: string) =>
+      ids(
+        present(entries.slice(0, -3), {
+          run: "r2",
+          pendingBackgroundTasks: [{ kind: "subagent", taskId }],
+        }),
+      );
+    expect(ended("a3")).toContain("agent-a3");
+    expect(ended("other")).not.toContain("agent-a3");
+  });
+
   it("starts a new answer at every message of the user", () => {
     const entries = [
       ...council(2),
