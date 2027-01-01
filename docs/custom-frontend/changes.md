@@ -11,6 +11,12 @@ top right part of the newest one.
 Don't reword a line once it is published: it would show up as new again. Add missing ones as text.
 Updates that only keep up with T3 Code don't need an entry.
 
+## January 1, 2027: See agents while they work
+
+- Subagents appear in the chat as soon as they start and finish in place. They fold with the rest when the turn ends
+- Rows in the Subagents panel highlight at once and keep their status in view. Right-click one to open it in the main view
+- Main buttons are flat, and messages not read yet have a dashed border
+
 ## January 1, 2027: Drops that always land
 
 - Images and files dropped on a chat attach every time, even while the agent is working

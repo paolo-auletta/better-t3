@@ -2983,8 +2983,12 @@ describe("linked timeline resources", () => {
         });
         expect(rows.some((row) => row.id === "b")).toBe(false);
       } else {
-        // The thread's last line names the subagents while they work.
-        expect(rows.filter((row) => row.kind === "event")).toEqual([]);
+        const agents = rows.flatMap((row) =>
+          row.kind === "event"
+            ? (row.subagents ?? [row.projectedItem]).map(({ item }) => item.id)
+            : [],
+        );
+        expect(agents).toEqual(["a", "c", "d"]);
       }
       const visibleTools = rows.flatMap((row) =>
         row.kind === "work" || row.kind === "work-live"

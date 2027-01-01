@@ -110,8 +110,8 @@ const patterns: Record<
   group: { live: [], rest: [1, 0, 0, 1, 1, 0, 1, 1, 1] },
   // Two pause bars.
   stop: { live: [], rest: [1, 0, 1, 1, 0, 1, 1, 0, 1] },
-  // A play triangle, the answer to the pause bars.
-  resume: { live: [], rest: [1, 1, 0, 1, 1, 1, 1, 1, 0] },
+  // A 3-2-1 play triangle, the answer to the pause bars. Its middle pair draws closer in render.
+  resume: { live: [], rest: [1, 1, 0, 1, 0, 1, 1, 1, 0] },
   // A check mark.
   done: { live: [], rest: [0, 0, 1, 1, 0, 1, 0, 1, 0] },
   // A cross.
@@ -135,9 +135,10 @@ const patterns: Record<
   settled: { live: [5, 3, 5, 3, 0, 3, 5, 3, 5], rest: [0, 1, 0, 1, 0, 1, 0, 1, 0] },
 };
 
+const cellCenter = (16 - 3) / 2;
 const cells = Array.from({ length: 9 }, (_, i) => ({
-  x: 2.25 + (i % 3) * 4.25,
-  y: 2.25 + Math.floor(i / 3) * 4.25,
+  x: cellCenter + ((i % 3) - 1) * 4.25,
+  y: cellCenter + (Math.floor(i / 3) - 1) * 4.25,
 }));
 
 type LivePattern = Exclude<TracePattern, "command"> | "busy";
@@ -375,7 +376,7 @@ export function TraceSignal({
             <rect
               key={`${x}-${y}`}
               x={x}
-              y={y}
+              y={pattern === "resume" && index % 3 === 1 ? (y + cellCenter) / 2 : y}
               width="3"
               height="3"
               rx="0.8"
