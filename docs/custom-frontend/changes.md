@@ -15,27 +15,18 @@ Updates that only keep up with T3 Code don't need an entry.
 
 - Subagents appear in the chat as soon as they start and finish in place. They fold with the rest when the turn ends
 - Rows in the Subagents panel highlight at once and keep their status in view. Right-click one to open it in the main view
-- Main buttons are flat, and messages not read yet have a dashed border
-
-## January 1, 2027: Drops that always land
-
 - Images and files dropped on a chat attach every time, even while the agent is working
+- Main buttons are flat, and messages not read yet have a dashed border
 - Finished replies and handoffs rest as a diamond instead of a single dot
-
-## December 31, 2026: A steadier Stash
-
-- The Stash label and count now appear together without flashing when you save a prompt
 
 ## December 31, 2026: Faster ways to compose
 
 - Browse commands with /, skills with $ and files with @ in one compact menu
 - Search stashed prompts by typing and press ⌘W on Mac to delete the highlighted prompt when search is closed
+- The Stash label and count now appear together without flashing when you save a prompt
 - Reopen or archive a settled chat on hover, or archive all loaded settled chats with one Undo
 - Tool names stay readable and brief Thinking states no longer flash by
 - On Mac, tap Right ⌘ to start or stop dictation. Change the key or turn it off in Settings → Keybindings → Composer
-
-## December 31, 2026: Your own shortcut and update schedule
-
 - On Mac, use `t3-frontend shortcut` to change or disable the switch shortcut and `t3-frontend check-interval` to set the minutes between GitHub checks. Both choices survive updates
 
 ## December 29, 2026: Running work comes first
