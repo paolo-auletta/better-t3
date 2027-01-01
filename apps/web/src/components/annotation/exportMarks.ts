@@ -1,11 +1,12 @@
 import { createCanvas, readImageColorSpace } from "~/lib/imageCanvas";
 import { encodeCanvas } from "~/lib/imageCompression";
-import { markSpec, paintSpecs, type Mark } from "./marks";
+import { loadTextFont, markSpec, paintSpecs, type Mark } from "./marks";
 
 type Size = { readonly width: number; readonly height: number };
 
 /** Paints the marks over the original pixels; `null` when the browser cannot read or draw them. */
 export async function paintOnImage(file: File, marks: ReadonlyArray<Mark>, size: Size) {
+  await loadTextFont();
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(
     () => null,
   );

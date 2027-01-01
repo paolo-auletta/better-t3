@@ -67,10 +67,12 @@ import {
   regionSpecs,
   resizeMark,
   restyleMark,
+  subscribeTextFont,
   TEXT_FLOW,
   TEXT_FONT,
   TEXT_LINE_HEIGHT,
   TEXT_WEIGHT,
+  textFontReady,
   textOutline,
   textOutlineWidth,
   type Handle,
@@ -319,6 +321,7 @@ export function AnnotationSurface({
     page?.subscribe ?? subscribeNothing,
     page?.state ?? noPage,
   );
+  useSyncExternalStore((listener) => subscribeTextFont(listener, ownerDocument), textFontReady);
   const view = pageState ?? imageSize;
   const layer = page?.layer?.element() ?? null;
   // Saving an edit changes the size, so its drawing never comes back on top of itself.

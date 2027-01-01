@@ -2,16 +2,46 @@ import {
   pictureGrid,
   union,
   type AnnotationPage,
+  type Frame,
   type PageCapture,
   type PageSpot,
   type PageState,
   type Target,
 } from "./annotationPage";
-import { PAGE_FRAME, type MarkSpec, type Point, type Rect, type Region } from "./marks";
+import {
+  loadTextFont,
+  PAGE_FRAME,
+  TEXT_FONT_FAMILY,
+  type MarkSpec,
+  type Point,
+  type Rect,
+  type Region,
+} from "./marks";
 
 type Guest = HTMLElementTagNameMap["webview"] & {
   readonly capturePage?: () => Promise<{ toDataURL: () => string }>;
 };
+
+let textFontData: Promise<string | null> | null = null;
+
+/** Labels in the page are drawn and photographed in the same font as in the app. */
+async function installTextFont(guest: Guest) {
+  textFontData ??= loadTextFont().then((bytes) => {
+    if (!bytes) return null;
+    const view = new Uint8Array(bytes);
+    let binary = "";
+    for (let index = 0; index < view.length; index += 0x8000)
+      binary += String.fromCharCode(...view.subarray(index, index + 0x8000));
+    return btoa(binary);
+  });
+  const data = await textFontData;
+  if (!data) return;
+  await guest
+    .executeJavaScript(
+      `window.__t3Annotations?.font(${JSON.stringify(TEXT_FONT_FAMILY)}, ${JSON.stringify(data)})`,
+    )
+    .catch(() => {});
+}
 
 /**
  * Runs inside the page. The marks live in the page itself, so they scroll in the same frame as what
@@ -56,9 +86,11 @@ const GUEST_SCRIPT = `(() => {
   // Counts the moves to another place in the page's own history. Rewriting the address is not one.
   let turn = 0;
   const id = crypto.getRandomValues(new Uint32Array(2)).join("-");
+  const fonts = {};
   let waiting = [];
   const held = new Map();
   let holding = null;
+  const LAYER_EVENTS = ["beforetoggle", "toggle", "fullscreenchange"];
   // "@" marks an element that sticks to the screen: marks on it follow its box, not a scroll offset.
   const idOf = (el, kind) => {
     for (const [id, area] of areas) if (area === el && id.startsWith("@") === (kind === "@")) return id;
@@ -93,13 +125,15 @@ const GUEST_SCRIPT = `(() => {
     const { overflowX, overflowY } = getComputedStyle(el);
     return overflowX !== "visible" || overflowY !== "visible";
   };
-  // An area inside another one shows only where both do.
+  // An area inside another one shows only where both do. \`size\` is its own box: contents that keep
+  // to its right or bottom edge move when it grows, even where it starts stays put.
   const frameOf = (id) => {
     const seen = { left: 0, top: 0, right: innerWidth, bottom: innerHeight, width: innerWidth, height: innerHeight };
     if (id === "page") return { x: -scrollX, y: -scrollY, ...seen, scrollX, scrollY };
     const el = areaOf(id);
     if (!el || !el.isConnected)
-      return { x: 0, y: 0, left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, scrollX: 0, scrollY: 0 };
+      return { x: 0, y: 0, left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, scrollX: 0, scrollY: 0,
+        size: [0, 0] };
     const stuck = id.startsWith("@");
     for (let at = stuck ? parent(el) : el; at; at = parent(at)) {
       if (stuck && getComputedStyle(el).position === "fixed") break;
@@ -116,9 +150,9 @@ const GUEST_SCRIPT = `(() => {
       if (getComputedStyle(at).position === "fixed") break;
     }
     const box = el.getBoundingClientRect();
-    if (stuck) return { x: box.left, y: box.top, ...seen, scrollX: 0, scrollY: 0 };
+    if (stuck) return { x: box.left, y: box.top, ...seen, scrollX: 0, scrollY: 0, size: [box.width, box.height] };
     return { x: box.left + el.clientLeft - el.scrollLeft, y: box.top + el.clientTop - el.scrollTop, ...seen,
-      scrollX: el.scrollLeft, scrollY: el.scrollTop };
+      scrollX: el.scrollLeft, scrollY: el.scrollTop, size: [el.clientWidth, el.clientHeight] };
   };
   const state = () => {
     const frames = { page: frameOf("page") };
@@ -300,6 +334,8 @@ const GUEST_SCRIPT = `(() => {
     /**
      * Draws the marks where their content is now, and watches that it stays there until \`release\`.
      * A resize observer answers after layout and before paint, so it sees what each frame shows.
+     * Anything the page puts in the top layer since, even a dialog it closes and opens again in the
+     * same place, can be above the marks, so that counts as a move too.
      */
     hold() {
       this.release();
@@ -312,13 +348,20 @@ const GUEST_SCRIPT = `(() => {
         watch.slipped ||= slipped();
         watch.frame = requestAnimationFrame(() => look.observe(root));
       });
-      const watch = { slipped: false, frame: 0, look };
+      const layered = (event) => { if (event.target !== host) watch.slipped = true; };
+      const opened = new MutationObserver(() => { watch.slipped = true; });
+      const watch = { slipped: false, frame: 0, look, layered, opened };
       holding = watch;
       look.observe(root);
+      // \`open\` is how a dialog goes in and out; popovers and full screen only tell by events.
+      opened.observe(document, { subtree: true, attributes: true, attributeFilter: ["open"] });
+      for (const type of LAYER_EVENTS) addEventListener(type, layered, true);
     },
     release() {
       if (!holding) return;
       holding.look.disconnect();
+      holding.opened.disconnect();
+      for (const type of LAYER_EVENTS) removeEventListener(type, holding.layered, true);
       cancelAnimationFrame(holding.frame);
       holding = null;
     },
@@ -345,6 +388,12 @@ const GUEST_SCRIPT = `(() => {
       new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))),
       new Promise((resolve) => setTimeout(() => resolve(false), limit)),
     ]),
+    // Bytes, not a URL: the page's own rules could refuse to load a font, and none is fetched offline.
+    font(family, data) {
+      fonts[family] ??= new FontFace(family, Uint8Array.from(atob(data), (c) => c.charCodeAt(0)))
+        .load().then((face) => { document.fonts.add(face); return true; }, () => false);
+      return fonts[family];
+    },
     // Stays ready to open again, so a drawing left for later finds the same scrolling areas.
     close() {
       this.release();
@@ -364,6 +413,7 @@ interface GuestState extends PageState {
   /** Tells one load of a page from the next. */
   readonly document: string;
   readonly address: string;
+  readonly frames: Readonly<Record<string, Frame & { readonly size?: readonly [number, number] }>>;
 }
 
 const isState = (value: unknown): value is GuestState =>
@@ -371,6 +421,9 @@ const isState = (value: unknown): value is GuestState =>
 
 const isSameView = (a: PageState, b: PageState) =>
   a.version === b.version && JSON.stringify(a.frames) === JSON.stringify(b.frames);
+
+const sizesOf = (state: GuestState, frames: ReadonlyArray<string>) =>
+  JSON.stringify(frames.map((frame) => state.frames[frame]?.size));
 
 const withoutHash = (url: string) => url.replace(/#.*$/, "");
 
@@ -478,6 +531,7 @@ export class GuestPage implements AnnotationPage {
   static async open(guest: Guest, shoot: () => Promise<Blob>): Promise<GuestPage> {
     const state = await guest.executeJavaScript(GUEST_SCRIPT);
     if (!isState(state)) throw new Error("The page cannot be annotated");
+    await installTextFont(guest);
     return new GuestPage(guest, shoot, state);
   }
 
@@ -525,6 +579,7 @@ export class GuestPage implements AnnotationPage {
     this.sent = new Map();
     void this.guest
       .executeJavaScript(GUEST_SCRIPT)
+      .then((state) => installTextFont(this.guest).then(() => state))
       .then((state) => {
         this.accept(state, true);
         if (this.disposed) return;
@@ -586,9 +641,15 @@ export class GuestPage implements AnnotationPage {
 
   /**
    * A picture of the page as it is now. What a cover hides must never be in it, so nothing is
-   * returned unless the page confirms the covers, in the same place, before and after.
+   * returned unless the page confirms the covers, in the same place, before and after, on frames
+   * still the \`sizes\` they were when the capture began: a cover stays where its frame starts.
    */
-  private async photograph(document: string, covers: ReadonlyArray<string>) {
+  private async photograph(
+    document: string,
+    covers: ReadonlyArray<string>,
+    frames: ReadonlyArray<string>,
+    sizes: string,
+  ) {
     for (let attempt = 0; attempt < MAX_SHOTS; attempt += 1) {
       let bitmap: ImageBitmap | null = null;
       try {
@@ -598,7 +659,10 @@ export class GuestPage implements AnnotationPage {
         const after = await this.confirm(document, covers);
         if (
           covers.length === 0 ||
-          (before.covered && after.covered && isSameView(before.state, after.state))
+          (before.covered &&
+            after.covered &&
+            isSameView(before.state, after.state) &&
+            sizesOf(before.state, frames) === sizes)
         ) {
           const taken = { bitmap, state: before.state };
           bitmap = null;
@@ -640,21 +704,24 @@ export class GuestPage implements AnnotationPage {
     this.capturing = true;
     const { document } = this.current;
     // Only covers are filled among what a picture shows.
-    const covers = specs.flatMap((spec) => ("path" in spec && spec.fill ? [spec.id] : []));
+    const filled = specs.filter((spec) => "path" in spec && spec.fill);
+    const covers = filled.map((spec) => spec.id);
+    const frames = [...new Set(filled.map((spec) => spec.frame))];
     let moved = false;
     try {
       // All of them, in case the page never got an earlier one.
       this.sent = new Map();
       await this.send(specs);
       const { state: start } = await this.confirm(document, covers);
+      const sizes = sizesOf(start, frames);
       const { views, left } = viewsFor(targets, start);
       const shots: Array<{ bitmap: ImageBitmap; state: PageState }> = [];
-      if (views.length === 0) shots.push(await this.photograph(document, covers));
+      if (views.length === 0) shots.push(await this.photograph(document, covers, frames, sizes));
       else cover(await this.shoot());
       for (const { frame, x, y } of views) {
         moved = true;
         await this.call(`reveal(${JSON.stringify(frame)}, ${x}, ${y})`);
-        shots.push(await this.photograph(document, covers));
+        shots.push(await this.photograph(document, covers, frames, sizes));
       }
       const isPictured = (target: T) => shots.some(({ state }) => isShown(target, state));
       return {

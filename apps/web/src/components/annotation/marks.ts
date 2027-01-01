@@ -1,5 +1,7 @@
 import type { PreviewAnnotationPoint, PreviewAnnotationRect } from "@t3tools/contracts/ipc";
 
+import handFontUrl from "~/assets/excalifont/Excalifont-Regular.woff2?url";
+
 export type Point = PreviewAnnotationPoint;
 export type Rect = PreviewAnnotationRect;
 
@@ -36,13 +38,57 @@ export type TextMark = MarkStyle & {
 export type Mark = InkMark | LineMark | BoxMark | TextMark;
 export type ShapeKind = LineMark["kind"] | BoxMark["kind"];
 
+/** Labels are handwritten, in Excalidraw's font, bundled so it also works offline and inside web pages. */
+export const TEXT_FONT_FAMILY = "T3 Excalifont";
 /** Not the system font: Apple's spaces its letters by size, so lines would break anew at each zoom. */
-export const TEXT_FONT = '"Helvetica Neue", "Segoe UI", Roboto, Arial, sans-serif';
-export const TEXT_WEIGHT = 600;
+const UI_FONT = '"Helvetica Neue", "Segoe UI", Roboto, Arial, sans-serif';
+export const TEXT_FONT = `"${TEXT_FONT_FAMILY}", ${UI_FONT}`;
+export const TEXT_WEIGHT = 400;
 export const TEXT_LINE_HEIGHT = 1.25;
 const HIGHLIGHT_OPACITY = 0.4;
 
 const textFont = (size: number) => `${TEXT_WEIGHT} ${size}px ${TEXT_FONT}`;
+const pinFont = (size: number) => `600 ${size}px ${UI_FONT}`;
+
+let handFontBytes: Promise<ArrayBuffer | null> | null = null;
+const handFonts = new WeakMap<Document, Promise<ArrayBuffer | null>>();
+let handFontLoaded = false;
+
+/**
+ * The font's bytes, once it can draw in `target`. Canvas does not wait for a font, so a picture awaits
+ * this first. `null` when it cannot be read: labels then keep the fallback font.
+ */
+export function loadTextFont(target: Document = document): Promise<ArrayBuffer | null> {
+  handFontBytes ??= fetch(handFontUrl)
+    .then((response) => (response.ok ? response.arrayBuffer() : null))
+    .catch(() => null);
+  let loading = handFonts.get(target);
+  if (!loading) {
+    loading = handFontBytes
+      .then(async (bytes) => {
+        if (!bytes) return null;
+        // A window takes only faces made by its own `FontFace`.
+        const Face = target.defaultView?.FontFace ?? FontFace;
+        target.fonts.add(await new Face(TEXT_FONT_FAMILY, bytes).load());
+        if (target === document) handFontLoaded = true;
+        return bytes;
+      })
+      .catch(() => null);
+    handFonts.set(target, loading);
+  }
+  // Labels are measured in this document, whichever one shows them.
+  return target === document ? loading : loadTextFont().then(() => loading);
+}
+
+/** For `useSyncExternalStore`: labels drawn before the font arrived are drawn again with it. */
+export function subscribeTextFont(listener: () => void, target: Document = document) {
+  let live = true;
+  void loadTextFont(target).then(() => live && listener());
+  return () => {
+    live = false;
+  };
+}
+export const textFontReady = () => handFontLoaded;
 export const textOutlineWidth = (size: number) => size / 7;
 
 /** The outline that keeps a label readable whatever is behind it. */
@@ -54,10 +100,10 @@ export function textOutline(color: string): string {
 }
 
 let measuring: CanvasRenderingContext2D | null = null;
-function measure(size: number) {
+function measure(font: string) {
   measuring ??= document.createElement("canvas").getContext("2d");
   if (measuring) {
-    measuring.font = textFont(size);
+    measuring.font = font;
     measuring.direction = "ltr";
   }
   return measuring;
@@ -139,7 +185,7 @@ const layouts = new WeakMap<TextMark, TextLayout>();
 export function layoutText(mark: TextMark): TextLayout {
   const known = layouts.get(mark);
   if (known) return known;
-  const context = measure(mark.size);
+  const context = measure(textFont(mark.size));
   const lines = mark.text
     .split("\n")
     .flatMap((text) => (text.trim() ? breakLines(text, mark) : [{ text: "", left: 0, right: 0 }]));
@@ -154,7 +200,8 @@ export function layoutText(mark: TextMark): TextLayout {
     height: lines.length * lineHeight,
     baseline: (lineHeight - ascent - descent) / 2 + ascent,
   };
-  layouts.set(mark, layout);
+  // Measured in the fallback font until the hand font draws, so measured again after.
+  if (handFontLoaded) layouts.set(mark, layout);
   return layout;
 }
 
@@ -635,7 +682,7 @@ export function markSpec(mark: Mark): MarkSpec {
       ...(mark.kind === "cover" ? { fill: true, width: 0 } : {}),
     };
   }
-  specs.set(mark, spec);
+  if (mark.kind !== "text" || handFontLoaded) specs.set(mark, spec);
   return spec;
 }
 
@@ -687,7 +734,7 @@ export function layoutPins(
   for (const [index, { frame, box }] of regions.entries()) {
     const number = index + 1;
     const size = PIN_TEXT * scale;
-    const text = measure(size)?.measureText(String(number)).width ?? size;
+    const text = measure(pinFont(size))?.measureText(String(number)).width ?? size;
     const half = Math.max(PIN_HALF * scale, text / 2 + 4 * scale);
     const right = rightOf(frame);
     const above = pinCenter(box, scale, half);
@@ -784,11 +831,11 @@ export function pinSpecs(
       lines: [
         {
           text,
-          x: center.x - (measure(size)?.measureText(text).width ?? 0) / 2,
+          x: center.x - (measure(pinFont(size))?.measureText(text).width ?? 0) / 2,
           y: center.y + size * 0.36,
         },
       ],
-      font: textFont(size),
+      font: pinFont(size),
       outline: "none",
       outlineWidth: 0,
     },

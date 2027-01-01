@@ -3,6 +3,7 @@ import { nextFileCommentId } from "../files/fileCommentAnnotations";
 import type { AnnotationPage, Target } from "./annotationPage";
 import { paintOnImage } from "./exportMarks";
 import {
+  loadTextFont,
   markBounds,
   markSpec,
   regionSpecs,
@@ -99,6 +100,7 @@ async function deliver(
   let rect: Rect;
   let where: string;
   if (page) {
+    await loadTextFont();
     const outlined = region ? regionSpecs(region, "comment", source.scale, "picture") : [];
     const shot = await page.capture<Target & { readonly mark?: Mark }>(
       [...marks.map(markSpec), ...outlined],
