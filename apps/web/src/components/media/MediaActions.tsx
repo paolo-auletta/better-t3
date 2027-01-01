@@ -21,7 +21,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ContextMenuItem, ContextMenuSource } from "@t3tools/contracts/ipc";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useMessages, msg } from "gt-react";
-import { useRef, useState, type ReactElement } from "react";
+import { useRef, useState, type DragEvent as ReactDragEvent, type ReactElement } from "react";
 
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
 import { readLocalApi } from "../../localApi";
@@ -42,6 +42,7 @@ import {
   readMediaPng,
 } from "./mediaContent";
 import { focusedClipboard } from "../../threadPopoutStore";
+import { startMediaDrag, endMediaDrag } from "../../lib/mediaDrag";
 
 export interface MediaActionSource {
   readonly kind: "image" | "video";
@@ -49,8 +50,15 @@ export interface MediaActionSource {
   readonly src: string | null;
   readonly copyImageSrc?: string;
   readonly reference?: MediaReference;
-  readonly asset?: { readonly environmentId: EnvironmentId; readonly resource: AssetResource };
+  readonly asset?: {
+    readonly environmentId: EnvironmentId;
+    readonly resource: AssetResource;
+    /** Which contents of the file these are, when the host says. */
+    readonly revision?: string | undefined;
+  };
   readonly onOpenFile?: () => void;
+  /** Opens the shared annotation surface for this media item. */
+  readonly onAnnotate?: () => void;
 }
 
 function mediaFileName(source: MediaActionSource): string {
@@ -175,12 +183,26 @@ export function MediaActions({
   showTooltip?: boolean;
 }) {
   const m = useMessages();
-  const { save, copyImage, canCopyFile, copyFile, canReadMedia, assertCanReadMedia } =
-    useMediaActions(source);
+  const {
+    save,
+    copyImage,
+    canCopyFile,
+    copyFile,
+    canReadMedia,
+    assertCanReadMedia,
+    readAttachmentFile,
+  } = useMediaActions(source);
   const [tooltipOpen, setTooltipOpen] = useState(false);
   const menuOpen = useRef(false);
   const reference = source.reference;
   const tooltip = reference?.kind === "file" ? reference.path : (reference?.url ?? source.name);
+  const onDragStart = (event: ReactDragEvent) => {
+    if (!canReadMedia || !source.src || event.currentTarget.getAttribute("role") === "alert") {
+      event.preventDefault();
+      return;
+    }
+    startMediaDrag(event.dataTransfer, mediaFileName(source), readAttachmentFile);
+  };
 
   const showMenu = async (
     target: HTMLElement,
@@ -215,6 +237,12 @@ export function MediaActions({
           label: m(msg("Open in file viewer")),
           disabled: !canReadMedia,
         });
+      if (source.onAnnotate)
+        items.push({
+          id: "annotate",
+          label: m(msg("Annotate")),
+          disabled: unavailable,
+        });
       items.push({
         id: "save",
         label: isImage ? m(msg("Save image")) : m(msg("Save video")),
@@ -243,15 +271,17 @@ export function MediaActions({
               ? m(msg("Could not copy url"))
               : action === "open-file"
                 ? m(msg("Could not open in file viewer"))
-                : action === "save"
-                  ? isImage
-                    ? m(msg("Could not save image"))
-                    : m(msg("Could not save video"))
-                  : action === "copy-image"
-                    ? m(msg("Could not copy image"))
-                    : action === "copy-video-frame"
-                      ? m(msg("Could not copy video frame"))
-                      : m(msg("Could not complete media action"));
+                : action === "annotate"
+                  ? m(msg("Could not open annotation tools"))
+                  : action === "save"
+                    ? isImage
+                      ? m(msg("Could not save image"))
+                      : m(msg("Could not save video"))
+                    : action === "copy-image"
+                      ? m(msg("Could not copy image"))
+                      : action === "copy-video-frame"
+                        ? m(msg("Could not copy video frame"))
+                        : m(msg("Could not complete media action"));
       const text =
         action === "copy-full-path" && reference?.kind === "file"
           ? reference.path
@@ -280,6 +310,9 @@ export function MediaActions({
       } else if (action === "open-file") {
         assertCanReadMedia();
         source.onOpenFile?.();
+      } else if (action === "annotate") {
+        assertCanReadMedia();
+        source.onAnnotate?.();
       } else if (action === "copy-file") {
         void copyFile();
       } else if (action === "save" || action === "copy-image" || action === "copy-video-frame") {
@@ -312,6 +345,9 @@ export function MediaActions({
     <Tooltip disabled={!showTooltip} open={tooltipOpen} onOpenChange={setTooltipOpen}>
       <TooltipTrigger
         render={children}
+        draggable={Boolean(canReadMedia && source.src)}
+        onDragEnd={endMediaDrag}
+        onDragStart={onDragStart}
         tabIndex={0}
         onContextMenu={(event) => {
           if (event.defaultPrevented) return;

@@ -19,10 +19,12 @@ import { resolveExternalWebLinkHost } from "./externalLinkContextMenu";
 import type { MediaActionSource } from "../media/MediaActions";
 import { resolveProtocolRelativeMediaUrl } from "../media/mediaContent";
 import { isHeicImageFile } from "../../lib/imageCompression";
-import type { EditedImage, ImageAnnotationTarget } from "./ImageAnnotationOverlay";
+import type { AnnotationTarget, EditedImage } from "../annotation/AnnotationSurface";
 
 export interface ExpandedImageItem {
   src: string | null;
+  /** The attachment it is, when the media source does not say. */
+  attachmentId?: string;
   name: string;
   mimeType?: string;
   type?: "video";
@@ -31,7 +33,7 @@ export interface ExpandedImageItem {
   source?: SnapShotSource;
   onCopySnapshot?: (() => Promise<void>) | undefined;
   /** Draft images can be drawn on in place; only they have bytes to replace. */
-  edit?: ImageAnnotationTarget | undefined;
+  edit?: AnnotationTarget | undefined;
   autoPlay?: boolean;
   originalUrl?: string;
   srcFragment?: string;
@@ -83,6 +85,7 @@ export async function resolveMarkdownMediaPreview(input: {
     if (assetUrl === null) {
       throw new Error(m(msg("The environment returned an invalid media URL.")));
     }
+    asset = { ...asset, revision: result.value.fileRevision };
     src = assetUrl + media.srcFragment;
   }
   return {
@@ -218,11 +221,13 @@ export function buildExpandedImagePreview(
   return {
     images: previewableImages.map((image) => ({
       src: image.src,
+      attachmentId: image.id,
       name: image.name,
       mimeType: image.mimeType,
       ...(onSaveImageEdit && image.file
         ? {
             edit: {
+              id: image.id,
               file: image.file,
               name: image.name,
               mimeType: image.mimeType,

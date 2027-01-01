@@ -31,9 +31,11 @@ test(
     );
 
     await screen.getByRole("button", "Preview sample.gif").tap();
-    await screen.getByRole("button", "Draw on image").tap();
-    const drawing = 'svg[aria-label="Draw on sample.gif"]';
+    await screen.getByRole("button", "Comment or draw").tap();
+    const drawing = '[role="application"][aria-label="Draw on sample.gif"]';
     await browser.locator(drawing).waitFor();
+    // The tools open on commenting until drawing has been chosen.
+    await browser.keyboard.press("d");
     const point = await browser.evaluate((selector) => {
       const rect = document.querySelector(selector)!.getBoundingClientRect();
       return { x: rect.x + rect.width / 3, y: rect.y + rect.height / 2 };
@@ -43,22 +45,18 @@ test(
       screen.getByRole("button", label),
     );
     await browser.mouse.down();
-    const enabledAtStrokeStart = await Promise.all(navigation.map((button) => button.isEnabled()));
+    for (const button of navigation) await expect(button).not.toBeVisible();
     await browser.mouse.move(point.x + 20, point.y);
     await browser.locator(`${drawing} path[d]`).first().waitFor({ state: "attached" });
     await browser.keyboard.press("ArrowRight");
     await browser.mouse.up();
 
     await app.screenshot("first-stroke-during-gallery-navigation");
+    await browser.locator(`${drawing} path[d]`).first().waitFor({ state: "attached" });
+    await screen.getByRole("button", "Undo", { exact: false }).tap();
+    await screen.getByRole("button", "Done", { exact: true }).tap();
     const caption = screen.getByText(/^(sample|other)\.gif \([12]\/2\)$/, { exact: true });
     expect(await caption.textContent()).toBe("sample.gif (1/2)");
-    expect(enabledAtStrokeStart).toEqual([false, false]);
-    await browser.locator(`${drawing} > path[d]`).first().waitFor({ state: "attached" });
-
-    await screen.getByRole("button", "Undo", { exact: true }).tap();
-    await browser.mouse.move(point.x, point.y);
-    await browser.mouse.down();
-    await browser.mouse.up();
     for (const button of navigation) await expect(button).toBeEnabled();
     await browser.keyboard.press("ArrowLeft");
     expect(await caption.textContent()).toBe("other.gif (2/2)");

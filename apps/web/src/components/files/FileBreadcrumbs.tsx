@@ -3,8 +3,9 @@ import { Spinner } from "~/components/ui/spinner";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { projectEntryPath, projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
 import { ArrowLeftIcon, ChevronRightIcon } from "lucide-react";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { useState } from "react";
+import { type MouseEvent, type ReactNode, useState } from "react";
 
 import { PierreEntryIcon } from "~/components/chat/PierreEntryIcon";
 import {
@@ -17,7 +18,11 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "~/components/ui/menu";
+import { contextMenuSourceOf, openContextMenuFromKeyboard } from "~/contextMenuSource";
+import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { useTheme } from "~/hooks/useTheme";
+import { readLocalApi } from "~/localApi";
+import { toastManager } from "~/components/ui/toast";
 import { cn } from "~/lib/utils";
 import { isHostPath } from "@t3tools/shared/path";
 
@@ -45,6 +50,96 @@ interface FileBreadcrumbsProps {
   /** Deepest visible path, including descendants retained after navigating up. */
   readonly trail: string;
   readonly workspaceMutationId: string | null;
+  /** Copy path for the current crumb's context menu. */
+  readonly currentAbsolutePath?: string | null;
+  /** Copy contents for the current crumb's context menu. */
+  readonly onCopyContents?: (() => void) | null;
+  /** Add to chat for the current crumb's context menu. */
+  readonly onAddToChat?: (() => void) | undefined;
+}
+
+export interface CurrentFileMenuProps {
+  readonly copyPath: string | null;
+  readonly onCopyContents: (() => void) | null;
+  /** Defaults to "Copy contents". */
+  readonly copyContentsLabel?: string;
+  readonly onAddToChat?: (() => void) | undefined;
+  readonly className?: string;
+  readonly children: ReactNode;
+}
+
+/** The current file's name, whose context menu (also Shift+F10) copies it or adds it to the chat. */
+export function CurrentFileMenu(props: CurrentFileMenuProps) {
+  const gt = useGT();
+  const messages = useMessages();
+  const { copyPath, onCopyContents, onAddToChat } = props;
+  if (copyPath === null && onCopyContents === null && !onAddToChat) {
+    return (
+      <span aria-current="page" className={props.className}>
+        {props.children}
+      </span>
+    );
+  }
+  const show = async (position: { x: number; y: number }, source: "mouse" | "keyboard") => {
+    const api = readLocalApi();
+    if (!api) return;
+    const clicked = await api.contextMenu.show(
+      [
+        ...(copyPath === null ? [] : [{ id: "copy-path" as const, label: gt`Copy path` }]),
+        ...(onCopyContents === null
+          ? []
+          : [
+              {
+                id: "copy-contents" as const,
+                label: props.copyContentsLabel ?? gt`Copy contents`,
+              },
+            ]),
+        ...(onAddToChat ? [{ id: "add-to-chat" as const, label: gt`Add to chat` }] : []),
+      ],
+      position,
+      source,
+    );
+    if (clicked === "copy-contents") onCopyContents?.();
+    if (clicked === "add-to-chat") onAddToChat?.();
+    if (clicked !== "copy-path" || copyPath === null) return;
+    try {
+      await writeTextToClipboard(copyPath);
+    } catch (error) {
+      toastManager.add({
+        type: "error",
+        title: gt`Failed to copy path`,
+        description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
+      });
+    }
+  };
+  const open = (event: MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    const source = contextMenuSourceOf(event);
+    const bounds = event.currentTarget.getBoundingClientRect();
+    void show(
+      source === "keyboard" || event.type === "click"
+        ? { x: bounds.left, y: bounds.bottom }
+        : { x: event.clientX, y: event.clientY },
+      source,
+    );
+  };
+  return (
+    <button
+      type="button"
+      aria-current="page"
+      aria-haspopup="menu"
+      data-current-file-menu
+      className={cn(
+        "relative block cursor-pointer rounded-sm text-left outline-none pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-3 hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+        props.className,
+      )}
+      onClick={open}
+      onContextMenu={open}
+      onKeyDown={openContextMenuFromKeyboard}
+    >
+      {props.children}
+    </button>
+  );
 }
 
 function pathLabel(path: string, projectName: string): string {
@@ -330,14 +425,18 @@ export function FileBreadcrumbs(props: FileBreadcrumbsProps) {
               data-current-file-crumb={current}
             >
               {current ? (
-                <span aria-current="page">
+                <CurrentFileMenu
+                  copyPath={props.currentAbsolutePath ?? null}
+                  onCopyContents={props.onCopyContents ?? null}
+                  onAddToChat={props.onAddToChat}
+                >
                   <BreadcrumbLabel
                     current
                     dir={crumb.path ? "ltr" : "auto"}
                     label={crumb.label}
                     pathLabel={crumb.path || props.projectName}
                   />
-                </span>
+                </CurrentFileMenu>
               ) : hostPath && !isListableHostFolder(crumb.path) ? (
                 <BreadcrumbLabel dir="ltr" label={crumb.label} pathLabel={crumb.path} />
               ) : (

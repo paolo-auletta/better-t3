@@ -297,6 +297,63 @@ describe("PreviewView", () => {
       </ComposerHandleContext>,
     );
 
+  it("edits the browser in place without capturing on entry", async () => {
+    setup();
+    savedCapture("recording");
+    await using _screen = await renderWithComposer({});
+    mocks.captureScreenshot.mockClear();
+    const panel = document.querySelector<HTMLElement>("[data-preview-view]")!;
+    panel.style.height = "540px";
+    panel.style.width = "390px";
+    const host = document.createElement("div");
+    host.style.cssText = "position:relative;width:390px;height:500px;flex:none";
+    const guest = document.createElement("webview");
+    guest.dataset.previewTab = TEST_RUNTIME_TAB_ID;
+    // A frame stands in for the guest page, so the injected script really runs.
+    const frame = document.createElement("iframe");
+    frame.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0";
+    frame.srcdoc =
+      '<body style="margin:0"><button style="margin:300px 0 2000px 40px">Buy</button></body>';
+    host.append(frame);
+    guest.executeJavaScript = (async (script: string) =>
+      (frame.contentWindow as typeof window).eval(script)) as typeof guest.executeJavaScript;
+    host.append(guest);
+    panel.append(host);
+    await vi.waitFor(() => expect(frame.contentDocument?.querySelector("button")).not.toBeNull());
+    await expect.element(page.getByRole("button", { name: "Add to chat" })).not.toBeInTheDocument();
+    await userEvent.click(page.getByRole("button", { name: "Comment or draw" }));
+    const surface = page.getByRole("application", { name: /^Draw on/ });
+    await expect.element(surface).toHaveFocus();
+    // A click comments on the element under it, and the region follows the page as it scrolls.
+    await userEvent.click(surface, { position: { x: 50, y: 310 } });
+    await expect.element(page.getByRole("textbox", { name: "Region comment" })).toBeVisible();
+    const region = surface.element().querySelector<HTMLElement>(".outline-transparent")!;
+    const before = region.getBoundingClientRect();
+    expect(before.height).toBeLessThan(40);
+    surface
+      .element()
+      .dispatchEvent(new WheelEvent("wheel", { deltaY: 200, bubbles: true, cancelable: true }));
+    await vi.waitFor(() =>
+      expect(region.getBoundingClientRect().top).toBeCloseTo(before.top - 200, 0),
+    );
+    expect(frame.contentWindow!.scrollY).toBe(200);
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(page.getByRole("button", { name: "Pen (D)" }));
+    // A recording goes on while drawing, so its only Stop has to stay within reach.
+    const stop = page.getByRole("button", { name: "Stop recording" });
+    (page.getByRole("button", { name: "Done" }).element() as HTMLElement).focus();
+    await userEvent.keyboard("{Tab}");
+    await expect.element(stop).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(mocks.stopBrowserRecording).toHaveBeenCalledExactlyOnceWith(TEST_RUNTIME_TAB_ID);
+    await expect.element(surface).toBeVisible();
+    expect(mocks.pickElement).not.toHaveBeenCalled();
+    await expect
+      .element(page.getByRole("dialog", { name: "Expanded image preview" }))
+      .not.toBeInTheDocument();
+    expect(mocks.captureScreenshot).not.toHaveBeenCalled();
+  });
+
   it.each([
     { kind: "screenshot", capture: "Capture screenshot", saved: "Screenshot saved" },
   ] as const)("stages a saved $kind in its chat from Attach to chat", async (capture) => {
@@ -305,7 +362,8 @@ describe("PreviewView", () => {
     const attachFilesToThread = vi.fn(async (_threadRef: unknown, _files: File[]) => true);
     const attachmentLimitFor = vi.fn(() => ({ maxBytes: 1024, indirectRoute: null }));
     await using _screen = await renderWithComposer({ attachFilesToThread, attachmentLimitFor });
-    await userEvent.click(page.getByRole("button", { name: capture.capture }));
+    await userEvent.click(page.getByRole("button", { name: "Preview menu" }));
+    await userEvent.click(page.getByRole("menuitem", { name: capture.capture }));
     await expect.element(page.getByText(capture.saved)).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Copy path" })).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Copy image" })).not.toBeInTheDocument();
@@ -329,20 +387,56 @@ describe("PreviewView", () => {
     expect(mocks.readArtifact).toHaveBeenCalledOnce();
   });
 
+  it("opens a forwarded markup shortcut only in the panel showing its tab", async () => {
+    setup();
+    let menuListener: ((action: string, sourceTabId?: string) => void) | undefined;
+    window.desktopBridge = {
+      getWindowZoomFactor: () => 1,
+      onMenuAction: (listener: typeof menuListener) => {
+        menuListener = listener;
+        return () => {};
+      },
+    } as unknown as NonNullable<typeof window.desktopBridge>;
+    await using stack = new AsyncDisposableStack();
+    stack.defer(() => {
+      delete window.desktopBridge;
+    });
+    stack.use(await renderWithComposer({}));
+    const host = document.createElement("div");
+    const guest = document.createElement("webview");
+    guest.dataset.previewTab = TEST_RUNTIME_TAB_ID;
+    const frame = document.createElement("iframe");
+    host.append(frame, guest);
+    guest.executeJavaScript = (async (script: string) =>
+      (frame.contentWindow as typeof window).eval(script)) as typeof guest.executeJavaScript;
+    document.querySelector<HTMLElement>("[data-preview-view]")!.append(host);
+    const surface = page.getByRole("application", { name: /^Draw on/ });
+
+    // Had either untargeted draw opened, the later comment would find markup already open.
+    menuListener!("preview.markupDraw", "another-panel-tab");
+    menuListener!("preview.markupDraw");
+    menuListener!("preview.markupComment", TEST_RUNTIME_TAB_ID);
+    await expect.element(surface).toBeVisible();
+    await expect
+      .element(page.getByRole("button", { name: /^Comment/ }))
+      .toHaveAttribute("aria-pressed", "true");
+  });
+
   it("disables Float preview over chat on an idle server tab until a page loads", async () => {
     setup();
     mocks.idleServerTab = true;
     await using screen = await render(view());
+    await userEvent.click(page.getByRole("button", { name: "Preview menu" }));
     await expect
-      .element(page.getByRole("button", { name: "Float preview over chat" }))
-      .toBeDisabled();
+      .element(page.getByRole("menuitem", { name: "Float preview over chat" }))
+      .toHaveAttribute("aria-disabled", "true");
 
     mocks.idleServerTab = false;
     mocks.streamedServerTab = true;
     await screen.rerender(view());
     await expect
-      .element(page.getByRole("button", { name: "Float preview over chat" }))
-      .toBeEnabled();
+      .element(page.getByRole("menuitem", { name: "Float preview over chat" }))
+      .not.toHaveAttribute("aria-disabled", "true");
   });
 
   it("keeps Stop recording enabled when the recorded page fails", async () => {

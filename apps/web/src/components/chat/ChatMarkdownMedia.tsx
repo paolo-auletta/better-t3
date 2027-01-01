@@ -302,6 +302,7 @@ export function ChatMarkdownImage(props: {
           data-markdown-copy={props.copyMarkdown}
           decoding="async"
           loading="lazy"
+          draggable
           className={cn(
             CHAT_MARKDOWN_IMAGE_SIZE_CLASS_NAME,
             props.className,
@@ -446,6 +447,7 @@ export function assetMediaActionsSource(input: {
   readonly kind: "image" | "video";
   readonly name: string;
   readonly src: string | null;
+  readonly revision?: string | undefined;
   readonly workspaceRoot?: string | undefined;
   readonly originalUrl?: string | undefined;
   readonly downloadable?: boolean | undefined;
@@ -471,7 +473,7 @@ export function assetMediaActionsSource(input: {
     src: input.src,
     ...(input.downloadable === false || input.pending
       ? {}
-      : { asset: { environmentId, resource } }),
+      : { asset: { environmentId, resource, revision: input.revision } }),
     ...(reference ? { reference } : {}),
     ...(relativePath &&
     !input.pending &&
@@ -568,6 +570,7 @@ export const ChatMarkdownAssetImage = memo(function ChatMarkdownAssetImage(props
     kind: props.kind ?? "image",
     name: props.alt || (props.kind ?? "image"),
     src,
+    revision: assetUrl._tag === "Success" ? assetUrl.fileRevision : undefined,
     workspaceRoot: props.workspaceRoot,
     originalUrl: props.originalUrl,
     downloadable: fallbackSrc === undefined,

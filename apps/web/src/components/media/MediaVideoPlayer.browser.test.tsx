@@ -84,6 +84,17 @@ describe("MediaVideoPlayer", () => {
     await expectVideoSrc(screen, "/asset/changed/clip.mp4");
   });
 
+  it("keeps playing when playback re-renders the player", async () => {
+    using _observer = stubGlobal("IntersectionObserver", HiddenIntersectionObserver);
+    await using screen = await render(<MediaVideoPlayer src="/clip.mp4" label="clip" />);
+    const video = screen.getByLabelText("clip").element() as HTMLVideoElement;
+    using pause = vi.spyOn(video, "pause");
+    await act(() => {
+      video.dispatchEvent(new Event("play"));
+    });
+    expect(pause).not.toHaveBeenCalled();
+  });
+
   it("pauses a picture-in-picture video only once nothing shows it", async () => {
     using _observer = stubGlobal("IntersectionObserver", HiddenIntersectionObserver);
     await using screen = await render(<MediaVideoPlayer src="/clip.mp4" label="clip" />);

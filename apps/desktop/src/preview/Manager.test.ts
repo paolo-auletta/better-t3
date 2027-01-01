@@ -888,6 +888,23 @@ describe("PreviewManager", () => {
         expect(send).toHaveBeenLastCalledWith("desktop:menu-action", "thread.copyReference");
         expect(focus.mock.invocationCallOrder[0]).toBeLessThan(send.mock.invocationCallOrder[0]!);
         send.mockClear();
+        focus.mockClear();
+        // Markup opens over the page, so the host must take keyboard focus back from the guest.
+        yield* manager.setForwardedShortcuts([
+          { command: "preview.markupComment", shortcut: parseKeybindingShortcut("mod+alt+c")! },
+        ]);
+        beforeInput(
+          { preventDefault } as never,
+          { ...key, key: "ç", code: "KeyC", alt: true, shift: false } as never,
+        );
+        expect(focus).toHaveBeenCalledOnce();
+        expect(send).toHaveBeenLastCalledWith(
+          "desktop:menu-action",
+          "preview.markupComment",
+          "tab_older",
+        );
+        expect(focus.mock.invocationCallOrder[0]).toBeLessThan(send.mock.invocationCallOrder[0]!);
+        send.mockClear();
         yield* manager.setForwardedShortcuts([{ command: "view.reopenClosed", shortcut }]);
 
         Object.assign(newer.webContents, { focusedFrame: null });

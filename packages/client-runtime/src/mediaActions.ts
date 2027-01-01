@@ -14,4 +14,5 @@ export type MediaActionId =
   | "save-to-library"
   | "copy-image"
   | "copy-video-frame"
-  | "copy-file";
+  | "copy-file"
+  | "annotate";

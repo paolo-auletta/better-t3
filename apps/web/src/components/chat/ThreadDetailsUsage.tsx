@@ -120,6 +120,7 @@ export function ThreadDetailsUsage({
 }) {
   const gt = useGT();
   const m = useMessages();
+  const limitLabelMeasure = [gt`Session`, gt`Weekly`] as const;
   const providers = resolveProvidersForCwd(
     useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS,
     cwd,
@@ -219,7 +220,7 @@ export function ThreadDetailsUsage({
           const overflow = (weekly ? weeklyLimits : limits).length - summary.length;
           const limitRows = limits.flatMap(({ key, reading }) => {
             const { weeklyMembers } = reading;
-            const props = { now, showUsed, accountLabel };
+            const props = { now, showUsed, accountLabel, labelMeasure: limitLabelMeasure };
             if (!weeklyMembers) {
               return <LimitRow key={key} {...props} reading={reading} />;
             }
@@ -538,12 +539,14 @@ function LimitRow({
   now,
   accountLabel,
   showUsed,
+  labelMeasure,
 }: {
   readonly reading: ReturnType<typeof limitReading>;
   readonly member?: LimitPoolMember;
   readonly now: number;
   readonly accountLabel: string | undefined;
   readonly showUsed: boolean;
+  readonly labelMeasure: readonly [string, string];
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -591,6 +594,7 @@ function LimitRow({
     <UsageRow
       icon={LIMIT_ICON[window.kind]}
       label={window.label}
+      labelMeasure={labelMeasure}
       labelAddon={
         chip ? (
           <AccountChip email={chip} />
@@ -628,6 +632,7 @@ function LimitRow({
 export function UsageRow({
   icon: Icon,
   label,
+  labelMeasure,
   labelAddon = null,
   fill = null,
   tone,
@@ -642,6 +647,8 @@ export function UsageRow({
 }: {
   readonly icon: LucideIcon;
   readonly label: string;
+  /** Invisible grid siblings keep limit labels as wide as the widest standard window. */
+  readonly labelMeasure?: readonly [string, string];
   /** Shown after the label, such as the account a limit belongs to. */
   readonly labelAddon?: ReactNode;
   /** Bar fill from 0 to 100. Null leaves the bar out. */
@@ -689,7 +696,17 @@ export function UsageRow({
             fill === null ? "col-span-2" : "min-w-[4em]",
           )}
         >
-          <span className="truncate">{label}</span>
+          {labelMeasure ? (
+            <span className="relative min-w-0 shrink-0" aria-hidden>
+              <span className="invisible grid">
+                <span className="col-start-1 row-start-1 whitespace-nowrap">{labelMeasure[0]}</span>
+                <span className="col-start-1 row-start-1 whitespace-nowrap">{labelMeasure[1]}</span>
+              </span>
+              <span className="absolute inset-0 min-w-0 truncate">{label}</span>
+            </span>
+          ) : (
+            <span className="truncate">{label}</span>
+          )}
           {labelAddon}
         </span>
         {fill === null ? null : (

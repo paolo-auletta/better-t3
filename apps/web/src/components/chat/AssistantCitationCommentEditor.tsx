@@ -56,6 +56,7 @@ export function AssistantCitationCommentEditor({
   onSubmit,
   onSubmitAndSend,
   onCancel,
+  onRemove,
   onDraftChange,
   onVoiceSetupOpenChange,
   editorRef,
@@ -73,6 +74,8 @@ export function AssistantCitationCommentEditor({
   onSubmit: (comment: string) => boolean;
   onSubmitAndSend?: (comment: string) => boolean;
   onCancel: () => void;
+  /** Offers to delete a comment that was saved before. */
+  onRemove?: (() => void) | undefined;
   onDraftChange?: (comment: string) => void;
   onVoiceSetupOpenChange?: (open: boolean) => void;
   editorRef?: Ref<AssistantCitationCommentEditorHandle>;
@@ -270,6 +273,16 @@ export function AssistantCitationCommentEditor({
             <T>Cancel</T>
           </Button>
         )}
+        {onRemove && !confirmingDiscard ? (
+          <Button
+            variant="ghost-muted"
+            size="xs"
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={onRemove}
+          >
+            <T>Delete</T>
+          </Button>
+        ) : null}
         {speech.draftHadText &&
         (speech.state.phase === "recording" || speech.state.phase === "transcribing") ? (
           <ComposerDictationLevel

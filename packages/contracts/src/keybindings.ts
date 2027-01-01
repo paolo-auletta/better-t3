@@ -181,7 +181,11 @@ export const KeybindingShortcut = Schema.Struct({
 export type KeybindingShortcut = typeof KeybindingShortcut.Type;
 
 export const PreviewForwardedShortcut = Schema.Struct({
-  command: KeybindingCommand,
+  // Device-local markup shortcuts are forwarded by the shell but never sent to the server.
+  command: Schema.Union([
+    KeybindingCommand,
+    Schema.Literals(["preview.markupComment", "preview.markupDraw"]),
+  ]),
   shortcut: KeybindingShortcut,
 });
 export type PreviewForwardedShortcut = typeof PreviewForwardedShortcut.Type;

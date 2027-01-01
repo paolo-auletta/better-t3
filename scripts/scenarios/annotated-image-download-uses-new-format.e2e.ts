@@ -33,9 +33,11 @@ test(
     );
 
     await screen.getByRole("button", "Preview sample.gif").tap();
-    await screen.getByRole("button", "Draw on image").tap();
-    const drawing = 'svg[aria-label="Draw on sample.gif"]';
+    await screen.getByRole("button", "Comment or draw").tap();
+    const drawing = '[role="application"][aria-label="Draw on sample.gif"]';
     await browser.locator(drawing).waitFor();
+    // The tools open on commenting until drawing has been chosen.
+    await browser.keyboard.press("d");
     const point = await browser.evaluate((selector) => {
       const rect = document.querySelector(selector)!.getBoundingClientRect();
       return { x: rect.x + rect.width / 3, y: rect.y + rect.height / 2 };

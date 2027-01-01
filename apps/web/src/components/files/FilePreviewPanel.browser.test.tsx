@@ -137,7 +137,18 @@ vi.mock(import("~/browser/openFileInPreview"), async (original) => {
 vi.mock(import("./OfficeFilePreview"), () => ({
   OfficeFilePreview: ({ src }: { src: string }) => <div data-testid="office-preview">{src}</div>,
 }));
-vi.mock(import("./FileBreadcrumbs"), () => ({ FileBreadcrumbs: () => <></> }));
+vi.mock(import("./FileBreadcrumbs"), () => ({
+  // Stands in for the current crumb's menu so tests can reach what the panel hands it.
+  FileBreadcrumbs: ({ currentAbsolutePath, onCopyContents }) =>
+    onCopyContents ? (
+      <button type="button" data-current-file-menu={currentAbsolutePath} onClick={onCopyContents}>
+        Current file menu
+      </button>
+    ) : (
+      <></>
+    ),
+  CurrentFileMenu: ({ children }) => <span>{children}</span>,
+}));
 vi.mock(import("./FileBrowserPanel"), () => ({
   default: ({
     onRefreshSelectedFile,
@@ -1060,6 +1071,25 @@ describe("workspace browser preview refresh", () => {
   });
 });
 
+describe("current file menu", () => {
+  it("hands whole-file copy and the path to the file name instead of a header button", async () => {
+    using _settings = setup();
+    state.file = {
+      relativePath: "notes.txt",
+      contents: "hello\n",
+      byteLength: 6,
+      truncated: false,
+    };
+    await using screen = await render(filePreview("notes.txt"));
+    using write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    const menu = screen.getByRole("button", { name: "Current file menu" });
+    await expect.element(menu).toHaveAttribute("data-current-file-menu", "/workspace/notes.txt");
+    expect(screen.getByRole("button", { name: "Copy contents" }).query()).toBeNull();
+    await userEvent.click(menu);
+    await vi.waitFor(() => expect(write).toHaveBeenCalledWith("hello\n"));
+  });
+});
+
 describe("rendered Markdown select all", () => {
   it("copies the whole chunked file with its own line endings", async () => {
     using _settings = setup();
@@ -1794,15 +1824,16 @@ it.each(["chart.png", "page.html", "report.pdf"])(
     await vi.waitFor(() => expect(surface()?.getBoundingClientRect().width).toBeGreaterThan(100), {
       timeout: 10000,
     });
+    let expectedWidth = 80;
     for (let attempt = 0; attempt < (pdf ? 5 : 1); attempt++) {
       if (pdf) await userEvent.keyboard("{ControlOrMeta>}{Alt>}c{/Alt}{/ControlOrMeta}");
-      else await userEvent.click(screen.getByRole("button", { name: /Comment on a region/ }));
+      else await userEvent.click(screen.getByRole("button", { name: "Comment or draw" }));
       const r = surface()!.getBoundingClientRect();
+      // Pictures show the image, or the whole PDF page at twice its size, however small it is here.
+      if (!html) expectedWidth = Math.round((80 * (pdf ? 2 * 612 : 300)) / r.width);
       const frame = window.frameElement?.getBoundingClientRect();
       const client = cdp();
-      expect(document.elementFromPoint(r.left + 10, r.top + 10)?.className).toContain(
-        "cursor-crosshair",
-      );
+      expect(document.elementFromPoint(r.left + 10, r.top + 10)?.role).toBe("application");
       await client.send("Input.dispatchMouseEvent", {
         type: "mousePressed",
         x: (frame?.left ?? 0) + r.left + 10,
@@ -1834,8 +1865,8 @@ it.each(["chart.png", "page.html", "report.pdf"])(
       const note = draft?.previewAnnotations.at(-1);
       expect(note?.comment).toContain("Change this label");
       expect(note?.pageUrl).toContain(path);
-      expect(note?.regions[0]?.rect.width).toBeCloseTo(80);
-      if (pdf) expect(note?.comment).toContain("Page 1");
+      expect(note?.regions[0]?.rect.width).toBeCloseTo(expectedWidth);
+      if (pdf) expect(note?.comment).toContain("page 1 of");
       if (html) {
         expect(note?.screenshot).toBeNull();
         expect(note?.comment).toContain("viewport");
@@ -1910,9 +1941,9 @@ it("marks a region with the keyboard alone and returns focus when cancelled", as
       ),
     { timeout: 10000 },
   );
-  const opener = screen.getByRole("button", { name: /Comment on a region/ });
+  const opener = screen.getByRole("button", { name: "Comment or draw" });
   await userEvent.click(opener);
-  const surface = page.getByRole("application", { name: "Select a region to comment on" });
+  const surface = page.getByRole("application", { name: "Draw on chart.png" });
   await expect.element(surface).toHaveFocus();
   await userEvent.keyboard("{Escape}");
   await expect.element(opener).toHaveFocus();

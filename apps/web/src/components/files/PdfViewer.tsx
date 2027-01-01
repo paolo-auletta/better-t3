@@ -8,7 +8,6 @@ import {
   useState,
   type CSSProperties,
   type MouseEvent,
-  type ReactNode,
 } from "react";
 import { PasswordResponses, TextLayer, type PDFDocumentProxy } from "pdfjs-dist";
 import { useMessages, msg, useGT, plural, part } from "gt-react";
@@ -32,6 +31,7 @@ import { readBoundedDocument } from "./readBoundedDocument";
 import { previewErrorText } from "./previewFailureMessages";
 import { previewDownloadFailure, type PreviewFailure } from "./previewFailure";
 import { openPdf } from "./pdfDocument";
+import { PdfPage as PdfAnnotationPage } from "./pdfPage";
 import {
   currentPdfPage,
   foldPdfPageText,
@@ -280,7 +280,6 @@ export default function PdfViewer(props: {
   initialView?: PdfViewState;
   onViewChange?: (view: PdfViewState) => void;
   onOpenLink?: (url: string, event: MouseEvent) => void;
-  actions?: ReactNode;
 }) {
   const m = useMessages();
   const readMessages = useEffectEvent(() => m);
@@ -354,6 +353,9 @@ export default function PdfViewer(props: {
     width: number;
     time: number;
   } | null>(null);
+  const [annotation] = useState(() => new PdfAnnotationPage());
+  const markLayer = useRef<HTMLDivElement>(null);
+  const markHost = useRef<HTMLDivElement>(null);
   const initialPage = initialView.page;
   const ready = pdf !== null && error === null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Focus the Find input once it mounts.
@@ -671,6 +673,30 @@ export default function PdfViewer(props: {
     } else if (resized) node.scrollTo({ top: scrollTop });
     saveView(node, anchor !== null);
   });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands the measured layout to the drawing tools, which live in the panel around this viewer
+  useLayoutEffect(() => {
+    annotation.place(
+      ready && root.current && scroll.current && markLayer.current && markHost.current
+        ? {
+            pdf,
+            src,
+            root: root.current,
+            scroll: scroll.current,
+            layer: markLayer.current,
+            host: markHost.current,
+            viewport,
+            scale,
+            width,
+            left: pageLeft(width),
+            offsets,
+            ratios,
+            current,
+          }
+        : null,
+    );
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- lets the panel find the document it shows from its DOM node
+  useLayoutEffect(() => (root.current ? annotation.attach(root.current) : undefined), [annotation]);
   const firstMatch = matches[0];
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Scroll to the first asynchronous search result after its measured page offsets have committed.
   useLayoutEffect(() => {
@@ -752,6 +778,7 @@ export default function PdfViewer(props: {
   return (
     <div
       ref={root}
+      data-pdf-viewer
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       onKeyDown={(event) => {
         if (
@@ -829,7 +856,6 @@ export default function PdfViewer(props: {
           >
             <PlusIcon className="size-3.5" />
           </FileSurfaceAction>
-          {props.actions}
         </div>
       ) : null}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
@@ -919,7 +945,6 @@ export default function PdfViewer(props: {
           {error ? (
             <FileSurfaceFailure
               message={error}
-              actions={showLoadAnyway ? undefined : props.actions}
               onRetry={downloadTooLarge ? undefined : retry}
               downloadSize={{ src, sizeBytes: downloadTooLarge?.sizeBytes }}
               onLoadAnyway={showLoadAnyway ? loadLargePdf : undefined}
@@ -969,9 +994,15 @@ export default function PdfViewer(props: {
                   />
                 </div>
               ))}
+              <div ref={markLayer} className="pointer-events-none absolute inset-0 overflow-clip" />
             </div>
           )}
         </div>
+        <div
+          ref={markHost}
+          className="absolute top-0 left-0 empty:hidden"
+          style={{ width: viewport.width, height: viewport.height }}
+        />
       </div>
     </div>
   );

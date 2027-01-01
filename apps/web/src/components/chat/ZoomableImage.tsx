@@ -52,8 +52,9 @@ function subscribeViewerSize(view: Window, onChange: () => void) {
 /** The shown image's natural size, for an overlay drawn in its pixel space. */
 export const ZoomableImageNaturalSize = createContext({ width: 0, height: 0 });
 
+export const ZoomMarkupToolbar = createContext<HTMLElement | null>(null);
+
 export interface ZoomableImageHandle {
-  rememberPan: () => void;
   pan: (key: string) => boolean;
 }
 
@@ -69,13 +70,12 @@ export function ZoomableImage({
   name: string;
   mimeType?: string | undefined;
   onError: () => void;
-  /** Covers the image at its fitted size; zoom and pan are off while it is shown. */
+  /** Shares the scaled image bounds and scroll position. */
   overlay?: ReactNode;
   ref?: Ref<ZoomableImageHandle>;
 }) {
   const gt = useGT();
   const viewportRef = useRef<HTMLDivElement>(null);
-  const savedPan = useRef<ScrollToOptions | null>(null);
   const [mounted, setMounted] = useState(false);
   const [naturalSize, setNaturalSize] = useState({ width: 0, height: 0 });
   const view = useOwnerWindow();
@@ -84,7 +84,8 @@ export function ZoomableImage({
     () => getViewerSize(view),
   );
   const [zoomState, setZoom] = useState(1);
-  const zoom = overlay ? 1 : zoomState;
+  const zoom = zoomState;
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   // A resized viewer refits the image.
   const [zoomViewerSize, setZoomViewerSize] = useState(viewerSize);
   if (zoomViewerSize !== viewerSize) {
@@ -119,12 +120,6 @@ export function ZoomableImage({
   useImperativeHandle(
     ref,
     () => ({
-      rememberPan() {
-        const viewport = viewportRef.current;
-        if (viewport && zoom > 1) {
-          savedPan.current = { left: viewport.scrollLeft, top: viewport.scrollTop };
-        }
-      },
       pan(key) {
         const viewport = viewportRef.current;
         if (!viewport || zoom <= 1) return false;
@@ -159,7 +154,7 @@ export function ZoomableImage({
   const changeZoom = (next: number, point?: { x: number; y: number }) => {
     const viewport = viewportRef.current;
     const clamped = Math.min(MAX_ZOOM, Math.max(1, next));
-    if (!viewport || overlay || zoom === clamped) return;
+    if (!viewport || zoom === clamped) return;
     const bounds = viewport.getBoundingClientRect();
     const x = point ? point.x - bounds.left : viewport.clientWidth / 2;
     const y = point ? point.y - bounds.top : viewport.clientHeight / 2;
@@ -177,11 +172,6 @@ export function ZoomableImage({
   const attachViewport = (viewport: HTMLDivElement) => {
     viewportRef.current = viewport;
     setMounted(true);
-    // Drawing temporarily fits the image, which resets both scroll offsets.
-    if (!overlay && savedPan.current) {
-      viewport.scrollTo(savedPan.current);
-      savedPan.current = null;
-    }
     // Trackpad pinch arrives as a ctrlKey wheel; plain wheels pan through native overflow scrolling.
     // React's onWheel is passive and cannot stop the browser's own page zoom.
     const wheel = (event: WheelEvent) => {
@@ -219,11 +209,11 @@ export function ZoomableImage({
         }}
         onClick={(event) => {
           // Pointer capture emits a click after dragging; preserve zoom.
-          if (suppressClickRef.current || event.detail > 1) return;
+          if (overlay || suppressClickRef.current || event.detail > 1) return;
           changeZoom(zoom > 1 ? 1 : 2, { x: event.clientX, y: event.clientY });
         }}
         onKeyDown={(event) => {
-          if (event.ctrlKey || event.metaKey || event.altKey) return;
+          if (overlay || event.ctrlKey || event.metaKey || event.altKey) return;
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
             if (!event.repeat) changeZoom(zoom > 1 ? 1 : 2);
@@ -239,7 +229,7 @@ export function ZoomableImage({
           }
         }}
         onPointerDown={(event) => {
-          if (dragRef.current) return;
+          if (overlay || dragRef.current) return;
           suppressClickRef.current = false;
           if (event.pointerType !== "mouse" || event.button !== 0 || zoom <= 1) return;
           const viewport = event.currentTarget;
@@ -283,33 +273,43 @@ export function ZoomableImage({
           setDragging(false);
         }}
       >
-        <AttachmentImage
-          ref={cancelDetachedImage}
-          name={name}
-          mimeType={mimeType}
-          // A discarded render never attaches the ref that cancels the download.
-          src={mounted ? src : undefined}
-          alt={name}
-          draggable={false}
-          className="block max-w-none select-none"
-          style={
-            naturalSize.width ? { width, height } : { maxWidth: "var(--media-width)", maxHeight }
-          }
-          onLoad={(event) => {
-            setNaturalSize({
-              width: event.currentTarget.naturalWidth,
-              height: event.currentTarget.naturalHeight,
-            });
-          }}
-          onError={onError}
-        />
+        <div className="relative w-max">
+          <AttachmentImage
+            ref={cancelDetachedImage}
+            name={name}
+            mimeType={mimeType}
+            // A discarded render never attaches the ref that cancels the download.
+            src={mounted ? src : undefined}
+            alt={name}
+            draggable={false}
+            className="block max-w-none select-none"
+            style={
+              naturalSize.width ? { width, height } : { maxWidth: "var(--media-width)", maxHeight }
+            }
+            onLoad={(event) => {
+              setNaturalSize({
+                width: event.currentTarget.naturalWidth,
+                height: event.currentTarget.naturalHeight,
+              });
+            }}
+            onError={onError}
+          />
+          {overlay && naturalSize.width && toolbar ? (
+            <ZoomMarkupToolbar value={toolbar}>
+              <ZoomableImageNaturalSize value={naturalSize}>{overlay}</ZoomableImageNaturalSize>
+            </ZoomMarkupToolbar>
+          ) : null}
+        </div>
       </div>
+      {overlay && (
+        <div
+          ref={setToolbar}
+          className="pointer-events-none absolute bottom-full left-1/2 z-[51] mb-2 flex w-max max-w-[calc(100vw-3rem)] -translate-x-1/2 justify-center"
+        />
+      )}
       <span className="sr-only" aria-live="polite">
         {gt`${{ percent: Math.round(zoom * 100) }}% zoom`}
       </span>
-      {overlay && naturalSize.width ? (
-        <ZoomableImageNaturalSize value={naturalSize}>{overlay}</ZoomableImageNaturalSize>
-      ) : null}
     </div>
   );
 }

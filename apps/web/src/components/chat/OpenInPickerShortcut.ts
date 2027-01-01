@@ -17,6 +17,9 @@ import { useAtomCommand } from "../../state/use-atom-command";
 
 /** Marks an OpenInPicker's primary button as the target of `editor.openFavorite`. */
 export const OPEN_FAVORITE_EDITOR_ATTRIBUTE = "data-open-favorite-editor";
+/** Marks a compact picker, whose click opens its menu; it hears this event instead. */
+export const OPEN_FAVORITE_EDITOR_MENU = "menu";
+export const OPEN_FAVORITE_EDITOR_EVENT = "t3:open-favorite-editor";
 
 /**
  * `editor.openFavorite` presses the marked OpenInPicker primary button, so the shortcut opens
@@ -35,7 +38,11 @@ export function registerOpenFavoriteEditorCommand(view: Window = window): () => 
         ].at(-1);
         if (button === undefined || button.disabled) return false;
         event.preventDefault();
-        button.click();
+        if (button.getAttribute(OPEN_FAVORITE_EDITOR_ATTRIBUTE) === OPEN_FAVORITE_EDITOR_MENU) {
+          button.dispatchEvent(new Event(OPEN_FAVORITE_EDITOR_EVENT));
+        } else {
+          button.click();
+        }
       },
     },
     { view, capture: true },

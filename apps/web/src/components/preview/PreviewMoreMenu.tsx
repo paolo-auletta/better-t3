@@ -1,13 +1,12 @@
 import type { DesktopPreviewColorScheme } from "@t3tools/contracts/ipc";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
-import { Minus, MoreVertical, Plus as PlusIcon, RotateCcw } from "lucide-react";
+import { Minus, Plus as PlusIcon, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
+import { SurfaceMoreMenu } from "~/components/SurfaceMoreMenu";
 import {
-  Menu,
   MenuItem,
-  MenuPopup,
   MenuShortcut,
   MenuRadioGroup,
   MenuRadioItem,
@@ -17,9 +16,8 @@ import {
   MenuSub,
   MenuSubPopup,
   MenuSubTrigger,
-  MenuTrigger,
 } from "~/components/ui/menu";
-import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+import { preloadThreadPreviewMiniPlayer } from "./ThreadPreviewMiniPlayerHost";
 
 const COLOR_SCHEME_OPTIONS: ReadonlyArray<{
   value: DesktopPreviewColorScheme;
@@ -54,29 +52,10 @@ interface Props {
   profileLabel: ReactNode;
   findShortcutLabel?: string | null;
   move?: { readonly label: string; readonly onMove: () => void };
+  /** Screenshots and recordings; a running recording keeps its Stop button in the header. */
+  capture?: { readonly disabled: boolean; readonly onCapture: (record: boolean) => void };
+  floatPreview?: { readonly disabled: boolean; readonly onFloat: () => void };
 }
-
-const MenuTriggerButton = () => {
-  const gt = useGT();
-  return (
-    <SharedTooltipTrigger
-      render={
-        <MenuTrigger
-          render={
-            <Button variant="ghost" size="icon-xs" type="button" aria-label={gt`Preview menu`} />
-          }
-        />
-      }
-      label={
-        <>
-          <T context="more actions menu">More</T>
-        </>
-      }
-    >
-      <MoreVertical />
-    </SharedTooltipTrigger>
-  );
-};
 
 export function PreviewMoreMenu({
   enabled,
@@ -89,122 +68,146 @@ export function PreviewMoreMenu({
   profileLabel,
   findShortcutLabel,
   move,
+  capture,
+  floatPreview,
 }: Props) {
   const gt = useGT();
   const m = useMessages();
   const zoomLabel = `${Math.round(zoomFactor * 100)}%`;
   const disabled = !enabled;
   return (
-    <Menu>
-      <MenuTriggerButton />
-      <MenuPopup align="end" sideOffset={6}>
-        {actions.find ? (
-          <MenuItem onClick={actions.find} disabled={disabled}>
-            <T>Find on page</T>
-            {findShortcutLabel ? <MenuShortcut>{findShortcutLabel}</MenuShortcut> : null}
-          </MenuItem>
-        ) : null}
-        <MenuItem onClick={actions.hardReload} disabled={disabled}>
-          <T>Hard reload</T>
-        </MenuItem>
-        {actions.openDevTools ? (
-          <MenuItem onClick={actions.openDevTools} disabled={disabled}>
-            <T>Toggle DevTools</T>
-          </MenuItem>
-        ) : null}
-        {actions.toggleNativePictureInPicture ? (
-          <MenuItem onClick={actions.toggleNativePictureInPicture} disabled={disabled}>
-            {nativePictureInPicture
-              ? gt`Close separate preview window`
-              : gt`Open separate preview window`}
-          </MenuItem>
-        ) : null}
-        {move ? <MenuItem onClick={move.onMove}>{move.label}</MenuItem> : null}
-        <MenuItem onClick={onToggleDeviceToolbar} disabled={disabled}>
-          {deviceToolbarVisible ? gt`Hide device toolbar` : gt`Show device toolbar`}
-        </MenuItem>
-        <MenuSub>
-          <MenuSubTrigger disabled={disabled}>
-            <T>Appearance</T>
-          </MenuSubTrigger>
-          <MenuSubPopup>
-            <MenuRadioGroup
-              value={colorScheme}
-              onValueChange={(value) => actions.setColorScheme(value as DesktopPreviewColorScheme)}
-            >
-              {COLOR_SCHEME_OPTIONS.map((option) => (
-                <MenuRadioItem key={option.value} value={option.value}>
-                  {m(option.label)}
-                </MenuRadioItem>
-              ))}
-            </MenuRadioGroup>
-          </MenuSubPopup>
-        </MenuSub>
-        <MenuSeparator />
-        <MenuItem
-          closeOnClick={false}
-          onClick={(event: React.MouseEvent) => event.preventDefault()}
-          className="justify-between"
-          disabled={disabled}
-        >
-          <span>
-            <T>Zoom</T>
-          </span>
-          <span className="flex items-center gap-1">
-            <Button
-              variant="outline"
-              size="icon-xs"
-              type="button"
-              onClick={actions.zoomOut}
-              aria-label={gt`Zoom out`}
-              disabled={disabled}
-            >
-              <Minus />
-            </Button>
-            <span className="min-w-12 text-center text-xs tabular-nums text-muted-foreground">
-              {zoomLabel}
-            </span>
-            <Button
-              variant="outline"
-              size="icon-xs"
-              type="button"
-              onClick={actions.zoomIn}
-              aria-label={gt`Zoom in`}
-              disabled={disabled}
-            >
-              <PlusIcon />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              type="button"
-              onClick={actions.resetZoom}
-              aria-label={gt`Reset zoom`}
-              disabled={disabled}
-            >
-              <RotateCcw />
-            </Button>
-          </span>
-        </MenuItem>
-        <MenuSeparator />
-        <MenuGroup>
-          {profileLabel ? (
-            <MenuGroupLabel className="max-w-64">
-              <span className="block wrap-anywhere">
-                <T>
-                  Profile: <Var>{profileLabel}</Var>
-                </T>
-              </span>
-            </MenuGroupLabel>
+    <SurfaceMoreMenu
+      label={gt`Preview menu`}
+      onOpenChange={(open) => {
+        if (open && floatPreview && !floatPreview.disabled) preloadThreadPreviewMiniPlayer();
+      }}
+    >
+      {capture || floatPreview ? (
+        <>
+          {capture ? (
+            <>
+              <MenuItem onClick={() => capture.onCapture(false)} disabled={capture.disabled}>
+                {gt`Capture screenshot`}
+              </MenuItem>
+              <MenuItem onClick={() => capture.onCapture(true)} disabled={capture.disabled}>
+                {gt`Record video`}
+              </MenuItem>
+            </>
           ) : null}
-          <MenuItem onClick={actions.clearCookies}>
-            <T>Clear cookies</T>
-          </MenuItem>
-          <MenuItem onClick={actions.clearCache}>
-            <T>Clear cache</T>
-          </MenuItem>
-        </MenuGroup>
-      </MenuPopup>
-    </Menu>
+          {floatPreview ? (
+            <MenuItem onClick={floatPreview.onFloat} disabled={floatPreview.disabled}>
+              {gt`Float preview over chat`}
+            </MenuItem>
+          ) : null}
+          <MenuSeparator />
+        </>
+      ) : null}
+      {actions.find ? (
+        <MenuItem onClick={actions.find} disabled={disabled}>
+          <T>Find on page</T>
+          {findShortcutLabel ? <MenuShortcut>{findShortcutLabel}</MenuShortcut> : null}
+        </MenuItem>
+      ) : null}
+      <MenuItem onClick={actions.hardReload} disabled={disabled}>
+        <T>Hard reload</T>
+      </MenuItem>
+      {actions.openDevTools ? (
+        <MenuItem onClick={actions.openDevTools} disabled={disabled}>
+          <T>Toggle DevTools</T>
+        </MenuItem>
+      ) : null}
+      {actions.toggleNativePictureInPicture ? (
+        <MenuItem onClick={actions.toggleNativePictureInPicture} disabled={disabled}>
+          {nativePictureInPicture
+            ? gt`Close separate preview window`
+            : gt`Open separate preview window`}
+        </MenuItem>
+      ) : null}
+      {move ? <MenuItem onClick={move.onMove}>{move.label}</MenuItem> : null}
+      <MenuItem onClick={onToggleDeviceToolbar} disabled={disabled}>
+        {deviceToolbarVisible ? gt`Hide device toolbar` : gt`Show device toolbar`}
+      </MenuItem>
+      <MenuSub>
+        <MenuSubTrigger disabled={disabled}>
+          <T>Appearance</T>
+        </MenuSubTrigger>
+        <MenuSubPopup>
+          <MenuRadioGroup
+            value={colorScheme}
+            onValueChange={(value) => actions.setColorScheme(value as DesktopPreviewColorScheme)}
+          >
+            {COLOR_SCHEME_OPTIONS.map((option) => (
+              <MenuRadioItem key={option.value} value={option.value}>
+                {m(option.label)}
+              </MenuRadioItem>
+            ))}
+          </MenuRadioGroup>
+        </MenuSubPopup>
+      </MenuSub>
+      <MenuSeparator />
+      <MenuItem
+        closeOnClick={false}
+        onClick={(event: React.MouseEvent) => event.preventDefault()}
+        className="justify-between"
+        disabled={disabled}
+      >
+        <span>
+          <T>Zoom</T>
+        </span>
+        <span className="flex items-center gap-1">
+          <Button
+            variant="outline"
+            size="icon-xs"
+            type="button"
+            onClick={actions.zoomOut}
+            aria-label={gt`Zoom out`}
+            disabled={disabled}
+          >
+            <Minus />
+          </Button>
+          <span className="min-w-12 text-center text-xs tabular-nums text-muted-foreground">
+            {zoomLabel}
+          </span>
+          <Button
+            variant="outline"
+            size="icon-xs"
+            type="button"
+            onClick={actions.zoomIn}
+            aria-label={gt`Zoom in`}
+            disabled={disabled}
+          >
+            <PlusIcon />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            type="button"
+            onClick={actions.resetZoom}
+            aria-label={gt`Reset zoom`}
+            disabled={disabled}
+          >
+            <RotateCcw />
+          </Button>
+        </span>
+      </MenuItem>
+      <MenuSeparator />
+      <MenuGroup>
+        {profileLabel ? (
+          <MenuGroupLabel className="max-w-64">
+            <span className="block wrap-anywhere">
+              <T>
+                Profile: <Var>{profileLabel}</Var>
+              </T>
+            </span>
+          </MenuGroupLabel>
+        ) : null}
+        <MenuItem onClick={actions.clearCookies}>
+          <T>Clear cookies</T>
+        </MenuItem>
+        <MenuItem onClick={actions.clearCache}>
+          <T>Clear cache</T>
+        </MenuItem>
+      </MenuGroup>
+    </SurfaceMoreMenu>
   );
 }

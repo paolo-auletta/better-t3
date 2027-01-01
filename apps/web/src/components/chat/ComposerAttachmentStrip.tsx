@@ -65,7 +65,7 @@ import {
   buildExpandedImagePreview,
   type ExpandedImagePreview,
 } from "./ExpandedImagePreview";
-import type { EditedImage } from "./ImageAnnotationOverlay";
+import type { EditedImage } from "../annotation/AnnotationSurface";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import {
   SNAP_SHOT_ATTACHMENT_FRAME_CLASS,

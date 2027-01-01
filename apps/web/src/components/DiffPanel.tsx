@@ -18,9 +18,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   Columns2Icon,
-  FlaskConicalOffIcon,
   FolderTreeIcon,
-  PilcrowIcon,
   Rows3Icon,
   TextWrapIcon,
   ChevronRightIcon,
@@ -124,9 +122,11 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
+  MenuCheckboxItem,
 } from "./ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+import { SurfaceMoreMenu } from "./SurfaceMoreMenu";
 import { useEnvironmentQuery, useEnvironmentQueryRefresh } from "../state/query";
 import { useAtomCommand } from "../state/use-atom-command";
 import { serverEnvironment } from "../state/server";
@@ -1400,6 +1400,14 @@ export default function DiffPanel({
   const hasRepositoryPicker =
     repositorySections.length > 0 || (isGitSelection && gitRepositories.length > 0);
   const narrowHeaderHidden = hasRepositoryPicker ? "@max-[30rem]/diff-header:hidden" : undefined;
+  const hiddenTestFiles = hideTestFiles && testFileCount > 0;
+  const hiddenTestFilesLabel = gt`${plural(
+    { count: testFileCount },
+    {
+      one: part`${{ count: testFileCount }} test file hidden`,
+      other: part`${{ count: testFileCount }} test files hidden`,
+    },
+  )}`;
   const headerRow = (
     <>
       <div
@@ -1956,50 +1964,6 @@ export default function DiffPanel({
         >
           <TextWrapIcon className="size-3.5" />
         </SharedTooltipTrigger>
-        <SharedTooltipTrigger
-          render={
-            <Toggle
-              aria-label={
-                diffIgnoreWhitespace ? gt`Show whitespace changes` : gt`Hide whitespace changes`
-              }
-              variant="ghost"
-              size="xs"
-              pressed={diffIgnoreWhitespace}
-              onPressedChange={(pressed) => {
-                useDiffPanelSessionStore.getState().setIgnoreWhitespace(Boolean(pressed));
-              }}
-            />
-          }
-          label={diffIgnoreWhitespace ? gt`Show whitespace changes` : gt`Hide whitespace changes`}
-        >
-          <PilcrowIcon className="size-3.5" />
-        </SharedTooltipTrigger>
-        {testFileCount > 0 && (
-          <SharedTooltipTrigger
-            render={
-              <Toggle
-                aria-label={gt`Hide test files`}
-                variant="ghost"
-                size="xs"
-                pressed={hideTestFiles}
-                onPressedChange={(pressed) => setHideTestFiles(Boolean(pressed))}
-              />
-            }
-            label={
-              hideTestFiles
-                ? gt`${plural(
-                    { count: testFileCount },
-                    {
-                      one: part`Show ${{ count: testFileCount }} hidden test file`,
-                      other: part`Show ${{ count: testFileCount }} hidden test files`,
-                    },
-                  )}`
-                : gt`Hide test files`
-            }
-          >
-            <FlaskConicalOffIcon className="size-3.5" />
-          </SharedTooltipTrigger>
-        )}
         {shownFileKeys.length > 0 && (
           <SharedTooltipTrigger
             render={
@@ -2016,6 +1980,33 @@ export default function DiffPanel({
             <FolderTreeIcon className="size-3.5" />
           </SharedTooltipTrigger>
         )}
+        <SurfaceMoreMenu
+          status={
+            diffIgnoreWhitespace || hiddenTestFiles ? (
+              <div className="flex flex-col">
+                {diffIgnoreWhitespace ? <span>{gt`Whitespace changes hidden`}</span> : null}
+                {hiddenTestFiles ? <span>{hiddenTestFilesLabel}</span> : null}
+              </div>
+            ) : undefined
+          }
+        >
+          <MenuCheckboxItem
+            checked={diffIgnoreWhitespace}
+            onCheckedChange={(checked) => {
+              useDiffPanelSessionStore.getState().setIgnoreWhitespace(checked);
+            }}
+          >
+            {gt`Hide whitespace changes`}
+          </MenuCheckboxItem>
+          {testFileCount > 0 && (
+            <MenuCheckboxItem
+              checked={hideTestFiles}
+              onCheckedChange={(checked) => setHideTestFiles(checked)}
+            >
+              {hiddenTestFiles ? hiddenTestFilesLabel : gt`Hide test files`}
+            </MenuCheckboxItem>
+          )}
+        </SurfaceMoreMenu>
       </div>
     </>
   );

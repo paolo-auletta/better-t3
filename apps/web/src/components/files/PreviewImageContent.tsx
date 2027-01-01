@@ -22,6 +22,7 @@ export default function PreviewImageContent(props: {
   readonly mimeType?: string;
   readonly onError?: (message: string) => void;
   readonly isLocalFile?: boolean;
+  readonly onAnnotate?: (() => void) | undefined;
 }) {
   const m = useMessages();
   const gt = useGT();
@@ -128,53 +129,55 @@ export default function PreviewImageContent(props: {
             height: natural.height ? natural.height * scale + IMAGE_HEIGHT_INSET : undefined,
           }}
         >
-          <button
-            type="button"
-            aria-label={gt`Zoom ${{ name: props.name }}`}
-            className="shrink-0 cursor-zoom-in"
-            onClick={() => setExpanded(true)}
-          >
-            <AttachmentImage
-              ref={cancelDetachedImage}
-              name={props.name}
-              mimeType={props.mimeType}
-              // A discarded render never mounts, so it cannot cancel a download it started.
-              src={viewport ? props.src : undefined}
-              allowLargeFile={allowLargeFile}
-              alt={props.name}
-              className="block max-w-none"
-              // A cached image has its natural size before onLoad runs, so it stays at 0x0 until the
-              // fit scale is known instead of painting at full size for a frame.
-              style={
-                natural.width
-                  ? { width: natural.width * scale, height: natural.height * scale }
-                  : { width: 0, height: 0 }
-              }
-              onLoad={(event) =>
-                setNatural({
-                  width: event.currentTarget.naturalWidth,
-                  height: event.currentTarget.naturalHeight,
-                  src: event.currentTarget.currentSrc,
-                })
-              }
-              onError={() => {
-                const message = gt`Unable to load image.`;
-                setError(message);
-                props.onError?.(message);
-              }}
-              onDecodeError={(cause) => {
-                const tooLarge = previewDownloadFailure(cause);
-                const message = previewErrorText(cause, gt`Unable to load image.`, m);
-                setDownloadTooLarge(tooLarge);
-                setError(message);
-                if (!tooLarge) props.onError?.(message);
-              }}
-            />
-          </button>
+          <div className="relative shrink-0" data-image-markup-host="">
+            <button
+              type="button"
+              aria-label={gt`Zoom ${{ name: props.name }}`}
+              className="block cursor-zoom-in"
+              onClick={() => setExpanded(true)}
+            >
+              <AttachmentImage
+                ref={cancelDetachedImage}
+                name={props.name}
+                mimeType={props.mimeType}
+                // A discarded render never mounts, so it cannot cancel a download it started.
+                src={viewport ? props.src : undefined}
+                allowLargeFile={allowLargeFile}
+                alt={props.name}
+                className="block max-w-none"
+                // A cached image has its natural size before onLoad runs, so it stays at 0x0 until the
+                // fit scale is known instead of painting at full size for a frame.
+                style={
+                  natural.width
+                    ? { width: natural.width * scale, height: natural.height * scale }
+                    : { width: 0, height: 0 }
+                }
+                onLoad={(event) =>
+                  setNatural({
+                    width: event.currentTarget.naturalWidth,
+                    height: event.currentTarget.naturalHeight,
+                    src: event.currentTarget.currentSrc,
+                  })
+                }
+                onError={() => {
+                  const message = gt`Unable to load image.`;
+                  setError(message);
+                  props.onError?.(message);
+                }}
+                onDecodeError={(cause) => {
+                  const tooLarge = previewDownloadFailure(cause);
+                  const message = previewErrorText(cause, gt`Unable to load image.`, m);
+                  setDownloadTooLarge(tooLarge);
+                  setError(message);
+                  if (!tooLarge) props.onError?.(message);
+                }}
+              />
+            </button>
+          </div>
         </div>
       </div>
       {natural.width ? (
-        <div className="surface-glass absolute bottom-3 left-1/2 flex w-max -translate-x-1/2 items-center gap-0.5 rounded-full border border-border/60 p-0.5 text-xs text-muted-foreground shadow-sm">
+        <div className="surface-glass absolute z-[52] bottom-3 left-1/2 flex w-max -translate-x-1/2 items-center gap-0.5 rounded-full border border-border/60 p-0.5 text-xs text-muted-foreground shadow-sm">
           <span className="hidden border-e border-border/60 ps-2.5 pe-2 tabular-nums @xs:block">
             {sizeFormat.format(natural.width)} × {sizeFormat.format(natural.height)}
           </span>
@@ -235,6 +238,7 @@ export default function PreviewImageContent(props: {
                   name: props.name,
                   src: props.src,
                   copyImageSrc: natural.src,
+                  ...(props.onAnnotate ? { onAnnotate: props.onAnnotate } : {}),
                 },
               },
             ],

@@ -1,15 +1,11 @@
+import { InlineMarkup } from "../chat/InlineMarkup";
+import { MarkupEntryButton } from "../annotation/MarkupEntryButton";
+import { panelMarkup, type PanelMarkup } from "./previewMarkup";
 import { SURFACE_SUBHEADER_CLASS } from "~/components/surfaceSubheader";
+import { MenuItem, MenuItemLabel } from "~/components/ui/menu";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type FileTabMode, useRightPanelStore } from "~/rightPanelStore";
-import {
-  DownloadIcon,
-  CopyIcon,
-  CheckIcon,
-  Code2Icon,
-  EyeIcon,
-  QuoteIcon,
-  Table2Icon,
-} from "lucide-react";
+import { DownloadIcon, Code2Icon, EyeIcon, QuoteIcon, Table2Icon } from "lucide-react";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { shortcutLabelForCommand } from "~/keybindings";
 import { type MessageResolver } from "~/i18n/messages";
@@ -61,11 +57,9 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
-import { matchesKeybindingShortcut } from "@t3tools/shared/keybindings";
-import { formatShortcutLabel } from "~/keybindings";
-import { useRegionShortcut } from "./regionShortcut";
-import { RegionComment, type SendAnnotation } from "./RegionComment";
-import { MessageSquarePlusIcon, FolderTree, Globe2, WrapTextIcon } from "lucide-react";
+import { useMarkupShortcutMatcher } from "../annotation/markupShortcuts";
+import type { SendAnnotation } from "~/components/annotation/regionAnnotation";
+import { FolderTree, Globe2, WrapTextIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
 import {
   lazy,
@@ -130,6 +124,7 @@ import { BrowserDocumentFrame, isPdfPreviewFile } from "./BrowserDocumentFrame";
 import { LargeTextPreview } from "./LargeTextPreview";
 import { PreviewImage } from "./PreviewImage";
 import FileBrowserPanel from "./FileBrowserPanel";
+import { useAddFileToChat } from "./useAddFileToChat";
 import { FileExplorerPane } from "./FileExplorerPane";
 import { FileBreadcrumbs } from "./FileBreadcrumbs";
 import { breadcrumbPathOf, retainedBreadcrumbTrail, trailChildOf } from "./filePath";
@@ -256,6 +251,8 @@ function WorkspaceImagePreview(props: {
   readonly alt: string;
   readonly workspaceMutationId: string | null;
   readonly refreshRevision: number;
+  readonly onAnnotate?: (() => void) | undefined;
+  readonly annotating: boolean;
 }) {
   const isLocalFile = useAtomValue(clientHostEnvironmentAtom(props.environmentId));
   const reference = mediaFileReference(props.absolutePath, props.workspaceRoot);
@@ -290,6 +287,7 @@ function WorkspaceImagePreview(props: {
     src: imageUrl,
     reference,
     asset: { environmentId: props.environmentId, resource },
+    ...(props.onAnnotate ? { onAnnotate: props.onAnnotate } : {}),
   };
 
   if (assetUrl._tag === "Failure") {
@@ -303,9 +301,16 @@ function WorkspaceImagePreview(props: {
   }
 
   return assetUrl._tag === "Success" && imageUrl !== null ? (
-    <MediaActions source={actionsSource}>
+    // The path would sit over the drawing for as long as the pointer rests on the image.
+    <MediaActions source={actionsSource} showTooltip={!props.annotating}>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <PreviewImage key={imageUrl} src={imageUrl} name={props.alt} isLocalFile={isLocalFile} />
+        <PreviewImage
+          key={imageUrl}
+          src={imageUrl}
+          name={props.alt}
+          isLocalFile={isLocalFile}
+          onAnnotate={props.onAnnotate}
+        />
       </div>
     </MediaActions>
   ) : (
@@ -369,7 +374,6 @@ export function WorkspaceBrowserPreview(props: {
   readonly title: string;
   readonly workspaceMutationId: string | null;
   readonly refreshRevision?: number;
-  readonly hideSave?: boolean;
 }) {
   const messages = useMessages();
   const isLocalFile = useAtomValue(clientHostEnvironmentAtom(props.environmentId));
@@ -465,15 +469,6 @@ export function WorkspaceBrowserPreview(props: {
       pdf={pdf}
       isLocalFile={isLocalFile}
       threadRef={props.threadRef}
-      pdfActions={
-        props.hideSave ? null : (
-          <WorkspaceFileSaveAction
-            environmentId={props.environmentId}
-            resource={resource}
-            name={props.title}
-          />
-        )
-      }
     />
   );
 }
@@ -530,6 +525,7 @@ function WorkspaceVideoPreview(props: {
   readonly name: string;
   readonly workspaceMutationId: string | null;
   readonly refreshRevision: number;
+  readonly onAnnotate?: (() => void) | undefined;
 }) {
   const resource = workspaceAssetResource({
     kind: "media-file",
@@ -569,6 +565,8 @@ function WorkspaceVideoPreview(props: {
         preload="metadata"
         className="flex h-full min-h-0 w-full max-w-5xl items-center justify-center"
         videoClassName="aspect-auto max-h-full w-auto max-w-full"
+        // The panel's header annotates the video where it is.
+        actionsTarget={null}
         onRetry={refreshAssetUrl}
         actionsSource={{
           kind: "video",
@@ -576,6 +574,7 @@ function WorkspaceVideoPreview(props: {
           src: latestUrl,
           reference: mediaFileReference(props.absolutePath, props.workspaceRoot),
           asset: { environmentId: props.environmentId, resource },
+          ...(props.onAnnotate ? { onAnnotate: props.onAnnotate } : {}),
         }}
       />
     </div>
@@ -1894,8 +1893,8 @@ function FilePreviewPanelContent({
     canReveal: canRevealInFileManager,
   });
   // Everything preview-related keys off previewPath; a folder has no preview.
-  const [commentPath, setCommentPath] = useState<string | null>(null);
   const previewPath = isFolder ? null : relativePath;
+  const addFileToChat = useAddFileToChat();
   const [explorerOpen, setExplorerOpen] = useState(() => !dialog && initialExplorerOpen());
   const [selectedFiles, setSelectedFiles] = useState<readonly string[]>([]);
   const [savingFiles, setSavingFiles] = useState<readonly string[] | null>(null);
@@ -2002,10 +2001,8 @@ function FilePreviewPanelContent({
     !renderMermaid &&
     file.data?.truncated === true;
   const copyLargeText = useRef<(() => Promise<string>) | null>(null);
-  const [copiedPath, setCopiedPath] = useState<string | null>(null);
-  const { copyToClipboard, isCopied: hasCopied } = useCopyToClipboard<string>({
+  const { copyToClipboard } = useCopyToClipboard<string>({
     target: namedClipboardTarget(previewPath ?? ""),
-    onCopy: setCopiedPath,
     onError: (error) =>
       toastManager.add({
         type: "error",
@@ -2013,7 +2010,34 @@ function FilePreviewPanelContent({
         description: thrownErrorMessage(error, m) ?? error.message,
       }),
   });
-  const isCopied = hasCopied && copiedPath === previewPath;
+  // Whole-file copy lives in the current crumb's context menu; a large file is read on demand.
+  const copyFileContents =
+    previewPath === null
+      ? null
+      : copyableContents !== null
+        ? () => copyToClipboard(copyableContents, previewPath)
+        : showsLargeText
+          ? () => {
+              const copy = copyLargeText.current;
+              if (!copy) {
+                toastManager.add({
+                  type: "error",
+                  title: gt`Could not copy file`,
+                  description: gt`Wait for the file to finish loading before copying.`,
+                });
+                return;
+              }
+              void copy()
+                .then((text) => copyToClipboard(text, previewPath))
+                .catch((cause: unknown) =>
+                  toastManager.add({
+                    type: "error",
+                    title: gt`Could not read file`,
+                    description: thrownErrorMessage(cause, m) ?? gt`Try again.`,
+                  }),
+                );
+            }
+          : null;
   const contentFocusRef = useRef<HTMLDivElement>(null);
   const fileEditorRef = useRef<FileEditor | null>(null);
   const focusEditorFromContent = () => {
@@ -2091,8 +2115,8 @@ function FilePreviewPanelContent({
         ? resolvePathLinkTarget(relativePath, cwd)
         : null;
   const downloadFile = useFileDownload(environmentId);
-  // PDFs, large text, and binary or document files render their own Save button.
-  const rendersOwnSave = isPdf || showsLargeText || rendersDocumentPreview;
+  // Large text and binary or document files render their own Save button.
+  const rendersOwnSave = showsLargeText || rendersDocumentPreview;
   const count = selectedFiles.length;
   const savesSelection = downloadFile !== null && count > (previewPath === null ? 0 : 1);
   const handleSave = savesSelection
@@ -2192,26 +2216,49 @@ function FilePreviewPanelContent({
     })();
   };
 
-  const { shortcut } = useRegionShortcut();
+  const markupShortcut = useMarkupShortcutMatcher();
   const canComment = Boolean(
     previewPath && (attachment || isMedia || renderBrowserFile || rendered || isDocument),
   );
   const panelRef = useRef<HTMLDivElement>(null);
-  const toggleComment = () => setCommentPath(commentPath === previewPath ? null : previewPath);
+  const sourceName = attachment?.name ?? absolutePath ?? previewPath ?? "";
+  const [annotating, setAnnotating] = useState<{
+    path: string;
+    markup: PanelMarkup;
+    comment: boolean;
+  } | null>(null);
+  // What was on screen is gone once another file shows; its marks wait for the next time.
+  if (annotating && annotating.path !== previewPath) setAnnotating(null);
+  const annotated = annotating?.path === previewPath ? annotating : null;
+  const annotate = (comment: boolean) => {
+    const panel = panelRef.current;
+    if (!panel || !previewPath || annotated) return;
+    const markup = panelMarkup(panel);
+    if (!markup) {
+      toastManager.add({ type: "info", title: gt`Open the file first, then annotate it` });
+      return;
+    }
+    setAnnotating({ path: previewPath, comment, markup });
+  };
+  const canAnnotate = canComment && !isAudio && !showsRawText;
+  const onAnnotate = canAnnotate ? () => annotate(false) : undefined;
   const handleCommentShortcut = useEffectEvent((event: KeyboardEvent) => {
+    const mode = markupShortcut(event);
     if (
+      !mode ||
+      (mode === "draw" && !canAnnotate) ||
       event.defaultPrevented ||
       event.isComposing ||
       event.repeat ||
+      annotated ||
       !panelRef.current?.checkVisibility() ||
       panelRef.current.closest("[inert]") ||
-      document.querySelector('[aria-modal="true"]') ||
-      !matchesKeybindingShortcut(event, shortcut, navigator.platform)
+      document.querySelector('[aria-modal="true"]')
     )
       return;
     event.preventDefault();
     event.stopPropagation();
-    toggleComment();
+    annotate(mode === "comment");
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Register the shortcut only while a commentable preview is available.
   useEffect(() => {
@@ -2239,11 +2286,39 @@ function FilePreviewPanelContent({
 
   const showsHeader = breadcrumbPath !== null && breadcrumbTrail !== null;
   const keptDocuments = attachment === undefined ? (keptDocumentPaths ?? []) : [];
+  const showsOpenIn =
+    absolutePath !== null &&
+    (environmentId === primaryEnvironmentId ||
+      environmentId === hostEnvironmentId ||
+      remoteOpenState.mode !== "local-exec");
   const showsKeptDocument = previewPath !== null && keptDocuments.includes(previewPath);
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
+      {annotated ? (
+        <InlineMarkup
+          host={annotated.markup.host}
+          over={annotated.markup.over}
+          page={annotated.markup.page}
+          revision={annotated.markup.revision}
+          watch={annotated.markup.watch}
+          size={annotated.markup.size}
+          file={annotated.markup.file}
+          location={annotated.markup.location}
+          marksOnly={annotated.markup.marksOnly}
+          name={sourceName}
+          id={attachment?.id}
+          comment={annotated.comment}
+          destination={{
+            target: composerDraftTarget,
+            environmentId,
+            projectId,
+            onSend: canSendAnnotation ? onSendAnnotation : undefined,
+          }}
+          close={() => setAnnotating(null)}
+        />
+      ) : null}
       {showsHeader ? (
-        <div className={SURFACE_SUBHEADER_CLASS} data-surface-subheader>
+        <div className={annotated ? "hidden" : SURFACE_SUBHEADER_CLASS} data-surface-subheader>
           <ScrollArea
             radius="none"
             ref={breadcrumbRef}
@@ -2262,18 +2337,21 @@ function FilePreviewPanelContent({
                 relativePath={breadcrumbPath}
                 trail={breadcrumbTrail}
                 workspaceMutationId={workspaceMutationId}
+                currentAbsolutePath={absolutePath}
+                onCopyContents={copyFileContents}
+                onAddToChat={
+                  previewPath && attachment === undefined
+                    ? () => addFileToChat(previewPath)
+                    : undefined
+                }
               />
             </div>
           </ScrollArea>
-          {canComment ? (
-            <FileSurfaceAction
-              label={gt`Comment on a region (${{ key: formatShortcutLabel(shortcut) }})`}
-              pressed={commentPath === previewPath}
-              onPress={toggleComment}
-            >
-              <MessageSquarePlusIcon className="size-3.5" />
-            </FileSurfaceAction>
-          ) : null}
+          <MarkupEntryButton
+            className="shrink-0"
+            onComment={canComment ? () => annotate(true) : undefined}
+            onDraw={onAnnotate}
+          />
           {showsRawText ? (
             <FileSurfaceAction
               label={wordWrap ? gt`Disable word wrap` : gt`Enable word wrap`}
@@ -2316,23 +2394,11 @@ function FilePreviewPanelContent({
               )}
             </FileSurfaceAction>
           ) : null}
-          {copyableContents !== null && previewPath !== null ? (
-            <FileSurfaceAction
-              label={isCopied ? gt`Copied` : gt`Copy contents`}
-              onPress={() => copyToClipboard(copyableContents, previewPath)}
-            >
-              {isCopied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
-            </FileSurfaceAction>
-          ) : null}
-          {showsLargeText && absolutePath && relativePath ? (
-            <LargeFileActions
+          {showsLargeText && absolutePath && relativePath && !savesSelection ? (
+            <WorkspaceFileSaveAction
               environmentId={environmentId}
-              threadRef={threadRef}
-              absolutePath={absolutePath}
-              draftCwd={draft ? cwd : null}
+              resource={largeFileResource(threadRef, absolutePath, draft ? cwd : null)}
               name={relativePath}
-              copyContents={copyLargeText}
-              hideSave={savesSelection}
             />
           ) : null}
           {handleSave ? (
@@ -2356,7 +2422,7 @@ function FilePreviewPanelContent({
           ) : null}
           {/* Document previews render their actions here instead of a second header row. */}
           <div ref={setDocumentActionsSlot} className="contents" />
-          {canOpenInBrowser ? (
+          {canOpenInBrowser && !showsOpenIn ? (
             <FileSurfaceAction
               label={gt`Open file in preview browser`}
               onPress={handleOpenInBrowser}
@@ -2364,10 +2430,7 @@ function FilePreviewPanelContent({
               <Globe2 className="size-3.5" />
             </FileSurfaceAction>
           ) : null}
-          {absolutePath &&
-          (environmentId === primaryEnvironmentId ||
-            environmentId === hostEnvironmentId ||
-            remoteOpenState.mode !== "local-exec") ? (
+          {showsOpenIn ? (
             <OpenInPicker
               environmentId={environmentId}
               openFavoriteEditorShortcutLabel={shortcutLabelForCommand(
@@ -2380,6 +2443,14 @@ function FilePreviewPanelContent({
               openInCwdIsFile={file.isFile}
               compact
               fileManagerAction={fileManagerAction}
+              extraItems={
+                canOpenInBrowser ? (
+                  <MenuItem onClick={handleOpenInBrowser}>
+                    <Globe2 aria-hidden="true" />
+                    <MenuItemLabel>{gt`Open file in preview browser`}</MenuItemLabel>
+                  </MenuItem>
+                ) : null
+              }
             />
           ) : null}
           {!isHostFile && previewPath !== null ? (
@@ -2465,17 +2536,6 @@ function FilePreviewPanelContent({
                 : "hidden",
           )}
         >
-          {previewPath && commentPath === previewPath ? (
-            <RegionComment
-              environmentId={environmentId}
-              projectId={projectId}
-              key={previewPath}
-              path={attachment?.name ?? absolutePath ?? previewPath}
-              target={composerDraftTarget}
-              onSend={canSendAnnotation ? onSendAnnotation : undefined}
-              close={() => setCommentPath(null)}
-            />
-          ) : null}
           {keptDocuments.map((path) => {
             const shown = path === previewPath;
             return (
@@ -2530,6 +2590,8 @@ function FilePreviewPanelContent({
               htmlRender={attachment.htmlRender === true}
               onAttachFile={onAttachFile}
               threadRef={threadRef}
+              onRegionComment={!showsHeader && canComment ? () => annotate(true) : undefined}
+              onAnnotate={showsHeader ? undefined : onAnnotate}
             />
           ) : relativePath && isVideo && absolutePath ? (
             <WorkspaceVideoPreview
@@ -2542,6 +2604,7 @@ function FilePreviewPanelContent({
               name={relativePath}
               workspaceMutationId={workspaceMutationId}
               refreshRevision={fileRefreshRevision}
+              onAnnotate={onAnnotate}
             />
           ) : relativePath && isAudio && absolutePath ? (
             <WorkspaceAudioPreview
@@ -2566,6 +2629,8 @@ function FilePreviewPanelContent({
               alt={relativePath}
               workspaceMutationId={workspaceMutationId}
               refreshRevision={fileRefreshRevision}
+              onAnnotate={onAnnotate}
+              annotating={annotated !== null}
             />
           ) : relativePath && renderBrowserFile && absolutePath ? (
             <WorkspaceBrowserPreview
@@ -2578,7 +2643,6 @@ function FilePreviewPanelContent({
               title={relativePath}
               workspaceMutationId={workspaceMutationId}
               refreshRevision={fileRefreshRevision}
-              hideSave={savesSelection}
             />
           ) : relativePath && absolutePath && showsLargeText ? (
             <WorkspaceLargeTextPreview
@@ -2783,63 +2847,6 @@ function largeFileResource(
         path: absolutePath,
         disposition: "attachment",
       };
-}
-
-/** Copy and save for a file past the 1 MB preview, which the panel holds only in its viewer. */
-function LargeFileActions(props: {
-  environmentId: EnvironmentId;
-  threadRef: ScopedThreadRef;
-  absolutePath: string;
-  draftCwd: string | null;
-  name: string;
-  copyContents: RefObject<(() => Promise<string>) | null>;
-  hideSave: boolean;
-}) {
-  const m = useMessages();
-  const gt = useGT();
-  const [copiedPath, setCopiedPath] = useState<string | null>(null);
-  const { copyToClipboard, isCopied: hasCopied } = useCopyToClipboard<string>({
-    target: namedClipboardTarget(props.name),
-    onCopy: setCopiedPath,
-    onError: (error) =>
-      toastManager.add({
-        type: "error",
-        title: gt`Could not copy file`,
-        description: thrownErrorMessage(error, m) ?? error.message,
-      }),
-  });
-  const isCopied = hasCopied && copiedPath === props.absolutePath;
-  const showError = (cause: unknown) => {
-    toastManager.add({
-      type: "error",
-      title: gt`Could not read file`,
-      description: thrownErrorMessage(cause, m) ?? gt`Try again.`,
-    });
-  };
-  return (
-    <>
-      <FileSurfaceAction
-        label={isCopied ? gt`Copied` : gt`Copy contents`}
-        onPress={() => {
-          const copy = props.copyContents.current;
-          if (!copy) return;
-          const path = props.absolutePath;
-          void copy()
-            .then((text) => copyToClipboard(text, path))
-            .catch(showError);
-        }}
-      >
-        {isCopied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
-      </FileSurfaceAction>
-      {props.hideSave ? null : (
-        <WorkspaceFileSaveAction
-          environmentId={props.environmentId}
-          resource={largeFileResource(props.threadRef, props.absolutePath, props.draftCwd)}
-          name={props.name}
-        />
-      )}
-    </>
-  );
 }
 
 export function WorkspaceLargeTextPreview(props: {

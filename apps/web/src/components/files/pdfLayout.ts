@@ -1,4 +1,5 @@
 const PDF_PAGE_GAP = 16;
+const LETTER_WIDTH = 612;
 export const PDF_MIN_ZOOM = 0.25;
 export const PDF_MAX_ZOOM = 3;
 const PDF_ZOOM_STEP = 0.25;
@@ -18,8 +19,9 @@ export function stepPdfZoom(scale: number, direction: 1 | -1) {
 /** Top offset of each page plus the end of the last one; ratios are height / width. */
 export function pdfPageOffsets(ratios: readonly number[], width: number) {
   const result = [PDF_PAGE_GAP];
-  for (const ratio of ratios)
-    result.push(result[result.length - 1]! + width * ratio + PDF_PAGE_GAP);
+  // The space between pages zooms with them, so what is drawn across two stays on both.
+  const gap = (PDF_PAGE_GAP * width) / LETTER_WIDTH;
+  for (const ratio of ratios) result.push(result[result.length - 1]! + width * ratio + gap);
   return result;
 }
 

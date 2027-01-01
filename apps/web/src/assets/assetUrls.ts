@@ -112,6 +112,13 @@ export function useAssetUrls(
   environmentId: EnvironmentId,
   resources: ReadonlyArray<AssetResource>,
 ): ReadonlyArray<string | null> {
+  return useRevisionedAssetUrls(environmentId, resources).map((asset) => asset?.url ?? null);
+}
+
+export function useRevisionedAssetUrls(
+  environmentId: EnvironmentId,
+  resources: ReadonlyArray<AssetResource>,
+): ReadonlyArray<{ readonly url: string; readonly fileRevision: string | undefined } | null> {
   const preparedConnection = usePreparedConnection(environmentId);
   const { canReadFiles } = useFilesystemReadAccess(environmentId);
   const allowedResources = canReadFiles
@@ -124,7 +131,7 @@ export function useAssetUrls(
     }),
   );
   if (preparedConnection._tag === "None") return resources.map(() => null);
-  const urls: Array<string | null> = [];
+  const urls: Array<{ url: string; fileRevision: string | undefined } | null> = [];
   let resultIndex = 0;
   for (const resource of resources) {
     if (!canReadFiles && isFileResource(resource)) {
@@ -133,9 +140,13 @@ export function useAssetUrls(
     }
     const result = results[resultIndex];
     resultIndex += 1;
-    urls.push(
+    const url =
       result && AsyncResult.isSuccess(result)
         ? resolveAssetUrl(preparedConnection.value.httpBaseUrl, result.value.relativeUrl)
+        : null;
+    urls.push(
+      url !== null && result && AsyncResult.isSuccess(result)
+        ? { url, fileRevision: result.value.fileRevision }
         : null,
     );
   }

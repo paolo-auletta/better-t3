@@ -1,3 +1,5 @@
+import { MarkupEntryButton } from "../annotation/MarkupEntryButton";
+import { AddToChatIcon } from "../media/annotationIcons";
 import { SURFACE_SUBHEADER_CLASS } from "~/components/surfaceSubheader";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { useAtomValue } from "@effect/atom-react";
@@ -23,7 +25,6 @@ import {
   ChevronRightIcon,
   DownloadIcon,
   FolderOpenIcon,
-  MessageSquarePlusIcon,
   Trash2Icon,
   WrapTextIcon,
   XIcon,
@@ -59,6 +60,7 @@ import { previewFailureText } from "./previewFailureMessages";
 import { PreviewImage } from "./PreviewImage";
 import { AudioPreview, browserCanPlayAudio } from "./AudioPreview";
 import { BrowserDocumentFrame } from "./BrowserDocumentFrame";
+import { CurrentFileMenu } from "./FileBreadcrumbs";
 import { LargeTextPreview } from "./LargeTextPreview";
 import { FontFilePreview } from "./FontFilePreview";
 import { OfficeFilePreview } from "./OfficeFilePreview";
@@ -141,6 +143,8 @@ export function AttachmentFilePreview(props: {
    */
   actionsTarget?: HTMLElement | null | undefined;
   hideSave?: boolean | undefined;
+  onRegionComment?: (() => void) | undefined;
+  onAnnotate?: (() => void) | undefined;
 }) {
   const isClientHost = useAtomValue(clientHostEnvironmentAtom(props.asset?.environmentId ?? null));
   const isLocalFile = !!props.file || isClientHost;
@@ -545,6 +549,7 @@ export function AttachmentFilePreview(props: {
       name={props.name}
       mimeType={props.mimeType}
       isLocalFile={isLocalFile}
+      onAnnotate={props.onAnnotate}
       onError={setError}
     />
   ) : (
@@ -572,6 +577,32 @@ export function AttachmentFilePreview(props: {
     </div>
   );
 
+  const copyContentsLabel = visibleContent?.truncated ? gt`Copy preview` : gt`Copy contents`;
+  const canCopyContents = failure === null && Boolean(visibleContent || streamsText);
+  const copyFileContents = () => {
+    if (visibleContent) {
+      void copyToClipboard(visibleContent.text, undefined);
+      return;
+    }
+    const copy = copyContents.current;
+    if (!copy) {
+      toastManager.add({
+        type: "error",
+        title: gt`Could not copy file`,
+        description: gt`Wait for the file to finish loading before copying.`,
+      });
+      return;
+    }
+    void copy()
+      .then((text) => copyToClipboard(text, undefined))
+      .catch((cause: unknown) =>
+        toastManager.add({
+          type: "error",
+          title: gt`Could not copy file`,
+          description: thrownErrorMessage(cause, messages) ?? gt`Try again.`,
+        }),
+      );
+  };
   const title = voiceMessageDuration(props) === null ? props.name : gt`Audio preview`;
   const breadcrumb = (
     <div className="flex min-w-0 flex-1 items-center text-xs">
@@ -579,13 +610,19 @@ export function AttachmentFilePreview(props: {
         {props.origin ?? gt`Attachment`}
       </span>
       <ChevronRightIcon className="mx-1 size-3.5 shrink-0 text-muted-foreground/60" />
-      <span
-        aria-current="page"
-        dir={textDirection(title)}
-        className="min-w-0 truncate px-0.5 font-medium text-foreground"
+      <CurrentFileMenu
+        className="min-w-0"
+        copyPath={hostPath ?? null}
+        onCopyContents={canCopyContents ? copyFileContents : null}
+        copyContentsLabel={copyContentsLabel}
       >
-        {title}
-      </span>
+        <span
+          dir={textDirection(title)}
+          className="block truncate px-0.5 font-medium text-foreground"
+        >
+          {title}
+        </span>
+      </CurrentFileMenu>
       {props.sizeBytes > 0 ? (
         <span className="ml-2 shrink-0 text-muted-foreground">
           {formatAttachmentSize(props.sizeBytes, messages, locale)}
@@ -595,6 +632,28 @@ export function AttachmentFilePreview(props: {
   );
   const actions = (
     <>
+      <MarkupEntryButton
+        className="shrink-0"
+        onComment={props.onRegionComment}
+        onDraw={props.onAnnotate}
+      />
+      {props.onAttachFile && url ? (
+        <FileSurfaceAction
+          label={gt`Add to chat`}
+          disabled={attaching}
+          onPress={() => {
+            setAttaching(true);
+            void props
+              .onAttachFile?.(async () => {
+                const blob = await readFile();
+                return new File([blob], props.name, { type: props.mimeType });
+              })
+              .finally(() => setAttaching(false));
+          }}
+        >
+          <AddToChatIcon className="size-3.5" />
+        </FileSurfaceAction>
+      ) : null}
       {showsRawText ? (
         <FileSurfaceAction
           label={wordWrap ? gt`Disable word wrap` : gt`Enable word wrap`}
@@ -619,35 +678,10 @@ export function AttachmentFilePreview(props: {
           )}
         </FileSurfaceAction>
       ) : null}
-      {failure === null && (visibleContent || streamsText) ? (
+      {embedded && canCopyContents ? (
         <FileSurfaceAction
-          label={
-            isCopied ? gt`Copied` : visibleContent?.truncated ? gt`Copy preview` : gt`Copy contents`
-          }
-          onPress={() => {
-            if (visibleContent) {
-              void copyToClipboard(visibleContent.text, undefined);
-              return;
-            }
-            const copy = copyContents.current;
-            if (!copy) {
-              toastManager.add({
-                type: "error",
-                title: gt`Could not copy file`,
-                description: gt`Wait for the file to finish loading before copying.`,
-              });
-              return;
-            }
-            void copy()
-              .then((text) => copyToClipboard(text, undefined))
-              .catch((cause: unknown) =>
-                toastManager.add({
-                  type: "error",
-                  title: gt`Could not copy file`,
-                  description: thrownErrorMessage(cause, messages) ?? gt`Try again.`,
-                }),
-              );
-          }}
+          label={isCopied ? gt`Copied` : copyContentsLabel}
+          onPress={copyFileContents}
         >
           {isCopied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
         </FileSurfaceAction>
@@ -664,23 +698,6 @@ export function AttachmentFilePreview(props: {
           onPress={save}
         >
           <DownloadIcon className="size-3.5" />
-        </FileSurfaceAction>
-      ) : null}
-      {props.onAttachFile && url ? (
-        <FileSurfaceAction
-          label={gt`Add to chat`}
-          disabled={attaching}
-          onPress={() => {
-            setAttaching(true);
-            void props
-              .onAttachFile?.(async () => {
-                const blob = await readFile();
-                return new File([blob], props.name, { type: props.mimeType });
-              })
-              .finally(() => setAttaching(false));
-          }}
-        >
-          <MessageSquarePlusIcon className="size-3.5" />
         </FileSurfaceAction>
       ) : null}
       {props.onRemove ? (

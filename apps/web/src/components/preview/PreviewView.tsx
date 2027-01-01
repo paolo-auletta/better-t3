@@ -1,8 +1,12 @@
+import { BrowserMarkup } from "./BrowserMarkup";
+import { GuestPage } from "../annotation/guestPage";
+import { dataUrlToFile } from "~/lib/imageCompression";
+import { canvasFile } from "../chat/InlineMarkup";
+import { useMarkupShortcutMatcher } from "../annotation/markupShortcuts";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
   DEFAULT_BROWSER_PROFILE_ID,
@@ -11,7 +15,6 @@ import {
 import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts/chatAttachment";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type {
-  DesktopPreviewAnnotationVoiceConfig,
   DesktopPreviewScreenshotArtifact,
   PreviewAnnotationPayload,
 } from "@t3tools/contracts/ipc";
@@ -43,9 +46,7 @@ import {
   removeUrlForThread,
   useThreadRecentHistory,
 } from "~/browserHistoryStore";
-import { type ComposerImageAttachment, useComposerDraftStore } from "~/composerDraftStore";
-import { capturePreviewAnnotationScreenshot } from "~/lib/previewAnnotation";
-import { readComposerImageBytes } from "../chat/composerAttachmentFiles";
+import { type ComposerImageAttachment } from "~/composerDraftStore";
 import { ensureLocalApi } from "~/localApi";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { getClientSettings } from "~/hooks/useSettings";
@@ -72,20 +73,18 @@ import { previewEnvironment } from "~/state/preview";
 import { usePreviewStreamAccess } from "~/state/previewStream";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { browserMiniPlayerSource, usePreviewMiniPlayerStore } from "~/previewMiniPlayerStore";
-import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
+import { useEnvironmentScope } from "~/state/session";
 import { startPanelOpen, useRightPanelStore } from "~/rightPanelStore";
 
-import { effectiveShortcutsForCommand, shortcutLabelForCommand } from "~/keybindings";
-import { randomUUID } from "~/lib/utils";
+import { shortcutLabelForCommand } from "~/keybindings";
 import { primaryServerKeybindingsAtom } from "~/state/server";
-import { PreviewAnnotationSpeech } from "./PreviewAnnotationSpeech";
 import { previewBridge } from "./previewBridge";
 import { subscribePreviewAction } from "./previewActionBus";
 import { isHiddenFromPanel } from "./agentOpenedPreviews";
 import { closePreviewSession } from "./closePreviewSession";
 import { openPreviewSession } from "./openPreviewSession";
 import { showPreviewPopup } from "./showPreviewPopup";
-import { PreviewChromeRow } from "./PreviewChromeRow";
+import { PreviewChromeRow, StopRecordingButton } from "./PreviewChromeRow";
 import { PreviewEmptyState } from "./PreviewEmptyState";
 import { PreviewMoreMenu, type PreviewMoreMenuActions } from "./PreviewMoreMenu";
 import { commitBrowserViewportChange } from "~/browser/browserViewportActions";
@@ -206,6 +205,11 @@ function focusPreviewPage(runtimeTabId: string) {
   focusPreviewWebview(runtimeTabId);
 }
 
+function pageAddress(url: string): string {
+  const end = url.search(/[?#]/);
+  return end < 0 ? url : url.slice(0, end);
+}
+
 export function PreviewView({
   threadRef,
   tabId: requestedTabId,
@@ -217,22 +221,26 @@ export function PreviewView({
   const messages = useMessages();
   const urlInputRef = useRef<HTMLInputElement | null>(null);
   const [find, setFind] = useState<{ tabId: string; requestId: number } | null>(null);
-  const [pickActive, setPickActive] = useState(false);
+  const markupShortcut = useMarkupShortcutMatcher();
+  const [frame, setFrame] = useState<{
+    tabId: string;
+    host: HTMLElement;
+    page: GuestPage | null;
+    size: { width: number; height: number };
+    capture: () => Promise<File>;
+    url: string;
+    comment: boolean;
+  } | null>(null);
   const canSendAnnotation =
     useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope) &&
     Boolean(onSendAnnotation);
   const activeRecordingTabIds = useActiveBrowserRecordingTabIds();
-  const pickActiveRef = useRef<{ cancelled: boolean } | null>(null);
-  const [annotationVoice, setAnnotationVoice] =
-    useState<DesktopPreviewAnnotationVoiceConfig | null>(null);
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const previewState = useThreadPreviewState(threadRef);
   const recentHistoryEntries = useThreadRecentHistory(
     threadRef,
     BROWSER_HISTORY_MAX_ENTRIES_PER_PROJECT,
   );
-  const addPreviewAnnotation = useComposerDraftStore((store) => store.addPreviewAnnotation);
-  const addImage = useComposerDraftStore((store) => store.addImage);
   const composerRef = useComposerHandleContext();
   const environmentHttpBaseUrl = useEnvironmentHttpBaseUrl(threadRef.environmentId);
   const open = useAtomCommand(previewEnvironment.open);
@@ -800,6 +808,7 @@ export function PreviewView({
     toastId = toastManager.add(captureToast());
   };
 
+  const canCapture = Boolean(previewBridge && tabId && !isServerTab);
   const handleCapture = (record: boolean) => {
     if (!previewBridge || !runtimeTabId || !tabId) return;
     const bridge = previewBridge;
@@ -843,133 +852,90 @@ export function PreviewView({
     );
   };
 
-  const handlePickElement = () => {
-    if (!previewBridge || !runtimeTabId) return;
-    if (pickActiveRef.current) {
-      pickActiveRef.current.cancelled = true;
-      void previewBridge.cancelPickElement(runtimeTabId).catch(() => undefined);
-      return;
-    }
-    // Capture app focus before main moves it into guest webContents.
-    const previouslyFocused =
-      typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
-    const pickRequest = { cancelled: false };
-    let submitted = false;
-    pickActiveRef.current = pickRequest;
-    setPickActive(true);
-    // The guest learns only the dictation chords, never the whole keybinding config.
-    const voice: DesktopPreviewAnnotationVoiceConfig = {
-      sessionId: randomUUID(),
-      shortcuts: effectiveShortcutsForCommand(keybindings, "composer.dictation", {
-        context: { previewFocus: true, previewOpen: true, editableFocus: true },
-      }),
-    };
-    setAnnotationVoice(voice);
-    const finishPick = () => {
-      const isCurrentPick = pickActiveRef.current === pickRequest;
-      if (isCurrentPick) {
-        pickActiveRef.current = null;
-        setPickActive(false);
-        setAnnotationVoice(null);
-      }
-      if (
-        (isCurrentPick || submitted) &&
-        previouslyFocused &&
-        previouslyFocused.isConnected &&
-        typeof previouslyFocused.focus === "function"
-      ) {
-        try {
-          previouslyFocused.focus({ preventScroll: true });
-        } catch {}
-      }
-    };
-    const bridge = previewBridge;
-    void settlePromise(async () => {
-      await bridge.setAnnotationSendEnabled(
-        runtimeTabId,
-        Boolean(onSendAnnotation) &&
-          readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
-      );
-      if (pickRequest.cancelled) return;
-      // Main's WebContents.focus() cannot move the embedder's DOM focus into a guest, so key
-      // presses would stay in the app; only focusing the <webview> element hands them to the page.
-      focusPreviewWebview(runtimeTabId);
-      const result = await bridge.pickElement(runtimeTabId, voice);
-      if (!result || pickRequest.cancelled) return;
-      // The accepted pick must survive further clicks, tab changes, and unmount; stop cancellation here.
-      if (pickActiveRef.current === pickRequest) {
-        pickActiveRef.current = null;
-        setPickActive(false);
-        setAnnotationVoice(null);
-        submitted = true;
-      }
-      const { annotation: picked, submission, screenshotFailed = false } = result;
-      // Send annotations even if the optional crop fails or stalls; drop failed screenshots so prompts cannot
-      // claim an attachment.
-      const capture = capturePreviewAnnotationScreenshot(picked);
-      const cropDropped = screenshotFailed || capture.status === "failed";
-      const annotation = capture.status === "failed" ? { ...picked, screenshot: null } : picked;
-      if (capture.status === "captured") await readComposerImageBytes(capture.file);
-      addPreviewAnnotation(threadRef, annotation);
-      if (cropDropped) {
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: gt`Could not capture the picked element`,
-            description: gt`The annotation was kept without the screenshot.`,
-          }),
-        );
-      }
-      const screenshotFile = capture.status === "captured" ? capture.file : null;
-      const image =
-        screenshotFile && annotation.screenshot
-          ? ({
-              type: "image",
-              id: annotation.id,
-              name: screenshotFile.name,
-              mimeType: screenshotFile.type,
-              sizeBytes: screenshotFile.size,
-              previewUrl: annotation.screenshot.dataUrl,
-              file: screenshotFile,
-            } satisfies ComposerImageAttachment)
-          : null;
-      if (image) {
-        addImage(threadRef, image);
-      }
-      if (
-        submission === "send" &&
-        readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope)
-      ) {
-        onSendAnnotation?.(annotation, image);
-      }
-    }).then(finishPick);
-  };
+  const stopRecording =
+    recordingRuntimeTabId !== null && canCapture ? () => handleCapture(false) : undefined;
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the preview bridge whether an element pick may send annotations
+  const capturePending = useRef(false);
+  const currentTab = useRef(runtimeTabId);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- ignore a late native capture after switching browser tabs
   useEffect(() => {
-    if (!pickActive || !previewBridge || !runtimeTabId) return;
-    void previewBridge
-      .setAnnotationSendEnabled(runtimeTabId, canSendAnnotation)
-      .catch(() => undefined);
-  }, [canSendAnnotation, pickActive, runtimeTabId]);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancels an in-progress element pick on the preview bridge when the tab changes or on unmount
-  useEffect(() => {
-    return () => {
-      if (!pickActiveRef.current) return;
-      pickActiveRef.current.cancelled = true;
-      pickActiveRef.current = null;
-      if (previewBridge && runtimeTabId) {
-        void previewBridge.cancelPickElement(runtimeTabId).catch(() => undefined);
-      }
-      setPickActive(false);
-      setAnnotationVoice(null);
-    };
+    currentTab.current = runtimeTabId;
   }, [runtimeTabId]);
+  // Pages rewrite their query and hash while they are scrolled; only another page ends the session.
+  if (frame && (frame.tabId !== runtimeTabId || pageAddress(frame.url) !== pageAddress(url)))
+    setFrame(null);
+  const openMarkup = async (runtimeTabId: string, action: "comment" | "draw") => {
+    try {
+      const guest = isServerTab
+        ? null
+        : (view.document.querySelector(
+            `webview[data-preview-tab="${CSS.escape(runtimeTabId)}"]`,
+          ) as HTMLElementTagNameMap["webview"] | null);
+      const canvas = isServerTab ? serverSurfaceRef.current?.canvas() : null;
+      const host = guest?.parentElement ?? canvas?.parentElement ?? serverBodyRef.current;
+      if (!host) return;
+      const capture = async () => {
+        if (canvas) return canvasFile(canvas);
+        if (guest && "capturePage" in guest && typeof guest.capturePage === "function") {
+          const image = await (
+            guest as typeof guest & { capturePage: () => Promise<{ toDataURL: () => string }> }
+          ).capturePage();
+          // toPNG needs Node's Buffer, which this renderer does not have.
+          return dataUrlToFile(image.toDataURL(), "website.png", "image/png");
+        }
+        if (!previewBridge) throw new Error("Missing browser");
+        const artifact = await previewBridge.captureScreenshot(runtimeTabId);
+        const bytes = await previewBridge.readArtifact(
+          artifact.id,
+          PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+        );
+        return new File([bytes as Uint8Array<ArrayBuffer>], "website.png", {
+          type: artifact.mimeType,
+        });
+      };
+      const page = guest ? await GuestPage.open(guest, capture) : null;
+      if (currentTab.current !== runtimeTabId) {
+        page?.dispose();
+        return;
+      }
+      if (page)
+        page.onGone = () => setFrame((current) => (current?.page === page ? null : current));
+      const size = {
+        width: canvas?.width || host.clientWidth || 1,
+        height: canvas?.height || host.clientHeight || 1,
+      };
+      setFrame({
+        tabId: runtimeTabId,
+        url,
+        host,
+        page,
+        size,
+        capture,
+        comment: action === "comment",
+      });
+    } catch {
+      toastManager.add({ type: "error", title: gt`Could not open annotation tools` });
+    }
+  };
+  const canMarkup = Boolean(tabId && (isServerTab || previewBridge));
+  const pageUnavailable =
+    showEmptyState || isUnreachable || (!isServerTab && !desktopOverlay?.hasWebContents);
+  const markupBlocked = !tabId || pageUnavailable || (isServerTab && serverStreamPending);
+  const handleMarkup = async (action: "comment" | "draw") => {
+    if (!runtimeTabId || capturePending.current || frame) return;
+    capturePending.current = true;
+    await openMarkup(runtimeTabId, action);
+    capturePending.current = false;
+  };
 
   const hiddenThread = use(HiddenThreadContext);
   // Subscribe only while visible; ChatView always owns URL-aware toggle-panel handling.
   const view = useOwnerWindow();
+  const markupShortcutAvailable = () =>
+    visible && Boolean(runtimeTabId) && canMarkup && !markupBlocked && !frame;
+  const onMarkupShortcut = useEffectEvent((mode: "comment" | "draw", sourceTabId?: string) => {
+    if (sourceTabId === runtimeTabId && markupShortcutAvailable()) void handleMarkup(mode);
+  });
   const onPreviewAction = useEffectEvent(
     (action: Parameters<Parameters<typeof subscribePreviewAction>[0]>[0]) => {
       switch (action) {
@@ -1010,12 +976,14 @@ export function PreviewView({
     // A focused page swallows its own keydowns, so the desktop forwards these
     // shortcuts from the guest as menu actions instead. The guest is in the main window.
     const unsubscribeMenu = (view === window ? window.desktopBridge : undefined)?.onMenuAction(
-      (action) => {
+      (action, sourceTabId) => {
         if (action === "preview.focusUrl") onPreviewAction("focus-url");
         if (action === "preview.zoomIn") onPreviewAction("zoom-in");
         if (action === "preview.zoomOut") onPreviewAction("zoom-out");
         if (action === "preview.resetZoom") onPreviewAction("reset-zoom");
         if (action === "preview.find") onPreviewAction("find");
+        if (action === "preview.markupComment") onMarkupShortcut("comment", sourceTabId);
+        if (action === "preview.markupDraw") onMarkupShortcut("draw", sourceTabId);
       },
     );
     return () => {
@@ -1027,8 +995,6 @@ export function PreviewView({
   const desktopSlotShown = Boolean(
     runtimeTabId && snapshot && !isServerTab && !showEmptyState && previewBridge,
   );
-  const pageUnavailable =
-    showEmptyState || isUnreachable || (!isServerTab && !desktopOverlay?.hasWebContents);
   const pageOverlays = (
     <>
       {runtimeTabId &&
@@ -1058,94 +1024,115 @@ export function PreviewView({
       className="flex min-h-0 flex-1 flex-col bg-background"
       data-thread-key={scopedThreadKey(threadRef)}
       data-preview-view
+      onKeyDownCapture={(event) => {
+        const mode = markupShortcut(event.nativeEvent);
+        if (!mode || event.defaultPrevented || event.repeat || !markupShortcutAvailable()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        void handleMarkup(mode);
+      }}
     >
-      {pickActive && runtimeTabId && annotationVoice ? (
-        <PreviewAnnotationSpeech
-          key={annotationVoice.sessionId}
-          threadRef={threadRef}
-          tabId={runtimeTabId}
-          config={annotationVoice}
-          keybindings={keybindings}
+      {frame && frame.tabId === runtimeTabId ? (
+        <BrowserMarkup
+          {...frame}
+          name={frame.url}
+          actions={stopRecording ? <StopRecordingButton onStop={stopRecording} /> : null}
+          destination={{
+            target: threadRef,
+            environmentId: threadRef.environmentId,
+            onSend: canSendAnnotation ? onSendAnnotation : undefined,
+          }}
+          close={() => setFrame(null)}
         />
       ) : null}
-      <PreviewChromeRow
-        url={url}
-        loading={loading || serverStreamPending}
-        canGoBack={canGoBack && !serverInputDisabled}
-        canGoForward={canGoForward && !serverInputDisabled}
-        refreshDisabled={refreshDisabled || serverInputDisabled}
-        inputDisabled={serverInputDisabled}
-        urlInputRef={urlInputRef}
-        onBack={handleBack}
-        onForward={handleForward}
-        onRefresh={handleRefresh}
-        onStopLoading={handleStopLoading}
-        onSubmit={(next) => void handleSubmitUrl(next)}
-        onOpenInBrowser={tabId && url ? handleOpenInBrowser : undefined}
-        onCapture={previewBridge && tabId && !isServerTab ? handleCapture : undefined}
-        captureDisabled={recordingRuntimeTabId === null && pageUnavailable}
-        recording={recordingRuntimeTabId !== null}
-        onPictureInPicture={
-          tabId && (isServerTab || previewBridge) ? handlePictureInPicture : undefined
-        }
-        pictureInPictureDisabled={pageUnavailable}
-        onPickElement={previewBridge && tabId && !isServerTab ? handlePickElement : undefined}
-        pickActive={pickActive}
-        pickDisabled={!pickActive && pageUnavailable}
-        pickDisabledReason={
-          isUnreachable
-            ? gt`Page didn't load. Pick is unavailable until the page renders`
-            : undefined
-        }
-        leadingActions={
-          activeProfileId !== browserDefaults.profileId || hasTabInOtherBrowser ? (
-            <SharedTooltipTrigger
-              render={<Badge variant="outline" className="max-w-28 shrink-0" />}
-              label={profileLabel}
-            >
-              <span className="truncate" dir={textDirection(activeProfileName)}>
-                {activeProfileName}
-              </span>
-              {isElectron && isServerTab ? (
-                <EnvironmentMachineIcon aria-hidden kind={environmentMachine} />
-              ) : null}
-              {profileLocation === null ? null : (
-                <span className="sr-only">, {profileLocation}</span>
-              )}
-            </SharedTooltipTrigger>
-          ) : null
-        }
-        trailingActions={
-          moreMenuActions ? (
-            <PreviewMoreMenu
-              enabled={
-                runtimeTabId !== null &&
-                (serverOwnsRendering || (desktopOverlay?.hasWebContents ?? false))
-              }
-              actions={moreMenuActions}
-              {...(moveTarget
-                ? { move: { label: moveLabel, onMove: () => void handleMoveTab() } }
-                : {})}
-              profileLabel={profileLabel}
-              findShortcutLabel={shortcutLabelForCommand(keybindings, "preview.find", {
-                context: { previewFocus: true },
-              })}
-              zoomFactor={
-                serverOwnsRendering ? serverZoomFactor : (desktopOverlay?.zoomFactor ?? 1)
-              }
-              colorScheme={
-                serverOwnsRendering
-                  ? (snapshot?.colorScheme ?? "system")
-                  : (desktopOverlay?.colorScheme ?? "system")
-              }
-              deviceToolbarVisible={viewport._tag !== "fill"}
-              onToggleDeviceToolbar={handleToggleDeviceToolbar}
-              nativePictureInPicture={desktopOverlay?.pictureInPicture ?? false}
-            />
-          ) : null
-        }
-      />
-
+      <div className={frame ? "hidden" : "contents"}>
+        <PreviewChromeRow
+          url={url}
+          loading={loading || serverStreamPending}
+          canGoBack={canGoBack && !serverInputDisabled}
+          canGoForward={canGoForward && !serverInputDisabled}
+          refreshDisabled={refreshDisabled || serverInputDisabled}
+          inputDisabled={serverInputDisabled}
+          urlInputRef={urlInputRef}
+          onBack={handleBack}
+          onForward={handleForward}
+          onRefresh={handleRefresh}
+          onStopLoading={handleStopLoading}
+          onSubmit={(next) => void handleSubmitUrl(next)}
+          onOpenInBrowser={tabId && url ? handleOpenInBrowser : undefined}
+          onStopRecording={stopRecording}
+          onMarkup={canMarkup ? handleMarkup : undefined}
+          pickDisabled={markupBlocked}
+          pickDisabledReason={
+            isUnreachable
+              ? gt`Page didn't load. Pick is unavailable until the page renders`
+              : undefined
+          }
+          leadingActions={
+            activeProfileId !== browserDefaults.profileId || hasTabInOtherBrowser ? (
+              <SharedTooltipTrigger
+                render={<Badge variant="outline" className="max-w-28 shrink-0" />}
+                label={profileLabel}
+              >
+                <span className="truncate" dir={textDirection(activeProfileName)}>
+                  {activeProfileName}
+                </span>
+                {isElectron && isServerTab ? (
+                  <EnvironmentMachineIcon aria-hidden kind={environmentMachine} />
+                ) : null}
+                {profileLocation === null ? null : (
+                  <span className="sr-only">, {profileLocation}</span>
+                )}
+              </SharedTooltipTrigger>
+            ) : null
+          }
+          trailingActions={
+            moreMenuActions ? (
+              <PreviewMoreMenu
+                enabled={
+                  runtimeTabId !== null &&
+                  (serverOwnsRendering || (desktopOverlay?.hasWebContents ?? false))
+                }
+                actions={moreMenuActions}
+                {...(moveTarget
+                  ? { move: { label: moveLabel, onMove: () => void handleMoveTab() } }
+                  : {})}
+                profileLabel={profileLabel}
+                findShortcutLabel={shortcutLabelForCommand(keybindings, "preview.find", {
+                  context: { previewFocus: true },
+                })}
+                zoomFactor={
+                  serverOwnsRendering ? serverZoomFactor : (desktopOverlay?.zoomFactor ?? 1)
+                }
+                colorScheme={
+                  serverOwnsRendering
+                    ? (snapshot?.colorScheme ?? "system")
+                    : (desktopOverlay?.colorScheme ?? "system")
+                }
+                deviceToolbarVisible={viewport._tag !== "fill"}
+                onToggleDeviceToolbar={handleToggleDeviceToolbar}
+                nativePictureInPicture={desktopOverlay?.pictureInPicture ?? false}
+                {...(canCapture
+                  ? {
+                      capture: {
+                        disabled: recordingRuntimeTabId !== null || pageUnavailable,
+                        onCapture: handleCapture,
+                      },
+                    }
+                  : {})}
+                {...(tabId && (isServerTab || previewBridge)
+                  ? {
+                      floatPreview: {
+                        disabled: pageUnavailable,
+                        onFloat: handlePictureInPicture,
+                      },
+                    }
+                  : {})}
+              />
+            ) : null
+          }
+        />
+      </div>
       <div ref={serverBodyRef} className="relative min-h-0 flex-1 overflow-hidden">
         {runtimeTabId && snapshot && isServerTab ? (
           <>

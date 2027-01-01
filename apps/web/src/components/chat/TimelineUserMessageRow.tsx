@@ -1,3 +1,5 @@
+import { startMediaDrag, endMediaDrag } from "~/lib/mediaDrag";
+import { readMediaBlob } from "../media/mediaContent";
 import { coverWhileLoading } from "./mediaWait";
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
 import { copySnapshot as copySnapshotToClipboard } from "./copySnapshot";
@@ -434,7 +436,7 @@ function UserVideoAttachment({
         !standalone && "rounded-lg border border-border/80",
       )}
       onRetry={asset ? refreshAssetUrl : undefined}
-      actionsSource={asset ? { kind: "video", name: file.name, src, asset } : undefined}
+      actionsSource={{ kind: "video", name: file.name, src, ...(asset ? { asset } : {}) }}
     />
   );
   return standalone ? (
@@ -1131,6 +1133,16 @@ function UserTimelineRow({
                 type="button"
                 className="block h-full w-full cursor-zoom-in"
                 aria-label={gt`Preview ${{ label: image.name }}`}
+                draggable
+                onDragStart={(event) => {
+                  const src = image.previewUrl;
+                  if (!src) return;
+                  startMediaDrag(event.dataTransfer, image.name, async () => {
+                    const blob = await readMediaBlob(src);
+                    return new File([blob], image.name, { type: blob.type || image.mimeType });
+                  });
+                }}
+                onDragEnd={endMediaDrag}
                 onClick={() => {
                   const preview = buildExpandedImagePreview(regularImages, image.id, copySnapshot);
                   if (!preview) return;

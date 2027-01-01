@@ -1,9 +1,11 @@
 import { type DraggedReference, takeDraggedFile } from "./referenceDrag";
+import { MEDIA_DRAG_TYPE, takeMediaDrag } from "../../lib/mediaDrag";
 
 interface WorkspaceFileDragEvent {
   readonly dataTransfer: {
     readonly types: ReadonlyArray<string>;
     readonly files: Iterable<File>;
+    readonly getData?: (type: string) => string;
     readonly items?: Iterable<{
       readonly kind: string;
       readonly type?: string;
@@ -25,11 +27,8 @@ interface WorkspaceFileDropHost {
   addFolders(folders: File[]): void;
   /** Takes a file dragged from the app itself, which is otherwise attached like any other. */
   addReference?: (reference: DraggedReference) => void;
+  addMedia?: (readFile: () => Promise<File>) => void;
   onUnreadyImages?: (count: number) => void;
-}
-
-function isFileDrag(event: WorkspaceFileDragEvent): boolean {
-  return event.dataTransfer.types.includes("Files");
 }
 
 function movedWithinDropTarget(event: WorkspaceFileDragEvent): boolean {
@@ -67,6 +66,10 @@ export function splitTransferredFiles(
 }
 
 export function makeWorkspaceFileDropHandlers(host: WorkspaceFileDropHost) {
+  function isFileDrag(event: WorkspaceFileDragEvent) {
+    const types = event.dataTransfer.types;
+    return types.includes(MEDIA_DRAG_TYPE) ? Boolean(host.addMedia) : types.includes("Files");
+  }
   return {
     onDragEnter(event: WorkspaceFileDragEvent) {
       if (!isFileDrag(event)) return;
@@ -91,6 +94,12 @@ export function makeWorkspaceFileDropHandlers(host: WorkspaceFileDropHost) {
       if (!isFileDrag(event)) return;
       event.preventDefault();
       host.setDragActive(false);
+      const mediaId = event.dataTransfer.getData?.(MEDIA_DRAG_TYPE);
+      const readFile = mediaId ? takeMediaDrag(mediaId) : null;
+      if (readFile !== null && host.addMedia) {
+        host.addMedia(readFile);
+        return;
+      }
       const { files, folders, unreadyImages } = splitTransferredFiles(event.dataTransfer);
       const dragged = takeDraggedFile([...files, ...folders]);
       if (dragged !== null && host.addReference) {
