@@ -11,6 +11,11 @@ top right part of the newest one.
 Don't reword a line once it is published: it would show up as new again. Add missing ones as text.
 Updates that only keep up with T3 Code don't need an entry.
 
+## January 1, 2027: Drops that always land
+
+- Images and files dropped on a chat attach every time, even while the agent is working
+- Finished replies and handoffs rest as a diamond instead of a single dot
+
 ## December 31, 2026: A steadier Stash
 
 - The Stash label and count now appear together without flashing when you save a prompt
