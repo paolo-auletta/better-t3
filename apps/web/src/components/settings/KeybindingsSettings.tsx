@@ -1,4 +1,8 @@
-import { defaultRegionKey, useRegionShortcut } from "../files/regionShortcut";
+import {
+  defaultMarkupKeys,
+  type MarkupMode,
+  useMarkupShortcuts,
+} from "../annotation/markupShortcuts";
 import { shortcutConflictKey } from "../../keybindings";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
@@ -1188,10 +1192,18 @@ const KeybindingSettingsRow = memo(function KeybindingSettingsRow(props: Keybind
   );
 });
 
-/** Commenting on a region is a feature of this device, so its keys are not in the server's file. */
-function RegionShortcutRow({ rows }: { rows: ReadonlyArray<KeybindingRow> }) {
+/** Commenting and drawing are features of this device, so their keys are not in the server's file. */
+function MarkupShortcutRow({
+  mode,
+  rows,
+}: {
+  mode: MarkupMode;
+  rows: ReadonlyArray<KeybindingRow>;
+}) {
   const gt = useGT();
-  const { shortcut, key, setKey } = useRegionShortcut();
+  const bindings = useMarkupShortcuts();
+  const { shortcut, setKey, isDefault } = bindings[mode];
+  const other = bindings[mode === "comment" ? "draw" : "comment"].shortcut;
   const [version, setVersion] = useState(0);
   const renderProblem = (recorded: string | null) => {
     const parsed = recorded === null ? null : parseKeybindingShortcut(recorded);
@@ -1199,31 +1211,41 @@ function RegionShortcutRow({ rows }: { rows: ReadonlyArray<KeybindingRow> }) {
     if (!(parsed.modKey || parsed.ctrlKey || parsed.metaKey || parsed.altKey)) {
       return gt`Include Command, Control or Alt.`;
     }
-    const taken = rows.some(
-      (row) =>
-        !row.isUnassigned &&
-        row.binding !== null &&
-        shortcutConflictKey(row.binding.shortcut) === shortcutConflictKey(parsed),
-    );
+    const taken =
+      (!(bindings.swapped && mode === "comment") &&
+        shortcutConflictKey(other) === shortcutConflictKey(parsed)) ||
+      rows.some(
+        (row) =>
+          !row.isUnassigned &&
+          row.binding !== null &&
+          shortcutConflictKey(row.binding.shortcut) === shortcutConflictKey(parsed),
+      );
     return taken ? gt`Already assigned. Try another shortcut.` : null;
   };
+  const comment = mode === "comment";
   return (
     <ShortcutRow
       key={version}
-      name={gt`Comment on a region`}
-      badge={key === defaultRegionKey ? null : <SourceBadge source="Custom" />}
+      name={comment ? gt`Comment on a region` : gt`Draw on a preview`}
+      badge={isDefault ? null : <SourceBadge source="Custom" />}
       when={
         <span className="truncate text-xs text-muted-foreground">
-          <T>In file previews, on this device</T>
+          <T>In the browser and file, image and video previews, on this device</T>
         </span>
       }
       shortcut={shortcut}
-      editLabel={gt`Change region shortcut`}
-      fieldLabel={gt`Region shortcut`}
-      menuLabel={gt`Actions for commenting on a region`}
+      editLabel={comment ? gt`Change region shortcut` : gt`Change drawing shortcut`}
+      fieldLabel={comment ? gt`Region shortcut` : gt`Drawing shortcut`}
+      menuLabel={
+        comment ? gt`Actions for commenting on a region` : gt`Actions for drawing on a preview`
+      }
       menu={
-        key === defaultRegionKey ? null : (
-          <MenuItem onClick={() => setKey(defaultRegionKey)}>
+        isDefault ? null : (
+          // The default may be the other markup shortcut now, which would then open both.
+          <MenuItem
+            disabled={renderProblem(defaultMarkupKeys[mode]) !== null}
+            onClick={() => setKey(defaultMarkupKeys[mode])}
+          >
             <T>Reset to default</T>
           </MenuItem>
         )
@@ -1488,6 +1510,7 @@ function KeybindingsGroupSection({
   unfolded,
   targetCommandId,
   region,
+  regionChanged,
   savingCommand,
   ...rowActions
 }: KeybindingRowActions & {
@@ -1498,7 +1521,8 @@ function KeybindingsGroupSection({
   /** Shows every row, for a search or a filter. */
   unfolded: boolean;
   targetCommandId: string;
-  region: ReactNode;
+  region: ReadonlyArray<ReactNode>;
+  regionChanged: number;
   savingCommand: KeybindingCommand | null;
 }) {
   const gt = useGT();
@@ -1506,8 +1530,8 @@ function KeybindingsGroupSection({
   // Rows are heavy, so a group builds them the first time it opens and keeps them for its closing.
   const [opened, setOpened] = useState(open);
   if (open && !opened) setOpened(true);
-  const count = group.rows.length + (region ? 1 : 0);
-  const changed = group.rows.filter((row) => row.source === "Custom").length;
+  const count = group.rows.length + region.length;
+  const changed = group.rows.filter((row) => row.source === "Custom").length + regionChanged;
   const conflicts = group.rows.filter((row) => row.conflicts.length > 0).length;
   const summary = [
     gt`${plural({ count }, { one: part`${{ count }} shortcut`, other: part`${{ count }} shortcuts` })}`,
@@ -1648,13 +1672,25 @@ export function KeybindingsSettingsPanel() {
   const whenVariables = buildWhenVariableOptions();
   const { commandOptions, allRows } = useKeybindingCatalog();
   const filtering = query.trim().length > 0 || filter !== "all";
-  const showRegion =
-    filter === "all" &&
-    query
-      .trim()
-      .toLowerCase()
-      .split(/\s+/)
-      .every((word) => "comment on a region annotate file preview pdf image html".includes(word));
+  const markup = useMarkupShortcuts();
+  const markupChanged = {
+    comment: !markup.comment.isDefault,
+    draw: !markup.draw.isDefault,
+  };
+  const markupMatches = query
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) =>
+      "comment on a region draw annotate browser file preview pdf image video html".includes(word),
+    );
+  // These rows are never unassigned and cannot conflict: saving refuses keys already in use.
+  const markupModes = markupMatches
+    ? (["comment", "draw"] as const).filter(
+        (mode) => filter === "all" || (filter === "changed" && markupChanged[mode]),
+      )
+    : [];
+  const showRegion = markupModes.length > 0;
   const ownRows = allRows.filter((row) => !isForOtherPlatform(row));
   const groups = groupKeybindingRows(
     filterKeybindingRows(ownRows, query, m).filter((row) => keybindingRowPassesFilter(row, filter)),
@@ -1873,7 +1909,14 @@ export function KeybindingsSettingsPanel() {
             unfolded={filtering}
             targetCommandId={lastTargetId}
             region={
-              group.id === "preview" && showRegion ? <RegionShortcutRow rows={allRows} /> : null
+              group.id === "preview"
+                ? markupModes.map((mode) => (
+                    <MarkupShortcutRow key={mode} mode={mode} rows={allRows} />
+                  ))
+                : []
+            }
+            regionChanged={
+              group.id === "preview" ? markupModes.filter((mode) => markupChanged[mode]).length : 0
             }
             savingCommand={savingCommand}
             {...rowActions}

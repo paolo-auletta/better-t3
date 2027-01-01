@@ -1,4 +1,5 @@
-import { AddToChatIcon, RegionCommentIcon, DrawOnMediaIcon } from "../media/annotationIcons";
+import { MarkupEntryButton } from "../annotation/MarkupEntryButton";
+import { AddToChatIcon } from "../media/annotationIcons";
 import { SURFACE_SUBHEADER_CLASS } from "~/components/surfaceSubheader";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { useAtomValue } from "@effect/atom-react";
@@ -686,16 +687,11 @@ export function AttachmentFilePreview(props: {
           <AddToChatIcon className="size-3.5" />
         </FileSurfaceAction>
       ) : null}
-      {props.onRegionComment ? (
-        <FileSurfaceAction label={gt`Comment on a region`} onPress={props.onRegionComment}>
-          <RegionCommentIcon className="size-3.5" />
-        </FileSurfaceAction>
-      ) : null}
-      {props.onAnnotate ? (
-        <FileSurfaceAction label={gt`Annotate`} onPress={props.onAnnotate}>
-          <DrawOnMediaIcon className="size-3.5" />
-        </FileSurfaceAction>
-      ) : null}
+      <MarkupEntryButton
+        className="shrink-0"
+        onComment={props.onRegionComment}
+        onDraw={props.onAnnotate}
+      />
       {props.onRemove ? (
         <FileSurfaceAction label={gt`Remove from draft`} onPress={props.onRemove}>
           <Trash2Icon className="size-3.5" />

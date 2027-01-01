@@ -1,12 +1,17 @@
-import { RegionCommentIcon, DrawOnMediaIcon } from "../media/annotationIcons";
+import { MarkupEntryButton } from "../annotation/MarkupEntryButton";
 import { createPortal } from "react-dom";
-import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { matchesKeybindingShortcut } from "@t3tools/shared/keybindings";
 import { PlayIcon, RotateCwIcon } from "lucide-react";
 import { useGT } from "gt-react";
-import { use, useState, type CSSProperties } from "react";
+import {
+  use,
+  useEffect,
+  useEffectEvent,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+} from "react";
 
 import { observeIntersection } from "../../lib/observeIntersection";
 import { cn } from "../../lib/utils";
@@ -17,8 +22,7 @@ import { OpenMediaLink } from "./OpenMediaLink";
 import { MediaActions, type MediaActionSource } from "./MediaActions";
 import { MediaAnnotationContext } from "../chat/MediaAnnotationContext";
 import { MediaAnnotationDialog } from "../chat/MediaAnnotationDialog";
-import { useRegionShortcut } from "../files/regionShortcut";
-import { Button } from "../ui/button";
+import { useMarkupShortcutMatcher } from "../annotation/markupShortcuts";
 
 interface MediaVideoPlayerProps {
   readonly src: string | null;
@@ -65,7 +69,7 @@ export function MediaVideoPlayer({
 }: MediaVideoPlayerProps) {
   const gt = useGT();
   const annotationDestination = use(MediaAnnotationContext);
-  const { shortcut } = useRegionShortcut();
+  const markupShortcut = useMarkupShortcutMatcher();
   const [playbackSource, setPlaybackSource] = useState<{
     src: string;
     revision: string | null;
@@ -232,6 +236,11 @@ export function MediaVideoPlayer({
     setRetrying(false);
   };
 
+  const openMarkup = (event: MouseEvent, comment: boolean) => {
+    event.preventDefault();
+    event.stopPropagation();
+    void annotateFrame(comment);
+  };
   const annotateButton =
     annotationDestination &&
     !onOpen &&
@@ -240,41 +249,46 @@ export function MediaVideoPlayer({
     !playing &&
     corsAttempt &&
     readyVideo ? (
-      <span className="flex items-center gap-1">
-        {(
-          [
-            [true, gt`Comment on a region`, RegionCommentIcon],
-            [false, gt`Annotate this frame`, DrawOnMediaIcon],
-          ] as const
-        ).map(([comment, label, Icon]) => (
-          <SharedTooltipTrigger
-            key={label}
-            label={label}
-            render={
-              <Button
-                type="button"
-                size={actionsTarget ? "icon" : "icon-sm-pill"}
-                variant={actionsTarget ? "media-action" : "media-close"}
-                aria-label={label}
-                onClick={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  void annotateFrame(comment);
-                }}
-              />
-            }
-          >
-            <Icon aria-hidden />
-          </SharedTooltipTrigger>
-        ))}
-      </span>
+      <MarkupEntryButton
+        size={actionsTarget ? "icon" : "icon-sm-pill"}
+        variant={actionsTarget ? "media-action" : "media-close"}
+        onComment={(event) => openMarkup(event, true)}
+        onDraw={(event) => openMarkup(event, false)}
+      />
     ) : null;
+  const markupKey = (event: KeyboardEvent) => {
+    if (annotateButton === null || annotationCapture || event.defaultPrevented || event.repeat)
+      return false;
+    const mode = markupShortcut(event);
+    if (!mode) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    void annotateFrame(mode === "comment");
+    return true;
+  };
+  const onDialogKey = useEffectEvent(markupKey);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- in a preview dialog the shortcuts work wherever its focus is, not only on the video
+  useEffect(() => {
+    if (!actionsTarget) return;
+    const view = actionsTarget.ownerDocument;
+    const listen = (event: KeyboardEvent) => onDialogKey(event);
+    view.addEventListener("keydown", listen);
+    return () => view.removeEventListener("keydown", listen);
+  }, [actionsTarget]);
   const player = (
     <span
       ref={observePreload}
       className={cn("relative inline-block align-middle", className)}
       style={style}
       data-markdown-copy={copyMarkdown}
+      // Covers the video and its own button, which sit inside.
+      onKeyDown={
+        actionsTarget
+          ? undefined
+          : (event) => {
+              if (markupKey(event.nativeEvent)) event.stopPropagation();
+            }
+      }
     >
       {failed && !onOpen ? (
         <span
@@ -329,13 +343,6 @@ export function MediaVideoPlayer({
             if (sourceRevision !== null) setPlaybackSource({ src, revision: sourceRevision });
           }}
           onLoadedData={(event) => setReadyVideo(event.currentTarget)}
-          onKeyDown={(event) => {
-            if (!annotationDestination || playing || !corsAttempt || !readyVideo) return;
-            if (!matchesKeybindingShortcut(event.nativeEvent, shortcut, navigator.platform)) return;
-            event.preventDefault();
-            event.stopPropagation();
-            void annotateFrame();
-          }}
           onPlay={() => {
             setPlaying(true);
             setPlaybackSource({ src, revision: sourceRevision });

@@ -1,7 +1,6 @@
-import { AddToChatIcon, RegionCommentIcon, DrawOnMediaIcon } from "../media/annotationIcons";
-import { matchesKeybindingShortcut } from "@t3tools/shared/keybindings";
-import { formatShortcutLabel } from "~/keybindings";
-import { useRegionShortcut } from "../files/regionShortcut";
+import { MarkupEntryButton } from "../annotation/MarkupEntryButton";
+import { AddToChatIcon } from "../media/annotationIcons";
+import { useMarkupShortcutMatcher } from "../annotation/markupShortcuts";
 import { MediaAnnotationContext } from "./MediaAnnotationContext";
 import { memo, use, useRef, useState, type ReactNode, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
@@ -159,7 +158,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
   const zoomableImageRef = useRef<ZoomableImageHandle>(null);
   // Drawing happens in place over the current image, so the preview around it never moves.
   const destination = use(MediaAnnotationContext);
-  const { shortcut } = useRegionShortcut();
+  const markupShortcut = useMarkupShortcutMatcher();
   const [editing, setEditing] = useState(Boolean(frozen));
   const [startInComment, setStartInComment] = useState(frozen?.startInComment ?? false);
   const [savingEdit, setSavingEdit] = useState(false);
@@ -233,6 +232,10 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
     });
     editButtonRef.current?.focus({ preventScroll: true });
   };
+  const startEditing = (comment: boolean) => {
+    setStartInComment(comment);
+    setEditing(true);
+  };
   const cancelEdit = () => {
     if (!savingEdit) exitEdit();
   };
@@ -249,16 +252,18 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
     if (event.defaultPrevented || isContextMenuOpen() || event.target instanceof HTMLVideoElement)
       return;
     if (editing) return;
+    const mode = markupShortcut(event.nativeEvent);
     if (
-      canAnnotate &&
+      mode &&
+      !event.repeat &&
+      item?.type !== "video" &&
+      (mode === "comment" ? canAnnotate : item?.edit || canAnnotate) &&
       !imageUnavailable &&
-      !showingAccessibilityDetails &&
-      matchesKeybindingShortcut(event.nativeEvent, shortcut, navigator.platform)
+      !showingAccessibilityDetails
     ) {
       event.preventDefault();
       event.stopPropagation();
-      setStartInComment(true);
-      setEditing(true);
+      startEditing(mode === "comment");
       return;
     }
     if (zoomableImageRef.current?.pan(event.key)) {
@@ -421,44 +426,15 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
                   onAttach={onAttachFile}
                 />
               ) : null}
-              {canAnnotate ? (
-                <SharedTooltipTrigger
-                  render={
-                    <Button
-                      aria-label={gt`Region comment`}
-                      disabled={showingAccessibilityDetails || imageUnavailable}
-                      onClick={() => {
-                        setStartInComment(true);
-                        setEditing(true);
-                      }}
-                      size="icon"
-                      variant="media-action"
-                    />
-                  }
-                  label={gt`Comment on a region (${{ key: formatShortcutLabel(shortcut) }})`}
-                >
-                  <RegionCommentIcon aria-hidden="true" />
-                </SharedTooltipTrigger>
-              ) : null}
-              {(item.edit || canAnnotate) && !isVideo ? (
-                <SharedTooltipTrigger
-                  render={
-                    <Button
-                      ref={editButtonRef}
-                      aria-label={gt`Draw on image`}
-                      disabled={showingAccessibilityDetails || imageUnavailable}
-                      onClick={() => {
-                        setStartInComment(false);
-                        setEditing(true);
-                      }}
-                      size="icon"
-                      variant="media-action"
-                    />
-                  }
-                  label={gt`Draw on image`}
-                >
-                  <DrawOnMediaIcon aria-hidden="true" />
-                </SharedTooltipTrigger>
+              {!isVideo ? (
+                <MarkupEntryButton
+                  ref={editButtonRef}
+                  size="icon"
+                  variant="media-action"
+                  disabled={showingAccessibilityDetails || imageUnavailable}
+                  onComment={canAnnotate ? () => startEditing(true) : undefined}
+                  onDraw={item.edit || canAnnotate ? () => startEditing(false) : undefined}
+                />
               ) : null}
               {isVideo && <span className="contents" ref={setVideoActions} />}
               <Button

@@ -1704,17 +1704,26 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         if (PAGE_FIRST_FORWARDED_COMMANDS.has(forwarded.command)) return;
         event.preventDefault();
         if (!input.isAutoRepeat) {
+          const markup =
+            forwarded.command === "preview.markupComment" ||
+            forwarded.command === "preview.markupDraw";
           if (
             forwarded.command === "workspace.focusNext" ||
             forwarded.command === "workspace.focusPrevious" ||
             forwarded.command === "preview.focusUrl" ||
             forwarded.command === "rightPanel.toggle" ||
-            forwarded.command === "thread.copyReference"
+            forwarded.command === "thread.copyReference" ||
+            markup
           ) {
             // DOM focus in the renderer cannot by itself release the guest's native keyboard focus.
             host.focus();
           }
-          host.send(MENU_ACTION_CHANNEL, forwarded.command);
+          if (markup) {
+            // Markup opens on one page, so only the panel showing this tab may act on it.
+            host.send(MENU_ACTION_CHANNEL, forwarded.command, tabId);
+          } else {
+            host.send(MENU_ACTION_CHANNEL, forwarded.command);
+          }
         }
         return;
       }

@@ -5,6 +5,7 @@ import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
 
 import { act, render as renderUi } from "../../../test/render";
 import { OwnerWindowContext } from "../../lib/ownerWindow";
@@ -136,11 +137,20 @@ async function setup() {
     return element!;
   }
 
-  const primaryButton = () => byLabel("Open file in preferred editor");
   const menuItems = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
 
   async function click(element: HTMLElement) {
     await act(async () => element.click());
+  }
+
+  /** The compact picker opens through its menu, where choosing the app opens it. */
+  async function openMenu() {
+    await userEvent.click(byLabel("Choose editor"));
+    await vi.waitFor(() => expect(menuItems()).not.toHaveLength(0));
+  }
+  async function openPreferred() {
+    await openMenu();
+    await click(menuItems()[0]!);
   }
 
   async function pressOpenFavorite(mac = false) {
@@ -171,7 +181,8 @@ async function setup() {
     screen,
     renderPicker,
     byLabel,
-    primaryButton,
+    openMenu,
+    openPreferred,
     menuItems,
     click,
     pressOpenFavorite,
@@ -183,20 +194,20 @@ async function setup() {
 describe("host editor access", () => {
   it("uses the selected grant for both the button and a retained shortcut", async () => {
     await using fixture = await setup();
-    const { renderPicker, byLabel, primaryButton, click, pressOpenFavorite } = fixture;
+    const { renderPicker, byLabel, openMenu, menuItems, click, pressOpenFavorite } = fixture;
     state.allowed.add(selected);
     await renderPicker();
+    await openMenu();
     // Revoke without rerendering to exercise execution-time grant checks.
     state.allowed.delete(selected);
     state.allowed.add(primary);
-    await click(primaryButton());
     // The shortcut is consumed and opens nothing once the grant is gone.
     expect((await pressOpenFavorite()).defaultPrevented).toBe(true);
+    await click(menuItems()[0]!);
     expect(state.run).not.toHaveBeenCalled();
     expect(state.setPreferred).not.toHaveBeenCalled();
 
     await renderPicker();
-    expect(primaryButton().disabled).toBe(true);
     expect(byLabel("Choose editor").disabled).toBe(true);
     expect((await pressOpenFavorite()).defaultPrevented).toBe(false);
   });
@@ -205,14 +216,8 @@ describe("host editor access", () => {
 describe("previewed file targets", () => {
   it("opens a file whose name ends in a number as an exact path", async () => {
     await using fixture = await setup();
-    const {
-      screen,
-      renderPicker,
-      primaryButton,
-      click,
-      pressOpenFavorite,
-      FavoriteEditorFallback,
-    } = fixture;
+    const { screen, renderPicker, openPreferred, pressOpenFavorite, FavoriteEditorFallback } =
+      fixture;
     state.allowed.add(selected);
     const exact = {
       environmentId: selected,
@@ -220,7 +225,7 @@ describe("previewed file targets", () => {
     };
 
     await renderPicker(editors, false, { openInCwd: "/work/report.txt:12" });
-    await click(primaryButton());
+    await openPreferred();
     expect(state.run).toHaveBeenLastCalledWith(exact);
 
     state.run.mockClear();

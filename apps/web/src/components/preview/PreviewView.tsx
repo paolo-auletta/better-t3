@@ -2,8 +2,7 @@ import { BrowserMarkup } from "./BrowserMarkup";
 import { GuestPage } from "../annotation/guestPage";
 import { dataUrlToFile } from "~/lib/imageCompression";
 import { canvasFile } from "../chat/InlineMarkup";
-import { useRegionShortcut } from "../files/regionShortcut";
-import { matchesKeybindingShortcut } from "@t3tools/shared/keybindings";
+import { useMarkupShortcutMatcher } from "../annotation/markupShortcuts";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { useAtomValue } from "@effect/atom-react";
@@ -222,7 +221,7 @@ export function PreviewView({
   const messages = useMessages();
   const urlInputRef = useRef<HTMLInputElement | null>(null);
   const [find, setFind] = useState<{ tabId: string; requestId: number } | null>(null);
-  const { shortcut: regionShortcut } = useRegionShortcut();
+  const markupShortcut = useMarkupShortcutMatcher();
   const [frame, setFrame] = useState<{
     tabId: string;
     host: HTMLElement;
@@ -809,6 +808,7 @@ export function PreviewView({
     toastId = toastManager.add(captureToast());
   };
 
+  const canCapture = Boolean(previewBridge && tabId && !isServerTab);
   const handleCapture = (record: boolean) => {
     if (!previewBridge || !runtimeTabId || !tabId) return;
     const bridge = previewBridge;
@@ -914,6 +914,9 @@ export function PreviewView({
       toastManager.add({ type: "error", title: gt`Could not open annotation tools` });
     }
   };
+  const canMarkup = Boolean(tabId && (isServerTab || previewBridge));
+  const markupBlocked =
+    !tabId || isUnreachable || showEmptyState || (isServerTab && serverStreamPending);
   const handleMarkup = async (action: "comment" | "draw") => {
     if (!runtimeTabId || capturePending.current || frame) return;
     capturePending.current = true;
@@ -924,6 +927,11 @@ export function PreviewView({
   const hiddenThread = use(HiddenThreadContext);
   // Subscribe only while visible; ChatView always owns URL-aware toggle-panel handling.
   const view = useOwnerWindow();
+  const markupShortcutAvailable = () =>
+    visible && Boolean(runtimeTabId) && canMarkup && !markupBlocked && !frame;
+  const onMarkupShortcut = useEffectEvent((mode: "comment" | "draw", sourceTabId?: string) => {
+    if (sourceTabId === runtimeTabId && markupShortcutAvailable()) void handleMarkup(mode);
+  });
   const onPreviewAction = useEffectEvent(
     (action: Parameters<Parameters<typeof subscribePreviewAction>[0]>[0]) => {
       switch (action) {
@@ -963,12 +971,14 @@ export function PreviewView({
     // A focused page swallows its own keydowns, so the desktop forwards these
     // shortcuts from the guest as menu actions instead. The guest is in the main window.
     const unsubscribeMenu = (view === window ? window.desktopBridge : undefined)?.onMenuAction(
-      (action) => {
+      (action, sourceTabId) => {
         if (action === "preview.focusUrl") onPreviewAction("focus-url");
         if (action === "preview.zoomIn") onPreviewAction("zoom-in");
         if (action === "preview.zoomOut") onPreviewAction("zoom-out");
         if (action === "preview.resetZoom") onPreviewAction("reset-zoom");
         if (action === "preview.find") onPreviewAction("find");
+        if (action === "preview.markupComment") onMarkupShortcut("comment", sourceTabId);
+        if (action === "preview.markupDraw") onMarkupShortcut("draw", sourceTabId);
       },
     );
     return () => {
@@ -1010,20 +1020,11 @@ export function PreviewView({
       data-thread-key={scopedThreadKey(threadRef)}
       data-preview-view
       onKeyDownCapture={(event) => {
-        if (
-          !visible ||
-          event.defaultPrevented ||
-          event.repeat ||
-          !runtimeTabId ||
-          isUnreachable ||
-          showEmptyState ||
-          frame ||
-          !matchesKeybindingShortcut(event.nativeEvent, regionShortcut, navigator.platform)
-        )
-          return;
+        const mode = markupShortcut(event.nativeEvent);
+        if (!mode || event.defaultPrevented || event.repeat || !markupShortcutAvailable()) return;
         event.preventDefault();
         event.stopPropagation();
-        void handleMarkup("comment");
+        void handleMarkup(mode);
       }}
     >
       {frame && frame.tabId === runtimeTabId ? (
@@ -1053,19 +1054,11 @@ export function PreviewView({
           onStopLoading={handleStopLoading}
           onSubmit={(next) => void handleSubmitUrl(next)}
           onOpenInBrowser={tabId ? handleOpenInBrowser : undefined}
-          onCapture={previewBridge && tabId && !isServerTab ? handleCapture : undefined}
-          captureDisabled={recordingRuntimeTabId === null && (!desktopOverlay || isUnreachable)}
-          recording={recordingRuntimeTabId !== null}
-          onPictureInPicture={
-            tabId && (isServerTab || previewBridge) ? handlePictureInPicture : undefined
+          onStopRecording={
+            recordingRuntimeTabId !== null && canCapture ? () => handleCapture(false) : undefined
           }
-          pictureInPictureDisabled={
-            showEmptyState || isUnreachable || (!isServerTab && !desktopOverlay?.hasWebContents)
-          }
-          onMarkup={tabId && (isServerTab || previewBridge) ? handleMarkup : undefined}
-          pickDisabled={
-            !tabId || isUnreachable || showEmptyState || (isServerTab && serverStreamPending)
-          }
+          onMarkup={canMarkup ? handleMarkup : undefined}
+          pickDisabled={markupBlocked}
           pickDisabledReason={
             isUnreachable
               ? gt`Page didn't load. Pick is unavailable until the page renders`
@@ -1115,6 +1108,26 @@ export function PreviewView({
                 deviceToolbarVisible={viewport._tag !== "fill"}
                 onToggleDeviceToolbar={handleToggleDeviceToolbar}
                 nativePictureInPicture={desktopOverlay?.pictureInPicture ?? false}
+                {...(canCapture
+                  ? {
+                      capture: {
+                        disabled:
+                          recordingRuntimeTabId !== null || !desktopOverlay || isUnreachable,
+                        onCapture: handleCapture,
+                      },
+                    }
+                  : {})}
+                {...(tabId && (isServerTab || previewBridge)
+                  ? {
+                      floatPreview: {
+                        disabled:
+                          showEmptyState ||
+                          isUnreachable ||
+                          (!isServerTab && !desktopOverlay?.hasWebContents),
+                        onFloat: handlePictureInPicture,
+                      },
+                    }
+                  : {})}
               />
             ) : null
           }

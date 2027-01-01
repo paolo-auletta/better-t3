@@ -1,7 +1,7 @@
-import { RegionCommentIcon, DrawOnMediaIcon } from "../media/annotationIcons";
+import { MarkupEntryButton } from "../annotation/MarkupEntryButton";
 import { SURFACE_SUBHEADER_CLASS } from "~/components/surfaceSubheader";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
-import { ArrowLeft, ArrowRight, Camera, ExternalLink, PictureInPicture2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Camera, ExternalLink } from "lucide-react";
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -15,8 +15,6 @@ import { Button } from "~/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
 import { Tooltip, TooltipTrigger } from "~/components/ui/tooltip";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
-import { cn } from "~/lib/utils";
-import { preloadThreadPreviewMiniPlayer } from "./ThreadPreviewMiniPlayerHost";
 
 interface Props {
   url: string;
@@ -33,12 +31,8 @@ interface Props {
   onStopLoading: () => void;
   onSubmit: (url: string) => void;
   onOpenInBrowser?: (() => void) | undefined;
-  onCapture?: ((record: boolean) => void) | undefined;
-  captureDisabled?: boolean | undefined;
-  recording?: boolean | undefined;
-  onPictureInPicture?: (() => void) | undefined;
-  pictureInPicture?: boolean | undefined;
-  pictureInPictureDisabled?: boolean | undefined;
+  /** Stops a running recording; capturing lives in the More menu. */
+  onStopRecording?: (() => void) | undefined;
   onMarkup?: ((action: "comment" | "draw") => void) | undefined;
 
   pickDisabled?: boolean | undefined;
@@ -63,12 +57,7 @@ export function PreviewChromeRow({
   onStopLoading,
   onSubmit,
   onOpenInBrowser,
-  onCapture,
-  captureDisabled,
-  recording,
-  onPictureInPicture,
-  pictureInPicture,
-  pictureInPictureDisabled,
+  onStopRecording,
   onMarkup,
   pickDisabled,
   pickDisabledReason,
@@ -217,73 +206,30 @@ export function PreviewChromeRow({
           ) : null}
         </InputGroup>
 
-        {onMarkup &&
-          (
-            [
-              ["comment", gt`Comment on a region`, RegionCommentIcon],
-              ["draw", gt`Annotate`, DrawOnMediaIcon],
-            ] as const
-          ).map(([action, label, Icon]) => (
-            <SharedTooltipTrigger
-              key={action}
-              label={pickDisabled && pickDisabledReason ? pickDisabledReason : label}
-              render={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={label}
-                  aria-disabled={pickDisabled || undefined}
-                  onClick={pickDisabled ? undefined : () => onMarkup(action)}
-                />
-              }
-            >
-              <Icon aria-hidden />
-            </SharedTooltipTrigger>
-          ))}
-        {onCapture ? (
+        {onMarkup ? (
+          <MarkupEntryButton
+            onComment={() => onMarkup("comment")}
+            onDraw={() => onMarkup("draw")}
+            blocked={pickDisabled}
+            blockedReason={pickDisabledReason}
+          />
+        ) : null}
+        {onStopRecording ? (
           <SharedTooltipTrigger
             render={
               <Button
-                variant={recording ? "secondary" : "ghost"}
+                variant="secondary"
                 size="icon-xs"
-                onClick={(event) => onCapture(event.shiftKey)}
-                aria-label={recording ? gt`Stop recording` : gt`Capture screenshot`}
+                onClick={onStopRecording}
+                aria-label={gt`Stop recording`}
                 type="button"
                 className="relative"
-                disabled={captureDisabled}
               />
             }
-            label={recording ? gt`Stop recording` : gt`Screenshot (Shift-click to record)`}
+            label={gt`Stop recording`}
           >
-            <Camera className={cn(recording && "text-destructive")} />
-            {recording ? (
-              <span className="absolute right-0.5 top-0.5 size-1.5 motion-safe:animate-status-pulse rounded-full bg-destructive" />
-            ) : null}
-          </SharedTooltipTrigger>
-        ) : null}
-        {onPictureInPicture ? (
-          <SharedTooltipTrigger
-            render={
-              <Button
-                variant={pictureInPicture ? "secondary" : "ghost"}
-                size="icon-xs"
-                onPointerEnter={
-                  pictureInPictureDisabled ? undefined : preloadThreadPreviewMiniPlayer
-                }
-                onFocus={pictureInPictureDisabled ? undefined : preloadThreadPreviewMiniPlayer}
-                onClick={onPictureInPicture}
-                aria-label={
-                  pictureInPicture ? gt`Close floating preview` : gt`Float preview over chat`
-                }
-                aria-pressed={pictureInPicture ? "true" : "false"}
-                type="button"
-                disabled={pictureInPictureDisabled}
-              />
-            }
-            label={pictureInPicture ? gt`Close floating preview` : gt`Float preview over chat`}
-          >
-            <PictureInPicture2 className={cn(pictureInPicture && "text-foreground")} />
+            <Camera className="text-destructive" />
+            <span className="absolute right-0.5 top-0.5 size-1.5 motion-safe:animate-status-pulse rounded-full bg-destructive" />
           </SharedTooltipTrigger>
         ) : null}
         {trailingActions}

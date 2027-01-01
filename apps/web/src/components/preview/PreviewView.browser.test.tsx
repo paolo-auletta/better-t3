@@ -320,7 +320,7 @@ describe("PreviewView", () => {
     panel.append(host);
     await vi.waitFor(() => expect(frame.contentDocument?.querySelector("button")).not.toBeNull());
     await expect.element(page.getByRole("button", { name: "Add to chat" })).not.toBeInTheDocument();
-    await userEvent.click(page.getByRole("button", { name: "Comment on a region" }));
+    await userEvent.click(page.getByRole("button", { name: "Comment or draw" }));
     const surface = page.getByRole("application", { name: /^Draw on/ });
     await expect.element(surface).toHaveFocus();
     // A click comments on the element under it, and the region follows the page as it scrolls.
@@ -353,7 +353,8 @@ describe("PreviewView", () => {
     const attachFilesToThread = vi.fn(async (_threadRef: unknown, _files: File[]) => true);
     const attachmentLimitFor = vi.fn(() => ({ maxBytes: 1024, indirectRoute: null }));
     await using _screen = await renderWithComposer({ attachFilesToThread, attachmentLimitFor });
-    await userEvent.click(page.getByRole("button", { name: capture.capture }));
+    await userEvent.click(page.getByRole("button", { name: "Preview menu" }));
+    await userEvent.click(page.getByRole("menuitem", { name: capture.capture }));
     await expect.element(page.getByText(capture.saved)).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Copy path" })).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Copy image" })).not.toBeInTheDocument();
@@ -377,20 +378,56 @@ describe("PreviewView", () => {
     expect(mocks.readArtifact).toHaveBeenCalledOnce();
   });
 
+  it("opens a forwarded markup shortcut only in the panel showing its tab", async () => {
+    setup();
+    let menuListener: ((action: string, sourceTabId?: string) => void) | undefined;
+    window.desktopBridge = {
+      getWindowZoomFactor: () => 1,
+      onMenuAction: (listener: typeof menuListener) => {
+        menuListener = listener;
+        return () => {};
+      },
+    } as unknown as NonNullable<typeof window.desktopBridge>;
+    await using stack = new AsyncDisposableStack();
+    stack.defer(() => {
+      delete window.desktopBridge;
+    });
+    stack.use(await renderWithComposer({}));
+    const host = document.createElement("div");
+    const guest = document.createElement("webview");
+    guest.dataset.previewTab = TEST_RUNTIME_TAB_ID;
+    const frame = document.createElement("iframe");
+    host.append(frame, guest);
+    guest.executeJavaScript = (async (script: string) =>
+      (frame.contentWindow as typeof window).eval(script)) as typeof guest.executeJavaScript;
+    document.querySelector<HTMLElement>("[data-preview-view]")!.append(host);
+    const surface = page.getByRole("application", { name: /^Draw on/ });
+
+    // Had either untargeted draw opened, the later comment would find markup already open.
+    menuListener!("preview.markupDraw", "another-panel-tab");
+    menuListener!("preview.markupDraw");
+    menuListener!("preview.markupComment", TEST_RUNTIME_TAB_ID);
+    await expect.element(surface).toBeVisible();
+    await expect
+      .element(page.getByRole("button", { name: /^Comment/ }))
+      .toHaveAttribute("aria-pressed", "true");
+  });
+
   it("disables Float preview over chat on an idle server tab until a page loads", async () => {
     setup();
     mocks.idleServerTab = true;
     await using screen = await render(view());
+    await userEvent.click(page.getByRole("button", { name: "Preview menu" }));
     await expect
-      .element(page.getByRole("button", { name: "Float preview over chat" }))
-      .toBeDisabled();
+      .element(page.getByRole("menuitem", { name: "Float preview over chat" }))
+      .toHaveAttribute("aria-disabled", "true");
 
     mocks.idleServerTab = false;
     mocks.streamedServerTab = true;
     await screen.rerender(view());
     await expect
-      .element(page.getByRole("button", { name: "Float preview over chat" }))
-      .toBeEnabled();
+      .element(page.getByRole("menuitem", { name: "Float preview over chat" }))
+      .not.toHaveAttribute("aria-disabled", "true");
   });
 
   it("keeps Stop recording enabled when the recorded page fails", async () => {

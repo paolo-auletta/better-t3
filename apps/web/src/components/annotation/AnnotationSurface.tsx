@@ -1,4 +1,3 @@
-import { matchesKeybindingShortcut } from "@t3tools/shared/keybindings";
 import { resolveEventKeys } from "@t3tools/shared/keybindingMatching";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
@@ -32,7 +31,7 @@ import type { MediaAnnotationDestination } from "../chat/MediaAnnotationContext"
 import { ZoomableImageNaturalSize, ZoomMarkupToolbar } from "../chat/ZoomableImage";
 import { nextFileCommentId } from "../files/fileCommentAnnotations";
 import { ARROWS, crop, nudge, storeRegionAnnotation } from "./regionAnnotation";
-import { useRegionShortcut } from "../files/regionShortcut";
+import { useLastMarkupMode, useMarkupShortcutMatcher } from "./markupShortcuts";
 import { useCloseOnBack } from "../ui/open-popups";
 import { Popover, PopoverPopup } from "../ui/popover";
 import {
@@ -318,7 +317,8 @@ export function AnnotationSurface({
   const toolbarParent = toolbarHost ?? zoomToolbar;
   const ownerDocument = useOwnerWindow().document;
   const imageSize = use(ZoomableImageNaturalSize);
-  const { shortcut } = useRegionShortcut();
+  const markupShortcut = useMarkupShortcutMatcher();
+  const [, setLastMode] = useLastMarkupMode();
   const shortName = target.name.split(/[\\/]/).pop() || target.name;
   const pageState = useSyncExternalStore<PageState | null>(
     page?.subscribe ?? subscribeNothing,
@@ -564,8 +564,13 @@ export function AnnotationSurface({
     }
   };
 
+  // Comments need somewhere to go, so only a choice between both is remembered.
+  const remember = (next: AnnotationTool) => {
+    if (destination && next !== "select") setLastMode(next === "comment" ? "comment" : "draw");
+  };
   const selectTool = (next: AnnotationTool) => {
     finishText();
+    remember(next);
     setTool(next);
     setHovered(null);
     setPointed(null);
@@ -1370,9 +1375,12 @@ export function AnnotationSurface({
       return;
     }
     if (comment?.open) return;
-    if (destination && matchesKeybindingShortcut(event, shortcut, navigator.platform)) {
+    const mode = markupShortcut(event);
+    if (mode && (mode === "draw" || destination)) {
       handled();
-      selectTool("comment");
+      // Picking a tool never leaves: only Done covers an attachment, so exiting stays explicit.
+      if (mode === "comment") selectTool("comment");
+      else if (!INK_TOOLS.some((candidate) => candidate === tool)) selectTool(ink);
       return;
     }
     const mac = isMacPlatform(navigator.platform);
@@ -1471,10 +1479,13 @@ export function AnnotationSurface({
     setSelectedId(null);
     focusSurface();
   });
+  // A shortcut can open the tools as well as the button, and both count as a choice.
+  const rememberOpening = useEffectEvent(() => remember(tool));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listens for drawing keys anywhere around the surface and takes focus so they work at once
   useEffect(() => {
     const surface = surfaceRef.current;
     surface?.focus({ preventScroll: true });
+    rememberOpening();
     const onKeyDown = (event: globalThis.KeyboardEvent) => handleKey(event);
     // Escape has to come before the dialog or panel around this hears it.
     const onEscape = (event: globalThis.KeyboardEvent) => {

@@ -1780,7 +1780,7 @@ it.each(["chart.png", "page.html", "report.pdf"])(
     let expectedWidth = 80;
     for (let attempt = 0; attempt < (pdf ? 5 : 1); attempt++) {
       if (pdf) await userEvent.keyboard("{ControlOrMeta>}{Alt>}c{/Alt}{/ControlOrMeta}");
-      else await userEvent.click(screen.getByRole("button", { name: /Comment on a region/ }));
+      else await userEvent.click(screen.getByRole("button", { name: "Comment or draw" }));
       const r = surface()!.getBoundingClientRect();
       // Pictures show the image, or the whole PDF page at twice its size, however small it is here.
       if (!html) expectedWidth = Math.round((80 * (pdf ? 2 * 612 : 300)) / r.width);
@@ -1894,7 +1894,7 @@ it("marks a region with the keyboard alone and returns focus when cancelled", as
       ),
     { timeout: 10000 },
   );
-  const opener = screen.getByRole("button", { name: /Comment on a region/ });
+  const opener = screen.getByRole("button", { name: "Comment or draw" });
   await userEvent.click(opener);
   const surface = page.getByRole("application", { name: "Draw on chart.png" });
   await expect.element(surface).toHaveFocus();

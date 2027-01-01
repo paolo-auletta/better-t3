@@ -295,4 +295,28 @@ describe("root reopen shortcut", () => {
       expect.arrayContaining([expect.objectContaining({ command: "thread.copyReference" })]),
     );
   });
+
+  it("keeps forwarding app shortcuts when an older shell rejects the markup commands", async () => {
+    setup();
+    state.setShortcuts.mockRejectedValueOnce(new Error("unknown command"));
+    await using _view = await renderShortcut();
+
+    expect(state.setShortcuts).toHaveBeenNthCalledWith(
+      1,
+      expect.arrayContaining([
+        expect.objectContaining({ command: "thread.copyReference" }),
+        expect.objectContaining({ command: "preview.markupComment" }),
+        expect.objectContaining({ command: "preview.markupDraw" }),
+      ]),
+    );
+    await vi.waitFor(() => expect(state.setShortcuts).toHaveBeenCalledTimes(2));
+    expect(state.setShortcuts).toHaveBeenLastCalledWith(
+      expect.arrayContaining([expect.objectContaining({ command: "thread.copyReference" })]),
+    );
+    for (const command of ["preview.markupComment", "preview.markupDraw"]) {
+      expect(state.setShortcuts).toHaveBeenLastCalledWith(
+        expect.not.arrayContaining([expect.objectContaining({ command })]),
+      );
+    }
+  });
 });

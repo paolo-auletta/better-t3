@@ -21,8 +21,11 @@ Configure defaults in **Settings → Browser**:
 
 ## Comment, draw, and record
 
-- **Comment and Annotate**: Click an element or drag over a region to comment on it, or draw on the page with pens, shapes, and text. Marks stay on the page while it scrolls, and everything you mark reaches the composer as chips with a picture. Click a comment's number to change or delete it, and use **Cover up** to hide private details from the picture. Closing the tools keeps your drawing until you send the message.
-- **Screen recordings**: Record browser interactions directly from the tab toolbar. Configure **Browser recording frame rate**, **Show key presses in recordings**, and **Show mouse presses in recordings** in **Settings → Browser**.
+Choose **Comment or draw** in the browser header. It opens in Comment the first time and remembers your last mode on this device. Switch tools in the toolbar, or go straight to Comment with `mod+alt+c` or Draw with `mod+alt+p`. You can change both shortcuts in **Settings → Keybindings**.
+
+Click an element or drag over a region to comment on it, or draw on the page with pens, shapes, and text. Marks stay on the page while it scrolls, and everything you mark reaches the composer as chips with a picture. Click a comment's number to change or delete it, and use **Cover up** to hide private details from the picture. Closing the tools keeps your drawing until you send the message.
+
+Open **⋮** to float the preview over chat. For local desktop tabs, the same menu lets you capture a screenshot or record video. While recording, choose **Stop recording** in the header. Configure **Browser recording frame rate**, **Show key presses in recordings**, and **Show mouse presses in recordings** in **Settings → Browser**.
 
 ## Agent browser access
 

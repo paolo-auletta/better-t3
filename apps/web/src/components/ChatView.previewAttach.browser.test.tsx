@@ -177,7 +177,8 @@ async function saveCapture(kind: "screenshot" | "recording") {
   } else {
     desktop.preview.captureScreenshot.mockResolvedValue(artifact);
     desktop.preview.readArtifact.mockResolvedValue(PNG_BYTES);
-    await userEvent.click(page.getByRole("button", { name: "Capture screenshot" }));
+    await userEvent.click(page.getByRole("button", { name: "Preview menu" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Capture screenshot" }));
   }
   await expect
     .element(page.getByText(kind === "screenshot" ? "Screenshot saved" : "Recording saved"))

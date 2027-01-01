@@ -19,6 +19,7 @@ import { useClosedViewStore } from "../closedViewStore";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { environmentCatalog } from "../connection/catalog";
 import { effectiveShortcutsForCommand, resolveShortcutCommand } from "../keybindings";
+import { markupShortcutFor, useMarkupShortcuts } from "./annotation/markupShortcuts";
 import { isEditableFocused } from "../lib/editableFocus";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { isPreviewFocused } from "../lib/previewFocus";
@@ -145,6 +146,10 @@ export function ReopenClosedViewShortcut() {
   );
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const hasHistory = useClosedViewStore((state) => state.entries.length > 0);
+  const {
+    comment: { key: commentKey },
+    draw: { key: drawKey },
+  } = useMarkupShortcuts();
   const openPreview = useAtomCommand(previewEnvironment.open);
   const pending = useRef(Promise.resolve());
   type ReopenNavigation = { location: typeof router.history.location };
@@ -431,20 +436,27 @@ export function ReopenClosedViewShortcut() {
       ...(hasHistory ? (["view.reopenClosed"] as const) : []),
       ...PREVIEW_FORWARDED_COMMANDS,
     ];
+    const shortcuts = commands.flatMap((command) =>
+      effectiveShortcutsForCommand(keybindings, command, options).map((shortcut) => ({
+        command,
+        shortcut,
+      })),
+    );
+    const markupShortcuts = [
+      { command: "preview.markupComment", shortcut: markupShortcutFor("comment", commentKey) },
+      { command: "preview.markupDraw", shortcut: markupShortcutFor("draw", drawKey) },
+    ] as const;
+    let active = true;
+    // A shell older than the markup commands rejects the whole list; keep the rest forwarded.
     void preview
-      .setForwardedShortcuts(
-        commands.flatMap((command) =>
-          effectiveShortcutsForCommand(keybindings, command, options).map((shortcut) => ({
-            command,
-            shortcut,
-          })),
-        ),
-      )
+      .setForwardedShortcuts([...shortcuts, ...markupShortcuts])
+      .catch(() => (active ? preview.setForwardedShortcuts(shortcuts) : undefined))
       .catch(() => undefined);
     return () => {
+      active = false;
       void preview.setForwardedShortcuts([]).catch(() => undefined);
     };
-  }, [hasHistory, keybindings, terminalOpen]);
+  }, [commentKey, drawKey, hasHistory, keybindings, terminalOpen]);
 
   return null;
 }

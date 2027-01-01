@@ -182,6 +182,55 @@ it("records and resets a device-local region shortcut", async () => {
   expect(change.element().textContent).toMatch(/c/i);
 });
 
+it("shows a changed markup shortcut under Changed by you and keeps its reset off the other", async () => {
+  localStorage.removeItem("t3code.regionCommentShortcut");
+  localStorage.removeItem("t3code.drawShortcut");
+  await using screen = await render(<KeybindingsSettingsPanel />);
+  const search = screen.getByRole("searchbox", { name: "Search keybindings" });
+  await search.fill("draw");
+  const drawing = screen.getByRole("button", { name: "Change drawing shortcut" });
+  await drawing.click();
+  await userEvent.keyboard("{Control>}{Alt>}k{/Alt}{/Control}");
+  await screen.getByRole("button", { name: "Save" }).click();
+
+  await search.fill("");
+  await screen.getByRole("combobox", { name: "Show" }).click();
+  await screen.getByRole("option", { name: "Changed by you" }).click();
+  await expect.element(drawing).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Change region shortcut" }))
+    .not.toBeInTheDocument();
+  expect(document.querySelector("#keybindings-preview")?.textContent).toContain(
+    "1 shortcut, 1 changed",
+  );
+
+  await screen.getByRole("combobox", { name: "Show" }).click();
+  await screen.getByRole("option", { name: "All shortcuts" }).click();
+  await search.fill("region");
+  await screen.getByRole("button", { name: "Change region shortcut" }).click();
+  await userEvent.keyboard("{ControlOrMeta>}{Alt>}p{/Alt}{/ControlOrMeta}");
+  await screen.getByRole("button", { name: "Save" }).click();
+  await screen.getByRole("button", { name: "Actions for drawing on a preview" }).click();
+  await expect.element(screen.getByRole("menuitem", { name: "Reset to default" })).toBeDisabled();
+});
+
+it("moves Draw to Comment's default when an older Comment key took Draw's", async () => {
+  localStorage.setItem("t3code.regionCommentShortcut", JSON.stringify("mod+alt+p"));
+  localStorage.removeItem("t3code.drawShortcut");
+  await using screen = await render(<KeybindingsSettingsPanel />);
+  await screen.getByRole("searchbox", { name: "Search keybindings" }).fill("region draw");
+  const drawing = screen.getByRole("button", { name: "Change drawing shortcut" });
+  const region = screen.getByRole("button", { name: "Change region shortcut" });
+  await expect.element(drawing).toBeVisible();
+  expect(region.element().textContent).toMatch(/p/i);
+  expect(drawing.element().textContent).toMatch(/c/i);
+  expect(drawing.element().textContent).not.toMatch(/p/i);
+  await screen.getByRole("button", { name: "Actions for commenting on a region" }).click();
+  await screen.getByRole("menuitem", { name: "Reset to default" }).click();
+  expect(region.element().textContent).toMatch(/c/i);
+  expect(drawing.element().textContent).toMatch(/p/i);
+});
+
 it("adds a condition row that changes nothing until a variable is picked", async () => {
   await using screen = await render(
     <RegistryProvider>

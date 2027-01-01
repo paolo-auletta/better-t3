@@ -1,7 +1,8 @@
 import { InlineMarkup } from "../chat/InlineMarkup";
-import { RegionCommentIcon, DrawOnMediaIcon } from "../media/annotationIcons";
+import { MarkupEntryButton } from "../annotation/MarkupEntryButton";
 import { panelMarkup, type PanelMarkup } from "./previewMarkup";
 import { SURFACE_SUBHEADER_CLASS } from "~/components/surfaceSubheader";
+import { MenuItem, MenuItemLabel } from "~/components/ui/menu";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type FileTabMode, useRightPanelStore } from "~/rightPanelStore";
 import {
@@ -64,9 +65,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
-import { matchesKeybindingShortcut } from "@t3tools/shared/keybindings";
-import { formatShortcutLabel } from "~/keybindings";
-import { useRegionShortcut } from "./regionShortcut";
+import { useMarkupShortcutMatcher } from "../annotation/markupShortcuts";
 import type { SendAnnotation } from "~/components/annotation/regionAnnotation";
 import { FolderTree, Globe2, WrapTextIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
@@ -2036,7 +2035,7 @@ function FilePreviewPanelContent({
     })();
   };
 
-  const { shortcut } = useRegionShortcut();
+  const markupShortcut = useMarkupShortcutMatcher();
   const canComment = Boolean(
     previewPath && (attachment || isMedia || renderBrowserFile || rendered || isDocument),
   );
@@ -2063,20 +2062,22 @@ function FilePreviewPanelContent({
   const canAnnotate = canComment && !isAudio && !showsRawText;
   const onAnnotate = canAnnotate ? () => annotate(false) : undefined;
   const handleCommentShortcut = useEffectEvent((event: KeyboardEvent) => {
+    const mode = markupShortcut(event);
     if (
+      !mode ||
+      (mode === "draw" && !canAnnotate) ||
       event.defaultPrevented ||
       event.isComposing ||
       event.repeat ||
       annotated ||
       !panelRef.current?.checkVisibility() ||
       panelRef.current.closest("[inert]") ||
-      document.querySelector('[aria-modal="true"]') ||
-      !matchesKeybindingShortcut(event, shortcut, navigator.platform)
+      document.querySelector('[aria-modal="true"]')
     )
       return;
     event.preventDefault();
     event.stopPropagation();
-    annotate(true);
+    annotate(mode === "comment");
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Register the shortcut only while a commentable preview is available.
   useEffect(() => {
@@ -2104,6 +2105,11 @@ function FilePreviewPanelContent({
 
   const showsHeader = breadcrumbPath !== null && breadcrumbTrail !== null;
   const keptDocuments = attachment === undefined ? (keptDocumentPaths ?? []) : [];
+  const showsOpenIn =
+    absolutePath !== null &&
+    (environmentId === primaryEnvironmentId ||
+      environmentId === hostEnvironmentId ||
+      remoteOpenState.mode !== "local-exec");
   const showsKeptDocument = previewPath !== null && keptDocuments.includes(previewPath);
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
@@ -2152,19 +2158,11 @@ function FilePreviewPanelContent({
               />
             </div>
           </ScrollArea>
-          {canComment ? (
-            <FileSurfaceAction
-              label={gt`Comment on a region (${{ key: formatShortcutLabel(shortcut) }})`}
-              onPress={() => annotate(true)}
-            >
-              <RegionCommentIcon className="size-3.5" />
-            </FileSurfaceAction>
-          ) : null}
-          {canAnnotate ? (
-            <FileSurfaceAction label={gt`Annotate`} onPress={() => onAnnotate?.()}>
-              <DrawOnMediaIcon className="size-3.5" />
-            </FileSurfaceAction>
-          ) : null}
+          <MarkupEntryButton
+            className="shrink-0"
+            onComment={canComment ? () => annotate(true) : undefined}
+            onDraw={onAnnotate}
+          />
           {showsRawText ? (
             <FileSurfaceAction
               label={wordWrap ? gt`Disable word wrap` : gt`Enable word wrap`}
@@ -2247,7 +2245,7 @@ function FilePreviewPanelContent({
           ) : null}
           {/* Document previews render their actions here instead of a second header row. */}
           <div ref={setDocumentActionsSlot} className="contents" />
-          {canOpenInBrowser ? (
+          {canOpenInBrowser && !showsOpenIn ? (
             <FileSurfaceAction
               label={gt`Open file in preview browser`}
               onPress={handleOpenInBrowser}
@@ -2255,10 +2253,7 @@ function FilePreviewPanelContent({
               <Globe2 className="size-3.5" />
             </FileSurfaceAction>
           ) : null}
-          {absolutePath &&
-          (environmentId === primaryEnvironmentId ||
-            environmentId === hostEnvironmentId ||
-            remoteOpenState.mode !== "local-exec") ? (
+          {showsOpenIn ? (
             <OpenInPicker
               environmentId={environmentId}
               openFavoriteEditorShortcutLabel={shortcutLabelForCommand(
@@ -2271,6 +2266,14 @@ function FilePreviewPanelContent({
               openInCwdIsFile={file.isFile}
               compact
               fileManagerAction={fileManagerAction}
+              extraItems={
+                canOpenInBrowser ? (
+                  <MenuItem onClick={handleOpenInBrowser}>
+                    <Globe2 aria-hidden="true" />
+                    <MenuItemLabel>{gt`Open file in preview browser`}</MenuItemLabel>
+                  </MenuItem>
+                ) : null
+              }
             />
           ) : null}
           {!isHostFile && previewPath !== null ? (
