@@ -58,6 +58,7 @@ const GUEST_SCRIPT = `(() => {
   const id = crypto.getRandomValues(new Uint32Array(2)).join("-");
   let waiting = [];
   const held = new Map();
+  let holding = null;
   // "@" marks an element that sticks to the screen: marks on it follow its box, not a scroll offset.
   const idOf = (el, kind) => {
     for (const [id, area] of areas) if (area === el && id.startsWith("@") === (kind === "@")) return id;
@@ -137,9 +138,15 @@ const GUEST_SCRIPT = `(() => {
     groups.set(id, entry);
     return entry;
   };
+  // Where the marks were last drawn, which a page can move away from without a scroll or a resize.
+  const placed = new Map();
+  const slipped = () => [...placed].some(([id, at]) => JSON.stringify(frameOf(id)) !== at);
   const place = () => {
+    placed.clear();
     for (const [id, { inner, rect }] of groups) {
-      const { x, y, left, top, right, bottom } = frameOf(id);
+      const frame = frameOf(id);
+      placed.set(id, JSON.stringify(frame));
+      const { x, y, left, top, right, bottom } = frame;
       inner.setAttribute("transform", "translate(" + x + " " + y + ")");
       rect.setAttribute("x", left);
       rect.setAttribute("y", top);
@@ -291,18 +298,39 @@ const GUEST_SCRIPT = `(() => {
       await this.painted();
     },
     /**
-     * Waits until what is there now has been painted, and tells whether these marks are part of it.
-     * A frame that never comes means no.
+     * Draws the marks where their content is now, and watches that it stays there until \`confirm\`.
+     * A resize observer answers after layout and before paint, so it sees what each frame shows.
      */
-    async confirm(ids, raise) {
-      if (raise) { show(true); place(); }
+    hold() {
+      show(true);
+      if (slipped()) moved();
+      else place();
+      const watch = { slipped: false, done: false };
+      holding = watch;
+      const root = document.documentElement;
+      const look = new ResizeObserver(() => {
+        look.disconnect();
+        if (watch.done) return;
+        watch.slipped ||= slipped();
+        requestAnimationFrame(() => look.observe(root));
+      });
+      look.observe(root);
+    },
+    /**
+     * Waits until what is there now has been painted, and tells whether these marks are part of it,
+     * still where \`hold\` drew them. A frame that never comes means no.
+     */
+    async confirm(ids, last) {
+      const watch = holding;
       const painted = await this.painted(2000);
       const there = host.isConnected && host.matches(":popover-open") && ids.every((id) => {
         const node = marks.get(id);
         return !!node && svg.contains(node) &&
           (node.dataset.frame === "page" || !!areaOf(node.dataset.frame)?.isConnected);
       });
-      return { covered: painted && there, state: state() };
+      const still = !!watch && watch === holding && !watch.slipped && !slipped();
+      if (last && watch) watch.done = true;
+      return { covered: painted && there && still, state: state() };
     },
     lost(frames) {
       moved();
@@ -314,6 +342,7 @@ const GUEST_SCRIPT = `(() => {
     ]),
     // Stays ready to open again, so a drawing left for later finds the same scrolling areas.
     close() {
+      if (holding) holding.done = true;
       host.remove();
       for (const node of marks.values()) node.remove();
       marks.clear();
@@ -556,10 +585,11 @@ export class GuestPage implements AnnotationPage {
    */
   private async photograph(document: string, covers: ReadonlyArray<string>) {
     for (let attempt = 0; attempt < MAX_SHOTS; attempt += 1) {
-      const before = await this.confirm(document, covers, true);
+      await this.call("hold()");
+      const before = await this.confirm(document, covers, false);
       const bitmap = await createImageBitmap(await this.shoot());
       try {
-        const after = await this.confirm(document, covers, false);
+        const after = await this.confirm(document, covers, true);
         if (
           covers.length === 0 ||
           (before.covered && after.covered && isSameView(before.state, after.state))
@@ -574,8 +604,8 @@ export class GuestPage implements AnnotationPage {
     throw new Error("The covers could not be confirmed");
   }
 
-  private async confirm(document: string, covers: ReadonlyArray<string>, raise: boolean) {
-    const answer = (await this.call(`confirm(${JSON.stringify(covers)}, ${raise})`)) as
+  private async confirm(document: string, covers: ReadonlyArray<string>, last: boolean) {
+    const answer = (await this.call(`confirm(${JSON.stringify(covers)}, ${last})`)) as
       | { readonly covered: boolean; readonly state: unknown }
       | undefined;
     const state = answer?.state;

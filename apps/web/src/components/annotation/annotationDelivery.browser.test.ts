@@ -1,5 +1,6 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it, vi } from "vite-plus/test";
+import { cdp } from "vite-plus/test/browser";
 
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { deliverComment, deliverDrawing, type DeliverySource } from "./annotationDelivery";
@@ -17,11 +18,13 @@ const cover = (id: number, y: number): BoxMark => ({
 });
 
 /** A frame stands in for the web page, so the injected script really runs in it. */
-async function openPage(threadId: string) {
+async function openPage(
+  threadId: string,
+  html = '<body style="margin:0;height:2000px;background:red"></body>',
+) {
   const stack = new AsyncDisposableStack();
   const frame = document.createElement("iframe");
   frame.style.cssText = `width:${view.width}px;height:${view.height}px;border:0`;
-  const html = '<body style="margin:0;height:2000px;background:red"></body>';
   const load = async () => {
     const loaded = new Promise((resolve) =>
       frame.addEventListener("load", resolve, { once: true }),
@@ -62,7 +65,7 @@ async function openPage(threadId: string) {
   };
   const added = () =>
     useComposerDraftStore.getState().getComposerDraft(target)?.previewAnnotations ?? [];
-  return { stack, inPage, load, run, shoot, source, added };
+  return { stack, frame, inPage, load, run, shoot, guestPage, source, added };
 }
 type Page = Awaited<ReturnType<typeof openPage>>;
 
@@ -126,5 +129,79 @@ describe("annotation delivery from a web page", () => {
     expect(settled.mock.calls.flatMap(([shown]) => shown)).toEqual(marks);
     expect(page.added()).toHaveLength(settled.mock.calls.length);
     expect(page.inPage().scrollY).toBe(0);
+  });
+
+  it("never shows a fixed card its page moved out from under the cover", async () => {
+    const card = (page: Page) => page.inPage().document.getElementById("card")!;
+    const moveAfter = (page: Page, call: string, nth: number) => {
+      const run = page.run.getMockImplementation()!;
+      let calls = 0;
+      page.run.mockImplementation((script) => {
+        const answer = run(script);
+        if (script.includes(call) && ++calls === nth) card(page).style.left = "180px";
+        return answer;
+      });
+    };
+    const moves: Record<string, { move: (page: Page) => void; shown: boolean }> = {
+      "as the cover is drawn": { move: (page) => moveAfter(page, ".hold(", 1), shown: true },
+      // The first answer only tells where the page is; the second is the one before the shot.
+      "while the page confirms": { move: (page) => moveAfter(page, ".confirm(", 2), shown: true },
+      "for each shot, and back": {
+        move: (page) => {
+          const shot = page.shoot.getMockImplementation()!;
+          page.shoot.mockImplementation(async () => {
+            card(page).style.left = "180px";
+            const blob = await shot();
+            card(page).style.left = "20px";
+            return blob;
+          });
+        },
+        shown: false,
+      },
+    };
+    for (const [name, { move, shown }] of Object.entries(moves)) {
+      const page = await openPage(
+        `moved: ${name}`,
+        '<body style="margin:0;background:red"><div id="card" style="position:fixed;top:50px;left:20px;width:100px;height:100px;background:#00ff00"></div></body>',
+      );
+      await using _stack = page.stack;
+      page.shoot.mockImplementation(async () => {
+        const { left, top } = page.frame.getBoundingClientRect();
+        const outer = window.frameElement?.getBoundingClientRect();
+        const { data } = await cdp().send("Page.captureScreenshot", {
+          format: "png",
+          clip: {
+            x: left + (outer?.left ?? 0),
+            y: top + (outer?.top ?? 0),
+            ...view,
+            scale: 1,
+          },
+        });
+        return (await fetch(`data:image/png;base64,${data}`)).blob();
+      });
+      const { frame } = (await page.guestPage.locate({ x: 65, y: 95 }))!;
+      const whole = { frame, box: { x: 0, y: 0, width: 100, height: 100 } };
+      const spec = {
+        id: "cover",
+        frame,
+        color: "#000000",
+        path: "M0 0H100V100H0Z",
+        fill: true,
+        width: 0,
+        opacity: 1,
+      };
+      const capture = () => page.guestPage.capture([spec], [whole], [whole], null, () => {});
+      const colors = ({ canvas }: Awaited<ReturnType<typeof capture>>) => {
+        const scale = canvas.width / view.width;
+        return [70, 230].map((x) =>
+          [...canvas.getContext("2d")!.getImageData(x * scale, 100 * scale, 1, 1).data].join(),
+        );
+      };
+      const [black, red] = ["0,0,0,255", "255,0,0,255"];
+      expect(colors(await capture()), name).toEqual([black, red]);
+      move(page);
+      const moved = await capture().then(colors, () => null);
+      expect(moved, name).toEqual(shown ? [red, black] : null);
+    }
   });
 });
