@@ -40,9 +40,9 @@ export type ShapeKind = LineMark["kind"] | BoxMark["kind"];
 export const TEXT_FONT = '"Helvetica Neue", "Segoe UI", Roboto, Arial, sans-serif';
 export const TEXT_WEIGHT = 600;
 export const TEXT_LINE_HEIGHT = 1.25;
-export const HIGHLIGHT_OPACITY = 0.4;
+const HIGHLIGHT_OPACITY = 0.4;
 
-export const textFont = (size: number) => `${TEXT_WEIGHT} ${size}px ${TEXT_FONT}`;
+const textFont = (size: number) => `${TEXT_WEIGHT} ${size}px ${TEXT_FONT}`;
 export const textOutlineWidth = (size: number) => size / 7;
 
 /** The outline that keeps a label readable whatever is behind it. */
@@ -207,7 +207,7 @@ function roundedPath({ x, y, width, height }: Rect, radius: number): string {
 const paths = new WeakMap<Mark, string>();
 
 /** The outline of every mark but text, as one SVG path for the screen, the page and the export. */
-export function markPath(mark: Exclude<Mark, TextMark>): string {
+function markPath(mark: Exclude<Mark, TextMark>): string {
   const known = paths.get(mark);
   if (known !== undefined) return known;
   const path =
@@ -225,7 +225,7 @@ export function boxBetween(from: Point, to: Point): Rect {
   };
 }
 
-export function insideRect({ x, y }: Point, rect: Rect, margin = 0): boolean {
+function insideRect({ x, y }: Point, rect: Rect, margin = 0): boolean {
   return (
     x >= rect.x - margin &&
     x <= rect.x + rect.width + margin &&

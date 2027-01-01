@@ -72,7 +72,7 @@ const TOOL_ICONS: Readonly<Record<AnnotationTool, LucideIcon>> = {
 };
 
 export const DEFAULT_COLOR = "#ef4444";
-export const COLORS = [
+const COLORS = [
   DEFAULT_COLOR,
   "#f97316",
   "#facc15",
