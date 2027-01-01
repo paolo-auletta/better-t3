@@ -24,7 +24,7 @@ Updates that only keep up with T3 Code don't need an entry.
 - Click anything on a web page, or a line in a PDF, to comment on it
 - Scroll and zoom a PDF while you draw on it
 - Cover up what you don't want in the picture with a solid box
-- Text can be edited, moved and made wider or narrower after you write it
+- Add handwritten labels and edit, move or resize them later
 - Hold Option and drag to copy a mark, and clear the whole drawing with one click
 - Close the tools and come back later: your drawing is still there
 
