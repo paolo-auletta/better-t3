@@ -509,7 +509,7 @@ export function ReviewGuideSettings() {
             serverScoped
             settingKeys={["reviewGuideModelSelection"]}
             {...setting("review-guide-model")}
-            description={gt`Off uses the commit and pull request model, or Codex or Claude if that one is a text generator.`}
+            description={gt`Off uses the commit and pull request model, or Codex, Claude or Grok Build if that one is a text generator.`}
             control={
               !hasServerTargets ? (
                 <span className="text-sm text-muted-foreground">

@@ -15,7 +15,10 @@ function getDiffPanelHeaderRowClassName(mode: DiffPanelMode) {
     "@container/diff-header flex-wrap justify-between gap-y-0",
     shouldUseDragRegion
       ? "drag-region flex shrink-0 items-center gap-x-2 px-4 min-h-[var(--workspace-topbar-height)] border-b border-border wco:pr-(--workspace-native-controls-inset)"
-      : cn(SURFACE_SUBHEADER_CLASS, "h-auto in-data-[preview-panel-mode=inline]:h-auto"),
+      : cn(
+          SURFACE_SUBHEADER_CLASS,
+          "h-auto in-data-[preview-panel-mode=inline]:h-auto in-data-[preview-panel-mode=inline]:border-b-0",
+        ),
   );
 }
 

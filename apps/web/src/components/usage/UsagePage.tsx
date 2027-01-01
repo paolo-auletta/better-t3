@@ -259,9 +259,8 @@ export function UsagePage() {
   const limitsDetail = preferences.limitsDetail ?? "simple";
   const limitsView = preferences.limits ?? DEFAULT_LIMITS_VIEW;
   const updatePreferences = (patch: Partial<UsagePagePreferences>) => {
-    const nextPreferences = { ...preferences, ...patch };
-    setPreferences(nextPreferences);
-    saveUsagePagePreferences(nextPreferences);
+    setPreferences((current) => ({ ...current, ...patch }));
+    saveUsagePagePreferences(patch);
   };
   const selectWindow = (days: number) => {
     if (!isUsageWindowDays(days)) return;
