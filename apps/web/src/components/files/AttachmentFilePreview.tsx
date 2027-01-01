@@ -637,6 +637,23 @@ export function AttachmentFilePreview(props: {
         onComment={props.onRegionComment}
         onDraw={props.onAnnotate}
       />
+      {props.onAttachFile && url ? (
+        <FileSurfaceAction
+          label={gt`Add to chat`}
+          disabled={attaching}
+          onPress={() => {
+            setAttaching(true);
+            void props
+              .onAttachFile?.(async () => {
+                const blob = await readFile();
+                return new File([blob], props.name, { type: props.mimeType });
+              })
+              .finally(() => setAttaching(false));
+          }}
+        >
+          <AddToChatIcon className="size-3.5" />
+        </FileSurfaceAction>
+      ) : null}
       {showsRawText ? (
         <FileSurfaceAction
           label={wordWrap ? gt`Disable word wrap` : gt`Enable word wrap`}
@@ -681,23 +698,6 @@ export function AttachmentFilePreview(props: {
           onPress={save}
         >
           <DownloadIcon className="size-3.5" />
-        </FileSurfaceAction>
-      ) : null}
-      {props.onAttachFile && url ? (
-        <FileSurfaceAction
-          label={gt`Add to chat`}
-          disabled={attaching}
-          onPress={() => {
-            setAttaching(true);
-            void props
-              .onAttachFile?.(async () => {
-                const blob = await readFile();
-                return new File([blob], props.name, { type: props.mimeType });
-              })
-              .finally(() => setAttaching(false));
-          }}
-        >
-          <AddToChatIcon className="size-3.5" />
         </FileSurfaceAction>
       ) : null}
       {props.onRemove ? (

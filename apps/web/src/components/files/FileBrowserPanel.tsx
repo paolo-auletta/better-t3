@@ -21,11 +21,10 @@ import { part, plural, T, useGT, useMessages } from "gt-react";
 import { ChevronsDownUpIcon, ChevronsUpDownIcon, SearchIcon } from "lucide-react";
 import { type Ref, useEffect, useEffectEvent, useRef, useState } from "react";
 
-import { dismissChatOverlaysIn } from "~/components/chat/dismissChatOverlaysIn";
 import { Button } from "~/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
+import { useAddFileToChat } from "./useAddFileToChat";
 import { toastManager } from "~/components/ui/toast";
-import { useComposerHandleContext } from "~/composerHandleContext";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { useTheme } from "~/hooks/useTheme";
@@ -205,7 +204,7 @@ export default function FileBrowserPanel({
   const gt = useGT();
   const messages = useMessages();
   const { resolvedTheme } = useTheme();
-  const composerRef = useComposerHandleContext();
+  const addFileToChat = useAddFileToChat();
   const view = useOwnerWindow();
   const fileContextMenu = useFileContextMenu(environmentId);
   const downloadFile = useFileDownload(environmentId);
@@ -344,25 +343,7 @@ export default function FileBrowserPanel({
           return;
         }
         if (clicked === "add-to-chat") {
-          const composer = composerRef?.current;
-          if (!composer) {
-            toastManager.add({
-              type: "error",
-              title: gt`Unable to add to chat`,
-              description: gt`Open a chat for this project and try again.`,
-            });
-            return;
-          }
-          const inserted = composer.insertTextAtEnd(`${mention} `, { ensureLeadingBoundary: true });
-          if (!inserted) {
-            toastManager.add({
-              type: "error",
-              title: gt`Unable to add to chat`,
-              description: gt`The chat isn't ready to accept input right now.`,
-            });
-            return;
-          }
-          dismissChatOverlaysIn(view);
+          addFileToChat(panelPath(relativePath));
         }
       }).then((result) => {
         if (!AsyncResult.isSuccess(result)) throw Cause.squash(result.cause);

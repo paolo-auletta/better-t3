@@ -124,6 +124,7 @@ import { BrowserDocumentFrame, isPdfPreviewFile } from "./BrowserDocumentFrame";
 import { LargeTextPreview } from "./LargeTextPreview";
 import { PreviewImage } from "./PreviewImage";
 import FileBrowserPanel from "./FileBrowserPanel";
+import { useAddFileToChat } from "./useAddFileToChat";
 import { FileExplorerPane } from "./FileExplorerPane";
 import { FileBreadcrumbs } from "./FileBreadcrumbs";
 import { breadcrumbPathOf, retainedBreadcrumbTrail, trailChildOf } from "./filePath";
@@ -1727,6 +1728,7 @@ function FilePreviewPanelContent({
   });
   // Everything preview-related keys off previewPath; a folder has no preview.
   const previewPath = isFolder ? null : relativePath;
+  const addFileToChat = useAddFileToChat();
   const [explorerOpen, setExplorerOpen] = useState(() => !dialog && initialExplorerOpen());
   const [selectedFiles, setSelectedFiles] = useState<readonly string[]>([]);
   const [savingFiles, setSavingFiles] = useState<readonly string[] | null>(null);
@@ -2164,6 +2166,11 @@ function FilePreviewPanelContent({
                 workspaceMutationId={workspaceMutationId}
                 currentAbsolutePath={absolutePath}
                 onCopyContents={copyFileContents}
+                onAddToChat={
+                  previewPath && attachment === undefined
+                    ? () => addFileToChat(previewPath)
+                    : undefined
+                }
               />
             </div>
           </ScrollArea>

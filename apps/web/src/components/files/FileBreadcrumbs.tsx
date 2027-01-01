@@ -54,6 +54,8 @@ interface FileBreadcrumbsProps {
   readonly currentAbsolutePath?: string | null;
   /** Copy contents for the current crumb's context menu. */
   readonly onCopyContents?: (() => void) | null;
+  /** Add to chat for the current crumb's context menu. */
+  readonly onAddToChat?: (() => void) | undefined;
 }
 
 export interface CurrentFileMenuProps {
@@ -61,16 +63,17 @@ export interface CurrentFileMenuProps {
   readonly onCopyContents: (() => void) | null;
   /** Defaults to "Copy contents". */
   readonly copyContentsLabel?: string;
+  readonly onAddToChat?: (() => void) | undefined;
   readonly className?: string;
   readonly children: ReactNode;
 }
 
-/** The current file's name, whose context menu (also Shift+F10) copies its path or contents. */
+/** The current file's name, whose context menu (also Shift+F10) copies it or adds it to the chat. */
 export function CurrentFileMenu(props: CurrentFileMenuProps) {
   const gt = useGT();
   const messages = useMessages();
-  const { copyPath, onCopyContents } = props;
-  if (copyPath === null && onCopyContents === null) {
+  const { copyPath, onCopyContents, onAddToChat } = props;
+  if (copyPath === null && onCopyContents === null && !onAddToChat) {
     return (
       <span aria-current="page" className={props.className}>
         {props.children}
@@ -91,11 +94,13 @@ export function CurrentFileMenu(props: CurrentFileMenuProps) {
                 label: props.copyContentsLabel ?? gt`Copy contents`,
               },
             ]),
+        ...(onAddToChat ? [{ id: "add-to-chat" as const, label: gt`Add to chat` }] : []),
       ],
       position,
       source,
     );
     if (clicked === "copy-contents") onCopyContents?.();
+    if (clicked === "add-to-chat") onAddToChat?.();
     if (clicked !== "copy-path" || copyPath === null) return;
     try {
       await writeTextToClipboard(copyPath);
@@ -423,6 +428,7 @@ export function FileBreadcrumbs(props: FileBreadcrumbsProps) {
                 <CurrentFileMenu
                   copyPath={props.currentAbsolutePath ?? null}
                   onCopyContents={props.onCopyContents ?? null}
+                  onAddToChat={props.onAddToChat}
                 >
                   <BreadcrumbLabel
                     current

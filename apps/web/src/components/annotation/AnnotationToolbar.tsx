@@ -24,6 +24,7 @@ import { AddToChatIcon, RegionCommentIcon } from "../media/annotationIcons";
 import { Button } from "../ui/button";
 import { CustomShade } from "../ui/custom-shade";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { ScrollArea } from "../ui/scroll-area";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import type { InkMark, ShapeKind } from "./marks";
@@ -85,6 +86,8 @@ export const COLORS = [
 
 export const SIZE_COUNT = 3;
 
+const ROVING_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]);
+
 function useToolLabels(): Readonly<Record<AnnotationTool, string>> {
   const gt = useGT();
   const key = (tool: AnnotationTool) => TOOL_KEYS[tool][0]!.toUpperCase();
@@ -135,7 +138,7 @@ function ToolMenu({
         <span className="flex items-center gap-1.5">
           <Icon />
           {/* Where every tool has to fit in one row, only the arrows can go. */}
-          <ChevronDownIcon className="hidden size-3 opacity-50 @lg:block" />
+          <ChevronDownIcon className="hidden size-3 opacity-50 @min-[33rem]:block" />
         </span>
       </SharedTooltipTrigger>
       <PopoverPopup
@@ -294,7 +297,19 @@ function StylePicker({
         side="bottom"
         label={label}
         render={
-          <PopoverTrigger render={<Button size="icon-sm" variant="ghost" aria-label={label} />} />
+          <PopoverTrigger
+            render={
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={label}
+                onKeyDown={(event) => {
+                  // It sits among the tools but is not one, so arrows stay with the tool in use.
+                  if (ROVING_KEYS.has(event.key)) event.stopPropagation();
+                }}
+              />
+            }
+          />
         }
       >
         <span
@@ -437,149 +452,141 @@ export function AnnotationToolbar({
       </SharedTooltipTrigger>
     );
   };
+  const action = (label: string, disabled: boolean, onClick: () => void, icon: ReactNode) => (
+    <SharedTooltipTrigger
+      side="bottom"
+      label={label}
+      render={
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={label}
+          disabled={disabled || busy}
+          onClick={onClick}
+        />
+      }
+    >
+      {icon}
+    </SharedTooltipTrigger>
+  );
   return (
     <div
       role="toolbar"
       aria-label={gt`Annotation tools`}
       className={cn(
-        "@container relative flex items-center justify-between text-popover-foreground",
+        // Equal sides keep the tools centered when Done turns into Add to chat.
+        "@container relative grid grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-x-1 text-popover-foreground @md:gap-x-3",
         floating
-          ? "pointer-events-auto flex-wrap w-[min(34rem,calc(100vw-3rem))] rounded-xl border border-border/70 bg-popover p-1 shadow-lg"
+          ? "pointer-events-auto w-[min(37rem,calc(100vw-3rem))] gap-y-1 rounded-xl border border-border/70 bg-popover p-1 shadow-lg"
           : // Above the content, which a failure message hangs over.
             "z-40 w-full",
       )}
     >
-      <SharedTooltipTrigger
-        side="bottom"
-        label={closeLabel}
-        render={
-          <Button
-            size="icon-sm"
-            variant="ghost-muted"
-            aria-label={closeLabel}
-            disabled={busy}
-            onClick={onClose}
-          />
-        }
-      >
-        <XIcon />
-      </SharedTooltipTrigger>
-      <div
+      <div className="col-start-1 row-start-1 justify-self-start">
+        <SharedTooltipTrigger
+          side="bottom"
+          label={closeLabel}
+          render={
+            <Button
+              size="icon-sm"
+              variant="ghost-muted"
+              aria-label={closeLabel}
+              disabled={busy}
+              onClick={onClose}
+            />
+          }
+        >
+          <XIcon />
+        </SharedTooltipTrigger>
+      </div>
+      <ScrollArea
+        // Narrower than every tool, the row scrolls rather than growing or dropping one.
+        scrollFade="horizontal"
+        hideScrollbars
+        focusRing={false}
+        radius="none"
         className={cn(
-          "mx-auto flex items-center gap-0.5 @md:gap-1.5",
-          // Too narrow for one row, the tools take their own under Close and Done.
-          floating && "order-last basis-full justify-center @sm:order-none @sm:basis-auto",
+          "col-start-2 row-start-1 min-w-0",
+          // Floating has room for a second row, so too narrow for one the tools go under Close and Done.
+          floating &&
+            "col-span-3 col-start-1 row-start-2 @min-[25rem]:col-span-1 @min-[25rem]:col-start-2 @min-[25rem]:row-start-1",
         )}
       >
-        <ToggleGroup
-          disabled={busy}
-          variant="default"
-          size="sm"
-          aria-label={gt`Annotation tools`}
-          value={[tool]}
-          onValueChange={([next]) => {
-            // Pressing the tool in use keeps it.
-            if (next) onTool(next as AnnotationTool);
-          }}
-        >
-          {canComment ? single("comment") : null}
-          {single("select")}
-          <ToolFamily
-            tools={INK_TOOLS}
-            last={ink}
-            label={gt`Pens`}
-            labels={labels}
-            onSelect={onTool}
-          />
-          <ToolFamily
-            tools={SHAPE_TOOLS}
-            last={shape}
-            label={gt`Shapes`}
-            labels={labels}
-            onSelect={onTool}
-          />
-          {single("text")}
-          <EraserMenu
-            label={labels.erase}
-            size={eraser}
-            onOpen={() => onTool("erase")}
-            onSize={onEraser}
-          />
-        </ToggleGroup>
-        <StylePicker
-          color={color}
-          size={size}
-          onColor={onColor}
-          onSize={onSize}
-          onClosed={onStyleClosed}
-        />
-        <div className="flex items-center">
-          <SharedTooltipTrigger
-            side="bottom"
-            label={undoLabel}
-            render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={undoLabel}
-                disabled={!canUndo || busy}
-                onClick={onUndo}
-              />
-            }
+        <div className="mx-auto flex w-max items-center gap-1.5 @md:gap-3">
+          <ToggleGroup
+            disabled={busy}
+            variant="default"
+            size="sm"
+            aria-label={gt`Annotation tools`}
+            value={[tool]}
+            onValueChange={([next]) => {
+              // Pressing the tool in use keeps it.
+              if (next) onTool(next as AnnotationTool);
+            }}
           >
-            <Undo2Icon />
-          </SharedTooltipTrigger>
-          <div className="hidden @sm:block">
-            <SharedTooltipTrigger
-              side="bottom"
-              label={redoLabel}
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={redoLabel}
-                  disabled={!canRedo || busy}
-                  onClick={onRedo}
-                />
-              }
-            >
-              <Redo2Icon />
-            </SharedTooltipTrigger>
-          </div>
-          <div className="hidden @xs:block">
-            <SharedTooltipTrigger
-              side="bottom"
-              label={removeLabel}
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={removeLabel}
-                  disabled={!removes || busy}
-                  onClick={onRemove}
-                />
-              }
-            >
-              <Trash2Icon />
-            </SharedTooltipTrigger>
+            {/* The group keeps touch targets from spilling onto neighbors only for its direct children. */}
+            <div className="flex gap-0.5 *:pointer-coarse:after:min-w-auto">
+              {single("select")}
+              {canComment ? single("comment") : null}
+            </div>
+            {/* With the group's own gap, the same space as between the other clusters. */}
+            <div className="ms-1 flex gap-0.5 *:pointer-coarse:after:min-w-auto @md:ms-2.5">
+              <ToolFamily
+                tools={INK_TOOLS}
+                last={ink}
+                label={gt`Pens`}
+                labels={labels}
+                onSelect={onTool}
+              />
+              <ToolFamily
+                tools={SHAPE_TOOLS}
+                last={shape}
+                label={gt`Shapes`}
+                labels={labels}
+                onSelect={onTool}
+              />
+              {single("text")}
+              <StylePicker
+                color={color}
+                size={size}
+                onColor={onColor}
+                onSize={onSize}
+                onClosed={onStyleClosed}
+              />
+              <EraserMenu
+                label={labels.erase}
+                size={eraser}
+                onOpen={() => onTool("erase")}
+                onSize={onEraser}
+              />
+            </div>
+          </ToggleGroup>
+          <div className="flex gap-0.5">
+            {action(undoLabel, !canUndo, onUndo, <Undo2Icon />)}
+            {action(redoLabel, !canRedo, onRedo, <Redo2Icon />)}
+            {action(removeLabel, !removes, onRemove, <Trash2Icon />)}
           </div>
         </div>
+      </ScrollArea>
+      <div className="col-start-3 row-start-1 justify-self-end">
+        <Button
+          size="xs"
+          aria-label={adds ? gt`Add to chat` : gt`Done`}
+          disabled={busy}
+          onClick={onDone}
+        >
+          {adds ? (
+            <>
+              <AddToChatIcon />
+              {/* The long name only where it leaves the tools centered. */}
+              <span className="@min-[36rem]:hidden">{gt`Add`}</span>
+              <span className="hidden @min-[36rem]:inline">{gt`Add to chat`}</span>
+            </>
+          ) : (
+            gt`Done`
+          )}
+        </Button>
       </div>
-      <Button
-        size="xs"
-        aria-label={adds ? gt`Add to chat` : gt`Done`}
-        disabled={busy}
-        onClick={onDone}
-      >
-        {adds ? (
-          <>
-            <AddToChatIcon />
-            <span className="hidden @md:inline">{gt`Add to chat`}</span>
-          </>
-        ) : (
-          gt`Done`
-        )}
-      </Button>
     </div>
   );
 }

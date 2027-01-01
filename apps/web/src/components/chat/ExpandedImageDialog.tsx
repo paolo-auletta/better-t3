@@ -415,6 +415,16 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
                 <SnapShotContentsButton source={item.source} expanded />
               ) : null}
               {item.onCopySnapshot && <SnapShotCopyButton onCopy={item.onCopySnapshot} expanded />}
+              {!isVideo ? (
+                <MarkupEntryButton
+                  ref={editButtonRef}
+                  size="icon"
+                  variant="media-action"
+                  disabled={showingAccessibilityDetails || imageUnavailable}
+                  onComment={canAnnotate ? () => startEditing(true) : undefined}
+                  onDraw={item.edit || canAnnotate ? () => startEditing(false) : undefined}
+                />
+              ) : null}
               {onAttachFile ? (
                 <AttachPreviewFileButton
                   source={actionsSource}
@@ -424,16 +434,6 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
                     (!isVideo && failedImageSrc === item.src)
                   }
                   onAttach={onAttachFile}
-                />
-              ) : null}
-              {!isVideo ? (
-                <MarkupEntryButton
-                  ref={editButtonRef}
-                  size="icon"
-                  variant="media-action"
-                  disabled={showingAccessibilityDetails || imageUnavailable}
-                  onComment={canAnnotate ? () => startEditing(true) : undefined}
-                  onDraw={item.edit || canAnnotate ? () => startEditing(false) : undefined}
                 />
               ) : null}
               {isVideo && <span className="contents" ref={setVideoActions} />}
