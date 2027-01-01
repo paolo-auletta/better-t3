@@ -16,6 +16,7 @@ import { useAssetUrlRefresh, useAssetUrlState } from "../../assets/assetUrls";
 import { OpenMediaLink } from "../media/OpenMediaLink";
 import { MediaActions, type MediaActionSource, useMediaActions } from "../media/MediaActions";
 import type { AttachPreviewFile } from "../media/mediaContent";
+import { mediaIdentity } from "../media/mediaIdentity";
 import { MediaVideoPlayer } from "../media/MediaVideoPlayer";
 import { isContextMenuOpen } from "../../contextMenuFallback";
 import {
@@ -40,6 +41,7 @@ import { useOwnerWindow } from "../../lib/ownerWindow";
 interface ExpandedImageDialogProps {
   frozen?: {
     file: File;
+    id: string | undefined;
     sourceName: string;
     location: string | undefined;
     startInComment: boolean | undefined;
@@ -130,6 +132,7 @@ function ExpandedVideo({
   return (
     <MediaVideoPlayer
       src={src}
+      identity={mediaIdentity(item.actionsSource ?? item, item.attachmentId)}
       label={item.name}
       actionsTarget={actionsTarget}
       sourceFailed={assetUrl._tag === "Failure"}
@@ -294,6 +297,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
               file: frozen?.file ?? readAttachmentFile,
               name: frozen?.file.name ?? item.name,
               mimeType: itemMimeType(item) ?? "image/png",
+              id: frozen ? frozen.id : mediaIdentity(source, item.attachmentId),
             }
           : undefined))
       : undefined;

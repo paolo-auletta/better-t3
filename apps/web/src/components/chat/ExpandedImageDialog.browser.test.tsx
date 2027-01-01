@@ -351,6 +351,57 @@ describe("ExpandedImageDialog", () => {
       .toHaveAttribute("aria-pressed", "true");
   });
 
+  it("keeps an unsent drawing with its own image among others of the same name and size", async () => {
+    const shot = (color: string) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 480;
+      canvas.height = 320;
+      const context = canvas.getContext("2d")!;
+      context.fillStyle = color;
+      context.fillRect(0, 0, 480, 320);
+      return canvas.toDataURL();
+    };
+    const target = {
+      environmentId: EnvironmentId.make("local"),
+      threadId: ThreadId.make("same-name-images"),
+    };
+    const images = ["red", "blue"].map((color) => ({
+      src: shot(color),
+      attachmentId: `${color}-shot`,
+      name: "screenshot.png",
+    }));
+    await using screen = await render(
+      <MediaAnnotationContext value={{ target, environmentId: target.environmentId }}>
+        <ExpandedImageDialog preview={{ images, index: 0 }} onClose={vi.fn()} />
+      </MediaAnnotationContext>,
+    );
+    const overlay = screen.getByRole("application", { name: "Draw on screenshot.png" });
+    const strokeCount = () => overlay.element().querySelectorAll("svg[viewBox] > path").length;
+    const open = async () => {
+      await userEvent.click(screen.getByRole("button", { name: "Comment or draw" }));
+      await expect.element(overlay).toBeVisible();
+    };
+    const leave = () => userEvent.click(screen.getByRole("button", { name: "Close (Esc)" }));
+    await open();
+    await userEvent.keyboard("d");
+    await userEvent.dragAndDrop(overlay, overlay, {
+      sourcePosition: { x: 40, y: 40 },
+      targetPosition: { x: 120, y: 60 },
+    });
+    expect(strokeCount()).toBe(1);
+    await leave();
+
+    await userEvent.click(screen.getByRole("button", { name: "Next media" }));
+    await open();
+    expect(strokeCount()).toBe(0);
+    await expect.element(screen.getByRole("button", { name: "Done" })).toBeVisible();
+    await leave();
+
+    await userEvent.click(screen.getByRole("button", { name: "Previous media" }));
+    await open();
+    expect(strokeCount()).toBe(1);
+  });
+
   it("keeps the zoomed image in place when a drawing is cancelled", async () => {
     const canvas = document.createElement("canvas");
     canvas.width = 1800;

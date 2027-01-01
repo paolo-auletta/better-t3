@@ -2306,6 +2306,7 @@ function FilePreviewPanelContent({
           location={annotated.markup.location}
           marksOnly={annotated.markup.marksOnly}
           name={sourceName}
+          id={attachment?.id}
           comment={annotated.comment}
           destination={{
             target: composerDraftTarget,

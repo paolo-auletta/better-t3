@@ -8,7 +8,7 @@ import {
 } from "@t3tools/client-runtime/work-log/presentation";
 import { toolGroupSummaryIconName } from "@t3tools/client-runtime/work-log/entry-icon";
 import { resolveWorkGroupScrollAnchor } from "@t3tools/client-runtime/work-log/scroll-anchor";
-import { useAssetUrls } from "~/assets/assetUrls";
+import { useRevisionedAssetUrls } from "~/assets/assetUrls";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { observeResize } from "~/lib/observeResize";
 import { tickTextContent } from "~/lib/tickTextContent";
@@ -130,14 +130,14 @@ function useWorkGroupViewedImages(
       })
     : [];
   const environmentId = threadRef?.environmentId ?? activeThreadEnvironmentId;
-  const urls = useAssetUrls(
+  const urls = useRevisionedAssetUrls(
     environmentId,
     viewed.map(({ asset }) => asset.resource),
   );
   return viewed.map(({ path, asset }, index) => {
     const url = urls[index];
     if (!url) return { path, item: null };
-    const src = url + asset.srcFragment;
+    const src = url.url + asset.srcFragment;
     const name = asset.alt.trim() || fallbackName;
     return {
       path,
@@ -150,6 +150,7 @@ function useWorkGroupViewedImages(
           kind: "image",
           name: asset.alt || fallbackName,
           src,
+          revision: url.fileRevision,
           workspaceRoot,
         }),
       },

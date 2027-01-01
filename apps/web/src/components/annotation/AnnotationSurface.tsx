@@ -30,7 +30,8 @@ import { AssistantCitationCommentEditor } from "../chat/AssistantCitationComment
 import type { MediaAnnotationDestination } from "../chat/MediaAnnotationContext";
 import { ZoomableImageNaturalSize, ZoomMarkupToolbar } from "../chat/ZoomableImage";
 import { nextFileCommentId } from "../files/fileCommentAnnotations";
-import { ARROWS, crop, nudge, storeRegionAnnotation } from "./regionAnnotation";
+import { deliverComment, deliverDrawing, type DeliverySource } from "./annotationDelivery";
+import { ARROWS, nudge } from "./regionAnnotation";
 import { useLastMarkupMode, useMarkupShortcutMatcher } from "./markupShortcuts";
 import { useCloseOnBack } from "../ui/open-popups";
 import { Popover, PopoverPopup } from "../ui/popover";
@@ -43,8 +44,8 @@ import {
   TOOL_KEYS,
   type AnnotationTool,
 } from "./AnnotationToolbar";
-import { flattenImage, paintOnImage } from "./exportMarks";
-import type { AnnotationPage, PageState, Target } from "./annotationPage";
+import { flattenImage } from "./exportMarks";
+import type { AnnotationPage, PageState } from "./annotationPage";
 import {
   boxBetween,
   constrain,
@@ -55,7 +56,6 @@ import {
   hitsPin,
   layoutPins,
   layoutText,
-  markBounds,
   markBox,
   markHandles,
   markMiddle,
@@ -75,7 +75,6 @@ import {
   textOutlineWidth,
   type Handle,
   type InkMark,
-  type BoxMark,
   type Mark,
   type MarkSpec,
   type Point,
@@ -106,8 +105,8 @@ export interface AnnotationTarget {
   readonly marksOnly?: boolean;
   /** Stores the flattened file; `null` when it could not be stored. */
   readonly save?: (file: File) => Promise<EditedImage | null>;
-  /** Tells an attachment from others of the same name. */
-  readonly id?: string;
+  /** Tells it from others of the same name and size. */
+  readonly id?: string | undefined;
 }
 
 // All in screen pixels, so a stroke looks the same on a small image and on a huge one.
@@ -171,10 +170,6 @@ interface Press {
   /** Marks as this press leaves them; unset while it changed nothing. */
   marks: ReadonlyArray<Mark> | null;
 }
-
-/** A mark, or what is left of a long one, that still has to get in a picture. */
-type MarkPart = Target & { readonly mark: Mark };
-const partOf = (mark: Mark): MarkPart => ({ mark, frame: mark.frame, box: markBounds(mark) });
 
 interface CommentDraft extends Region {
   readonly id: string;
@@ -327,8 +322,9 @@ export function AnnotationSurface({
   const view = pageState ?? imageSize;
   const layer = page?.layer?.element() ?? null;
   // Saving an edit changes the size, so its drawing never comes back on top of itself.
-  const attachment =
-    target.id && typeof target.file !== "function" ? [target.id, target.file.size] : null;
+  const identity = target.id
+    ? [target.id, target.save && typeof target.file !== "function" ? target.file.size : null]
+    : null;
   const draftKey = JSON.stringify([
     destination?.target,
     // Many pages rewrite their hash as you scroll.
@@ -336,7 +332,7 @@ export function AnnotationSurface({
     location,
     page ? null : imageSize,
     revision,
-    attachment,
+    identity,
   ]);
 
   const [tool, setTool] = useState<AnnotationTool>(
@@ -659,19 +655,6 @@ export function AnnotationSurface({
             showsAt(region.frame, point) &&
             hitsPin(region.pin, toFrame(point, region.frame), scale),
         );
-
-  const overlaps = (mark: BoxMark, region: Region) => {
-    const from = originOf(mark.frame);
-    const to = originOf(region.frame);
-    const x = mark.box.x + from.x - to.x - region.box.x;
-    const y = mark.box.y + from.y - to.y - region.box.y;
-    return (
-      x < region.box.width &&
-      y < region.box.height &&
-      x + mark.box.width > 0 &&
-      y + mark.box.height > 0
-    );
-  };
 
   /** Moves a mark but keeps its middle in view, so nothing can be moved out of reach. */
   const moveInView = (mark: Mark, dx: number, dy: number): Mark => {
@@ -1097,122 +1080,25 @@ export function AnnotationSurface({
     finish(current, point, cancelled);
   };
 
-  /**
-   * Adds a comment, or `parts` of the drawing, to the chat with a picture. Returns the marks the
-   * picture shows and the parts it had no room for, or `null` when it could not be added.
-   */
-  const deliver = async (
-    region: CommentDraft | null,
-    text: string,
-    send: boolean,
-    parts: ReadonlyArray<MarkPart>,
-  ): Promise<{
-    id: string;
-    shown: ReadonlyArray<Mark>;
-    left: ReadonlyArray<MarkPart>;
-  } | null> => {
-    if (!destination) return null;
-    const { marks } = historyRef.current;
-    let shown = marks;
-    let left: ReadonlyArray<MarkPart> = [];
-    const id = region?.id ?? nextFileCommentId();
-    let canvas: HTMLCanvasElement | OffscreenCanvas;
-    let rect: Rect;
-    let where: string;
-    if (page) {
-      const outlined = region ? regionSpecs(region, "comment", scale, "picture") : [];
-      const shot = await page.capture<Target & { readonly mark?: Mark }>(
-        [...marks.map(markSpec), ...outlined],
-        region ? [region] : parts,
-        marks.map(partOf),
-        region,
-        (still) =>
-          setCover((current) => {
-            if (current) URL.revokeObjectURL(current);
-            return still && URL.createObjectURL(still);
-          }),
-      );
-      canvas = shot.canvas;
-      shown = [...shot.shown].flatMap(({ mark }) => mark ?? []);
-      left = region ? [] : (shot.left as ReadonlyArray<MarkPart>);
-      rect = shot.region ?? { x: 0, y: 0, width: canvas.width, height: canvas.height };
-      where = [
-        // The name of an element can be the very text a cover hides.
-        region && !marks.some((mark) => mark.kind === "cover" && overlaps(mark, region))
-          ? region.label
-          : null,
-        shot.note,
-        shot.left.length > 0 &&
-          (region ? "the region continues beyond it" : "continues in the next picture"),
-      ]
-        .filter(Boolean)
-        .join(", ");
-    } else {
-      const file = typeof target.file === "function" ? await target.file() : target.file;
-      const surface = await paintOnImage(file, marks, view);
-      if (!surface) return null;
-      canvas = surface.canvas;
-      const ratio = { x: canvas.width / view.width, y: canvas.height / view.height };
-      rect = region
-        ? {
-            x: region.box.x * ratio.x,
-            y: region.box.y * ratio.y,
-            width: region.box.width * ratio.x,
-            height: region.box.height * ratio.y,
-          }
-        : { x: 0, y: 0, width: canvas.width, height: canvas.height };
-      where = location ?? "";
-    }
-    const { width, height } = canvas;
-    rect = {
-      x: Math.round(rect.x),
-      y: Math.round(rect.y),
-      width: Math.max(1, Math.round(rect.width)),
-      height: Math.max(1, Math.round(rect.height)),
-    };
-    // The page outlines the region itself, so its picture needs no second outline.
-    const screenshot = crop(canvas, { width, height }, rect, region && !page ? "full" : "drawing");
-    if (!screenshot) return null;
-    const pictured = !target.marksOnly || marks.length > 0;
-    const place = region
-      ? `top-left (${rect.x}, ${rect.y}), size ${rect.width}×${rect.height} in ${width}×${height} ${target.marksOnly ? "viewport" : "original"}${pictured ? `, outlined in the attached ${screenshot.width}×${screenshot.height} image` : ""}`
-      : `user drawing over the full image, top-left (0, 0), size ${width}×${height}`;
-    const address = page?.address?.() ?? sourceName;
-    // A query can name the very person or key that a cover hides.
-    const source =
-      /^https?:/.test(address) && marks.some(({ kind }) => kind === "cover")
-        ? address.replace(/[?#].*$/, "")
-        : address;
-    const stored = await storeRegionAnnotation(
-      destination.target,
-      {
-        id,
-        pageUrl: source,
-        pageTitle: source.split(/[\\/]/).pop() || source,
-        comment: `${region ? `${text.trim()}\n` : ""}[${where ? `${where}, ` : ""}${place}]`,
-        regions: [{ id, rect }],
-        elements: [],
-        strokes: [],
-        styleChanges: [],
-        createdAt: new Date().toISOString(),
-        screenshot: pictured ? screenshot : null,
-      },
-      { onSend: send ? destination.onSend : undefined, keepFocus: region !== null },
-    );
-    return stored ? { id, shown, left } : null;
-  };
-
+  const deliverySource = (to: MediaAnnotationDestination): DeliverySource => ({
+    destination: to,
+    page,
+    file: target.file,
+    marksOnly: target.marksOnly ?? false,
+    sourceName,
+    location,
+    view,
+    scale,
+    onStill: (still) =>
+      setCover((current) => {
+        if (current) URL.revokeObjectURL(current);
+        return still && URL.createObjectURL(still);
+      }),
+  });
   const lostCover = gt`The page changed and lost a cover. Cover it again.`;
-  /** Whether every cover is still over the page. One that is not must not go unnoticed. */
-  const coversHold = async () => {
-    const isCover = ({ kind }: Mark) => kind === "cover";
-    const { marks } = historyRef.current;
-    if (!page?.lost || !marks.some(isCover)) return true;
-    const lost = await page.lost(marks.filter(isCover).map(({ frame }) => frame));
-    if (lost.length === 0) return true;
-    commit(marks.filter((mark) => !isCover(mark) || !lost.includes(mark.frame)));
-    return false;
-  };
+  /** A cover that is not over the page any more must not go unnoticed. */
+  const dropCovers = (covers: ReadonlyArray<Mark>) =>
+    commit(historyRef.current.marks.filter((mark) => !covers.includes(mark)));
 
   const settle = (added: SavedDrawing["sent"], places = pins) => {
     setSent(added);
@@ -1221,8 +1107,8 @@ export function AnnotationSurface({
   };
 
   const saveComment = async (text: string, send: boolean) => {
-    if (!comment || busy) return;
-    if (comment.saved && destination) {
+    if (!comment || !destination || busy) return;
+    if (comment.saved) {
       const { id } = comment.saved;
       const store = useComposerDraftStore.getState();
       store.setPreviewAnnotations(
@@ -1245,17 +1131,21 @@ export function AnnotationSurface({
     setBusy(true);
     setFailed(null);
     onSavingChange?.(true);
-    const held = await coversHold().catch(() => false);
-    const stored = held && (await deliver(comment, text, send, []).catch(() => null));
+    const result = await deliverComment(deliverySource(destination), historyRef.current.marks, {
+      region: comment,
+      text,
+      send,
+    });
     setBusy(false);
     onSavingChange?.(false);
-    if (!stored) {
-      setFailed(held ? "comment" : "cover");
+    if (result.status !== "added") {
+      if (result.status === "lost") dropCovers(result.covers);
+      setFailed(result.status === "lost" ? "cover" : "comment");
       return;
     }
     setComment(null);
     settle(
-      target.save ? sent : withPicture(sent, stored.shown, stored.id),
+      target.save ? sent : withPicture(sent, result.shown, result.id),
       new Map([...pins, [comment.id, { frame: comment.frame, box: comment.box }]]),
     );
     focusSurface();
@@ -1297,35 +1187,20 @@ export function AnnotationSurface({
         deleteDrawing(draftKey);
         return onSaved?.(edited);
       }
-    } else {
-      // One picture holds only so much of a long page, so the rest goes in the next.
-      const held = await coversHold().catch(() => false);
-      if (!held) {
+    } else if (destination) {
+      let added = sent;
+      const result = await deliverDrawing(deliverySource(destination), marks, sent, (shown, id) => {
+        added = withPicture(added, shown, id);
+        settle(added);
+      });
+      if (result.status === "added") return onAdded();
+      if (result.status === "lost") {
+        dropCovers(result.covers);
         setBusy(false);
         toastManager.add({ type: "error", title: lostCover });
         onSavingChange?.(false);
         return;
       }
-      let parts = marks.filter((mark) => !sent.has(mark)).map(partOf);
-      let added = sent;
-      while (parts.length > 0) {
-        const result = await deliver(null, "", false, parts).catch(() => null);
-        if (!result) break;
-        const left = result.left.filter(({ mark }) => !result.shown.includes(mark));
-        if (left.length === parts.length && left.every((part) => parts.includes(part))) break;
-        parts = left;
-        added = withPicture(
-          added,
-          marks.filter(
-            (mark) =>
-              result.shown.includes(mark) ||
-              (!added.has(mark) && !left.some((part) => part.mark === mark)),
-          ),
-          result.id,
-        );
-        settle(added);
-      }
-      if (parts.length === 0) return onAdded();
     }
     setBusy(false);
     toastManager.add({

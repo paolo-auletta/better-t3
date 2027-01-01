@@ -38,9 +38,13 @@ const GUEST_SCRIPT = `(() => {
   svg.style.display = "block";
   const defs = svg.appendChild(document.createElementNS(NS, "defs"));
   host.attachShadow({ mode: "closed" }).appendChild(svg);
-  const show = () => {
+  // \`raise\` also puts it above a dialog the page opened since.
+  const show = (raise) => {
     if (!host.isConnected) document.documentElement.appendChild(host);
-    try { if (!host.matches(":popover-open")) host.showPopover(); } catch {}
+    try {
+      if (raise && host.matches(":popover-open")) host.hidePopover();
+      if (!host.matches(":popover-open")) host.showPopover();
+    } catch {}
   };
   // A scrolling area goes by its path in the document, which finds it again after a reload.
   // "#" enters the shadow root of a web component.
@@ -51,6 +55,7 @@ const GUEST_SCRIPT = `(() => {
   let version = 0;
   // Counts the moves to another place in the page's own history. Rewriting the address is not one.
   let turn = 0;
+  const id = crypto.getRandomValues(new Uint32Array(2)).join("-");
   let waiting = [];
   const held = new Map();
   // "@" marks an element that sticks to the screen: marks on it follow its box, not a scroll offset.
@@ -117,7 +122,7 @@ const GUEST_SCRIPT = `(() => {
   const state = () => {
     const frames = { page: frameOf("page") };
     for (const id of areas.keys()) frames[id] = frameOf(id);
-    return { version, turn, address: location.href, width: innerWidth, height: innerHeight, frames };
+    return { version, turn, document: id, address: location.href, width: innerWidth, height: innerHeight, frames };
   };
   const group = (id) => {
     let entry = groups.get(id);
@@ -285,13 +290,27 @@ const GUEST_SCRIPT = `(() => {
       moved();
       await this.painted();
     },
+    /**
+     * Waits until what is there now has been painted, and tells whether these marks are part of it.
+     * A frame that never comes means no.
+     */
+    async confirm(ids, raise) {
+      if (raise) { show(true); place(); }
+      const painted = await this.painted(2000);
+      const there = host.isConnected && host.matches(":popover-open") && ids.every((id) => {
+        const node = marks.get(id);
+        return !!node && svg.contains(node) &&
+          (node.dataset.frame === "page" || !!areaOf(node.dataset.frame)?.isConnected);
+      });
+      return { covered: painted && there, state: state() };
+    },
     lost(frames) {
       moved();
       return frames.filter((id) => id !== "page" && !areaOf(id)?.isConnected);
     },
-    painted: () => Promise.race([
-      new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-      new Promise((resolve) => setTimeout(resolve, 300)),
+    painted: (limit = 300) => Promise.race([
+      new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))),
+      new Promise((resolve) => setTimeout(() => resolve(false), limit)),
     ]),
     // Stays ready to open again, so a drawing left for later finds the same scrolling areas.
     close() {
@@ -308,16 +327,23 @@ const GUEST_SCRIPT = `(() => {
 
 interface GuestState extends PageState {
   readonly turn: number;
+  /** Tells one load of a page from the next. */
+  readonly document: string;
   readonly address: string;
 }
 
 const isState = (value: unknown): value is GuestState =>
   typeof value === "object" && value !== null && "frames" in value && "version" in value;
 
+const isSameView = (a: PageState, b: PageState) =>
+  a.version === b.version && JSON.stringify(a.frames) === JSON.stringify(b.frames);
+
 const withoutHash = (url: string) => url.replace(/#.*$/, "");
 
 const MAX_VIEWS = 9;
 const VIEW_MARGIN = 24;
+/** A page that moves under its covers gets a few chances to hold still for the picture. */
+const MAX_SHOTS = 3;
 
 interface View {
   readonly frame: string;
@@ -476,10 +502,15 @@ export class GuestPage implements AnnotationPage {
 
   private send(specs: ReadonlyArray<MarkSpec>): Promise<unknown> {
     const changed = specs.filter((spec) => this.sent.get(spec.id) !== spec);
-    this.sent = new Map(specs.map((spec) => [spec.id, spec]));
+    const sent = new Map(specs.map((spec) => [spec.id, spec]));
+    this.sent = sent;
     return this.call(
       `sync(${JSON.stringify(specs.map((spec) => spec.id))}, ${JSON.stringify(changed)})`,
-    ).catch(() => {});
+    ).catch((error: unknown) => {
+      // The page may have none of them, so the next one sends them all.
+      if (this.sent === sent) this.sent = new Map();
+      throw error;
+    });
   }
 
   show(specs: ReadonlyArray<MarkSpec>) {
@@ -488,7 +519,7 @@ export class GuestPage implements AnnotationPage {
     const shown = [...this.sent.values()];
     if (shown.length === specs.length && specs.every((spec, index) => spec === shown[index]))
       return;
-    void this.send(specs);
+    void this.send(specs).catch(() => {});
   }
 
   async locate({ x, y }: Point): Promise<PageSpot | null> {
@@ -519,6 +550,45 @@ export class GuestPage implements AnnotationPage {
     })();
   }
 
+  /**
+   * A picture of the page as it is now. What a cover hides must never be in it, so nothing is
+   * returned unless the page confirms the covers, in the same place, before and after.
+   */
+  private async photograph(document: string, covers: ReadonlyArray<string>) {
+    for (let attempt = 0; attempt < MAX_SHOTS; attempt += 1) {
+      const before = await this.confirm(document, covers, true);
+      const bitmap = await createImageBitmap(await this.shoot());
+      try {
+        const after = await this.confirm(document, covers, false);
+        if (
+          covers.length === 0 ||
+          (before.covered && after.covered && isSameView(before.state, after.state))
+        )
+          return { bitmap, state: before.state };
+      } catch (error) {
+        bitmap.close();
+        throw error;
+      }
+      bitmap.close();
+    }
+    throw new Error("The covers could not be confirmed");
+  }
+
+  private async confirm(document: string, covers: ReadonlyArray<string>, raise: boolean) {
+    const answer = (await this.call(`confirm(${JSON.stringify(covers)}, ${raise})`)) as
+      | { readonly covered: boolean; readonly state: unknown }
+      | undefined;
+    const state = answer?.state;
+    if (
+      !isState(state) ||
+      this.disposed ||
+      state.document !== document ||
+      state.turn !== this.current.turn
+    )
+      throw new Error("The page went away");
+    return { covered: answer!.covered, state };
+  }
+
   /** Targets further away than one screen take several views, so the page scrolls to each and back. */
   async capture<T extends Target>(
     specs: ReadonlyArray<MarkSpec>,
@@ -529,21 +599,23 @@ export class GuestPage implements AnnotationPage {
   ): Promise<PageCapture<T>> {
     if (this.capturing) throw new Error("Already capturing");
     this.capturing = true;
-    const start = this.current;
+    const { document } = this.current;
+    // Only covers are filled among what a picture shows.
+    const covers = specs.flatMap((spec) => ("path" in spec && spec.fill ? [spec.id] : []));
     let moved = false;
     try {
+      // All of them, in case the page never got an earlier one.
+      this.sent = new Map();
       await this.send(specs);
-      await this.call("painted()");
+      const { state: start } = await this.confirm(document, covers, false);
       const { views, left } = viewsFor(targets, start);
       const shots: Array<{ bitmap: ImageBitmap; state: PageState }> = [];
-      const shoot = async () => createImageBitmap(await this.shoot());
-      if (views.length === 0) shots.push({ bitmap: await shoot(), state: start });
+      if (views.length === 0) shots.push(await this.photograph(document, covers));
       else cover(await this.shoot());
       for (const { frame, x, y } of views) {
         moved = true;
-        const state = await this.call(`reveal(${JSON.stringify(frame)}, ${x}, ${y})`);
-        if (!isState(state)) throw new Error("The page went away");
-        shots.push({ bitmap: await shoot(), state });
+        await this.call(`reveal(${JSON.stringify(frame)}, ${x}, ${y})`);
+        shots.push(await this.photograph(document, covers));
       }
       const isPictured = (target: T) => shots.some(({ state }) => isShown(target, state));
       return {

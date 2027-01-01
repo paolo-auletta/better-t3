@@ -50,7 +50,12 @@ export interface MediaActionSource {
   readonly src: string | null;
   readonly copyImageSrc?: string;
   readonly reference?: MediaReference;
-  readonly asset?: { readonly environmentId: EnvironmentId; readonly resource: AssetResource };
+  readonly asset?: {
+    readonly environmentId: EnvironmentId;
+    readonly resource: AssetResource;
+    /** Which contents of the file these are, when the host says. */
+    readonly revision?: string | undefined;
+  };
   readonly onOpenFile?: () => void;
   /** Opens the shared annotation surface for this media item. */
   readonly onAnnotate?: () => void;

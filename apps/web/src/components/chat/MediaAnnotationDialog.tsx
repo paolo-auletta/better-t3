@@ -10,6 +10,7 @@ export function MediaAnnotationDialog({
   threadRef,
   environmentId,
   file,
+  id,
   sourceName,
   timeSeconds,
   location,
@@ -20,6 +21,8 @@ export function MediaAnnotationDialog({
   threadRef: ScopedThreadRef | DraftId;
   environmentId?: EnvironmentId | undefined;
   file: File;
+  /** Tells what it was taken from apart from others of the same name. */
+  id: string | undefined;
   sourceName: string;
   timeSeconds?: number | undefined;
   location?: string | undefined;
@@ -47,7 +50,7 @@ export function MediaAnnotationDialog({
           ],
           index: 0,
         }}
-        frozen={{ file, sourceName, location: detail, startInComment }}
+        frozen={{ file, id, sourceName, location: detail, startInComment }}
         onClose={onClose}
       />
     </MediaAnnotationContext>

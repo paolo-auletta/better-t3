@@ -43,6 +43,29 @@ interface Props {
 
 const NOOP = () => {};
 
+/** Stays in the header for as long as a tab records, also while the markup tools take its place. */
+export function StopRecordingButton({ onStop }: { onStop: () => void }) {
+  const gt = useGT();
+  return (
+    <SharedTooltipTrigger
+      render={
+        <Button
+          variant="secondary"
+          size="icon-xs"
+          onClick={onStop}
+          aria-label={gt`Stop recording`}
+          type="button"
+          className="relative"
+        />
+      }
+      label={gt`Stop recording`}
+    >
+      <Camera className="text-destructive" />
+      <span className="absolute right-0.5 top-0.5 size-1.5 motion-safe:animate-status-pulse rounded-full bg-destructive" />
+    </SharedTooltipTrigger>
+  );
+}
+
 export function PreviewChromeRow({
   url,
   loading,
@@ -214,24 +237,7 @@ export function PreviewChromeRow({
             blockedReason={pickDisabledReason}
           />
         ) : null}
-        {onStopRecording ? (
-          <SharedTooltipTrigger
-            render={
-              <Button
-                variant="secondary"
-                size="icon-xs"
-                onClick={onStopRecording}
-                aria-label={gt`Stop recording`}
-                type="button"
-                className="relative"
-              />
-            }
-            label={gt`Stop recording`}
-          >
-            <Camera className="text-destructive" />
-            <span className="absolute right-0.5 top-0.5 size-1.5 motion-safe:animate-status-pulse rounded-full bg-destructive" />
-          </SharedTooltipTrigger>
-        ) : null}
+        {onStopRecording ? <StopRecordingButton onStop={onStopRecording} /> : null}
         {trailingActions}
       </form>
       <div

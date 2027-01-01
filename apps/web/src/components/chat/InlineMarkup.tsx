@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useState,
   type CSSProperties,
+  type ReactNode,
   type Ref,
 } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -85,6 +86,8 @@ export function InlineMarkup({
   size,
   file,
   name,
+  id,
+  actions,
   comment,
   destination,
   close,
@@ -102,6 +105,10 @@ export function InlineMarkup({
   size: { width: number; height: number };
   file: () => Promise<File>;
   name: string;
+  /** Tells it from other content of the same name. */
+  id?: string | undefined;
+  /** What of the header row stays while the tools are in its place. */
+  actions?: ReactNode;
   comment: boolean;
   destination: MediaAnnotationDestination;
   close: () => void;
@@ -126,7 +133,10 @@ export function InlineMarkup({
   const [opener] = useState(() => host.ownerDocument.activeElement);
   return (
     <>
-      <div ref={setToolbar} className={SURFACE_SUBHEADER_CLASS} data-surface-subheader />
+      <div className={SURFACE_SUBHEADER_CLASS} data-surface-subheader>
+        <div ref={setToolbar} className="min-w-0 flex-1" />
+        {actions}
+      </div>
       {over
         ? createPortal(<PictureLayer key={name} video={over} size={size} ref={setPicture} />, host)
         : null}
@@ -140,7 +150,7 @@ export function InlineMarkup({
               revision={revision}
               toolbarHost={toolbar}
               destination={destination}
-              target={{ file, name, mimeType: "image/png", marksOnly }}
+              target={{ file, name, mimeType: "image/png", marksOnly, ...(id ? { id } : {}) }}
               sourceName={name}
               location={location}
               startInComment={comment}

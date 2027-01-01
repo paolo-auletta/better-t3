@@ -23,6 +23,8 @@ import type { AnnotationTarget, EditedImage } from "../annotation/AnnotationSurf
 
 export interface ExpandedImageItem {
   src: string | null;
+  /** The attachment it is, when the media source does not say. */
+  attachmentId?: string;
   name: string;
   mimeType?: string;
   type?: "video";
@@ -83,6 +85,7 @@ export async function resolveMarkdownMediaPreview(input: {
     if (assetUrl === null) {
       throw new Error(m(msg("The environment returned an invalid media URL.")));
     }
+    asset = { ...asset, revision: result.value.fileRevision };
     src = assetUrl + media.srcFragment;
   }
   return {
@@ -218,6 +221,7 @@ export function buildExpandedImagePreview(
   return {
     images: previewableImages.map((image) => ({
       src: image.src,
+      attachmentId: image.id,
       name: image.name,
       mimeType: image.mimeType,
       ...(onSaveImageEdit && image.file

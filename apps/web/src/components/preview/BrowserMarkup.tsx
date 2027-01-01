@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { GuestPage } from "../annotation/guestPage";
 import { InlineMarkup } from "../chat/InlineMarkup";
@@ -11,6 +11,7 @@ export function BrowserMarkup({
   size,
   capture,
   name,
+  actions,
   comment,
   destination,
   close,
@@ -20,6 +21,7 @@ export function BrowserMarkup({
   size: { width: number; height: number };
   capture: () => Promise<File>;
   name: string;
+  actions?: ReactNode;
   comment: boolean;
   destination: MediaAnnotationDestination;
   close: () => void;
@@ -37,6 +39,7 @@ export function BrowserMarkup({
           file={capture}
           size={size}
           name={name}
+          actions={actions}
           comment={comment}
           destination={destination}
           close={close}

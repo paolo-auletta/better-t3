@@ -299,6 +299,7 @@ describe("PreviewView", () => {
 
   it("edits the browser in place without capturing on entry", async () => {
     setup();
+    savedCapture("recording");
     await using _screen = await renderWithComposer({});
     mocks.captureScreenshot.mockClear();
     const panel = document.querySelector<HTMLElement>("[data-preview-view]")!;
@@ -338,6 +339,14 @@ describe("PreviewView", () => {
     expect(frame.contentWindow!.scrollY).toBe(200);
     await userEvent.keyboard("{Escape}");
     await userEvent.click(page.getByRole("button", { name: "Pen (D)" }));
+    // A recording goes on while drawing, so its only Stop has to stay within reach.
+    const stop = page.getByRole("button", { name: "Stop recording" });
+    (page.getByRole("button", { name: "Done" }).element() as HTMLElement).focus();
+    await userEvent.keyboard("{Tab}");
+    await expect.element(stop).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(mocks.stopBrowserRecording).toHaveBeenCalledExactlyOnceWith(TEST_RUNTIME_TAB_ID);
+    await expect.element(surface).toBeVisible();
     expect(mocks.pickElement).not.toHaveBeenCalled();
     await expect
       .element(page.getByRole("dialog", { name: "Expanded image preview" }))
