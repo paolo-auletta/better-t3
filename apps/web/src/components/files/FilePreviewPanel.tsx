@@ -5,15 +5,7 @@ import { SURFACE_SUBHEADER_CLASS } from "~/components/surfaceSubheader";
 import { MenuItem, MenuItemLabel } from "~/components/ui/menu";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type FileTabMode, useRightPanelStore } from "~/rightPanelStore";
-import {
-  DownloadIcon,
-  CopyIcon,
-  CheckIcon,
-  Code2Icon,
-  EyeIcon,
-  QuoteIcon,
-  Table2Icon,
-} from "lucide-react";
+import { DownloadIcon, Code2Icon, EyeIcon, QuoteIcon, Table2Icon } from "lucide-react";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { shortcutLabelForCommand } from "~/keybindings";
 import { type MessageResolver } from "~/i18n/messages";
@@ -380,7 +372,6 @@ export function WorkspaceBrowserPreview(props: {
   readonly title: string;
   readonly workspaceMutationId: string | null;
   readonly refreshRevision?: number;
-  readonly hideSave?: boolean;
 }) {
   const messages = useMessages();
   const isLocalFile = useAtomValue(clientHostEnvironmentAtom(props.environmentId));
@@ -473,15 +464,6 @@ export function WorkspaceBrowserPreview(props: {
       pdf={pdf}
       isLocalFile={isLocalFile}
       threadRef={props.threadRef}
-      pdfActions={
-        props.hideSave ? null : (
-          <WorkspaceFileSaveAction
-            environmentId={props.environmentId}
-            resource={resource}
-            name={props.title}
-          />
-        )
-      }
     />
   );
 }
@@ -1851,10 +1833,8 @@ function FilePreviewPanelContent({
     !renderMermaid &&
     file.data?.truncated === true;
   const copyLargeText = useRef<(() => Promise<string>) | null>(null);
-  const [copiedPath, setCopiedPath] = useState<string | null>(null);
-  const { copyToClipboard, isCopied: hasCopied } = useCopyToClipboard<string>({
+  const { copyToClipboard } = useCopyToClipboard<string>({
     target: namedClipboardTarget(previewPath ?? ""),
-    onCopy: setCopiedPath,
     onError: (error) =>
       toastManager.add({
         type: "error",
@@ -1862,7 +1842,34 @@ function FilePreviewPanelContent({
         description: thrownErrorMessage(error, m) ?? error.message,
       }),
   });
-  const isCopied = hasCopied && copiedPath === previewPath;
+  // Whole-file copy lives in the current crumb's context menu; a large file is read on demand.
+  const copyFileContents =
+    previewPath === null
+      ? null
+      : copyableContents !== null
+        ? () => copyToClipboard(copyableContents, previewPath)
+        : showsLargeText
+          ? () => {
+              const copy = copyLargeText.current;
+              if (!copy) {
+                toastManager.add({
+                  type: "error",
+                  title: gt`Could not copy file`,
+                  description: gt`Wait for the file to finish loading before copying.`,
+                });
+                return;
+              }
+              void copy()
+                .then((text) => copyToClipboard(text, previewPath))
+                .catch((cause: unknown) =>
+                  toastManager.add({
+                    type: "error",
+                    title: gt`Could not read file`,
+                    description: thrownErrorMessage(cause, m) ?? gt`Try again.`,
+                  }),
+                );
+            }
+          : null;
   const contentFocusRef = useRef<HTMLDivElement>(null);
   const fileEditorRef = useRef<FileEditor | null>(null);
   const focusEditorFromContent = () => {
@@ -1940,8 +1947,8 @@ function FilePreviewPanelContent({
         ? resolvePathLinkTarget(relativePath, cwd)
         : null;
   const downloadFile = useFileDownload(environmentId);
-  // PDFs, large text, and binary or document files render their own Save button.
-  const rendersOwnSave = isPdf || showsLargeText || rendersDocumentPreview;
+  // Large text and binary or document files render their own Save button.
+  const rendersOwnSave = showsLargeText || rendersDocumentPreview;
   const count = selectedFiles.length;
   const savesSelection = downloadFile !== null && count > (previewPath === null ? 0 : 1);
   const handleSave = savesSelection
@@ -2155,6 +2162,8 @@ function FilePreviewPanelContent({
                 relativePath={breadcrumbPath}
                 trail={breadcrumbTrail}
                 workspaceMutationId={workspaceMutationId}
+                currentAbsolutePath={absolutePath}
+                onCopyContents={copyFileContents}
               />
             </div>
           </ScrollArea>
@@ -2205,23 +2214,11 @@ function FilePreviewPanelContent({
               )}
             </FileSurfaceAction>
           ) : null}
-          {copyableContents !== null && previewPath !== null ? (
-            <FileSurfaceAction
-              label={isCopied ? gt`Copied` : gt`Copy contents`}
-              onPress={() => copyToClipboard(copyableContents, previewPath)}
-            >
-              {isCopied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
-            </FileSurfaceAction>
-          ) : null}
-          {showsLargeText && absolutePath && relativePath ? (
-            <LargeFileActions
+          {showsLargeText && absolutePath && relativePath && !savesSelection ? (
+            <WorkspaceFileSaveAction
               environmentId={environmentId}
-              threadRef={threadRef}
-              absolutePath={absolutePath}
-              draftCwd={draft ? cwd : null}
+              resource={largeFileResource(threadRef, absolutePath, draft ? cwd : null)}
               name={relativePath}
-              copyContents={copyLargeText}
-              hideSave={savesSelection}
             />
           ) : null}
           {handleSave ? (
@@ -2464,7 +2461,6 @@ function FilePreviewPanelContent({
               title={relativePath}
               workspaceMutationId={workspaceMutationId}
               refreshRevision={fileRefreshRevision}
-              hideSave={savesSelection}
             />
           ) : relativePath && absolutePath && showsLargeText ? (
             <WorkspaceLargeTextPreview
@@ -2669,63 +2665,6 @@ function largeFileResource(
         path: absolutePath,
         disposition: "attachment",
       };
-}
-
-/** Copy and save for a file past the 1 MB preview, which the panel holds only in its viewer. */
-function LargeFileActions(props: {
-  environmentId: EnvironmentId;
-  threadRef: ScopedThreadRef;
-  absolutePath: string;
-  draftCwd: string | null;
-  name: string;
-  copyContents: RefObject<(() => Promise<string>) | null>;
-  hideSave: boolean;
-}) {
-  const m = useMessages();
-  const gt = useGT();
-  const [copiedPath, setCopiedPath] = useState<string | null>(null);
-  const { copyToClipboard, isCopied: hasCopied } = useCopyToClipboard<string>({
-    target: namedClipboardTarget(props.name),
-    onCopy: setCopiedPath,
-    onError: (error) =>
-      toastManager.add({
-        type: "error",
-        title: gt`Could not copy file`,
-        description: thrownErrorMessage(error, m) ?? error.message,
-      }),
-  });
-  const isCopied = hasCopied && copiedPath === props.absolutePath;
-  const showError = (cause: unknown) => {
-    toastManager.add({
-      type: "error",
-      title: gt`Could not read file`,
-      description: thrownErrorMessage(cause, m) ?? gt`Try again.`,
-    });
-  };
-  return (
-    <>
-      <FileSurfaceAction
-        label={isCopied ? gt`Copied` : gt`Copy contents`}
-        onPress={() => {
-          const copy = props.copyContents.current;
-          if (!copy) return;
-          const path = props.absolutePath;
-          void copy()
-            .then((text) => copyToClipboard(text, path))
-            .catch(showError);
-        }}
-      >
-        {isCopied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
-      </FileSurfaceAction>
-      {props.hideSave ? null : (
-        <WorkspaceFileSaveAction
-          environmentId={props.environmentId}
-          resource={largeFileResource(props.threadRef, props.absolutePath, props.draftCwd)}
-          name={props.name}
-        />
-      )}
-    </>
-  );
 }
 
 export function WorkspaceLargeTextPreview(props: {

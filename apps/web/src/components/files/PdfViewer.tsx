@@ -8,7 +8,6 @@ import {
   useState,
   type CSSProperties,
   type MouseEvent,
-  type ReactNode,
 } from "react";
 import { PasswordResponses, TextLayer, type PDFDocumentProxy } from "pdfjs-dist";
 import { useMessages, msg, useGT, plural, part } from "gt-react";
@@ -278,7 +277,6 @@ export default function PdfViewer(props: {
   initialView?: PdfViewState;
   onViewChange?: (view: PdfViewState) => void;
   onOpenLink?: (url: string, event: MouseEvent) => void;
-  actions?: ReactNode;
 }) {
   const m = useMessages();
   const readMessages = useEffectEvent(() => m);
@@ -845,7 +843,6 @@ export default function PdfViewer(props: {
           >
             <PlusIcon className="size-3.5" />
           </FileSurfaceAction>
-          {props.actions}
         </div>
       ) : null}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
@@ -937,7 +934,6 @@ export default function PdfViewer(props: {
           {error ? (
             <FileSurfaceFailure
               message={error}
-              actions={showLoadAnyway ? undefined : props.actions}
               onRetry={downloadTooLarge ? undefined : retry}
               downloadSize={{ src, sizeBytes: downloadTooLarge?.sizeBytes }}
               onLoadAnyway={showLoadAnyway ? loadLargePdf : undefined}

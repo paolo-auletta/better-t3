@@ -137,7 +137,18 @@ vi.mock(import("~/browser/openFileInPreview"), async (original) => {
 vi.mock(import("./OfficeFilePreview"), () => ({
   OfficeFilePreview: ({ src }: { src: string }) => <div data-testid="office-preview">{src}</div>,
 }));
-vi.mock(import("./FileBreadcrumbs"), () => ({ FileBreadcrumbs: () => <></> }));
+vi.mock(import("./FileBreadcrumbs"), () => ({
+  // Stands in for the current crumb's menu so tests can reach what the panel hands it.
+  FileBreadcrumbs: ({ currentAbsolutePath, onCopyContents }) =>
+    onCopyContents ? (
+      <button type="button" data-current-file-menu={currentAbsolutePath} onClick={onCopyContents}>
+        Current file menu
+      </button>
+    ) : (
+      <></>
+    ),
+  CurrentFileMenu: ({ children }) => <span>{children}</span>,
+}));
 vi.mock(import("./FileBrowserPanel"), () => ({
   default: ({
     onRefreshSelectedFile,
@@ -1040,6 +1051,25 @@ describe("workspace browser preview refresh", () => {
     expect(seenRevisions.at(-1)).not.toBe(workspaceMutationId);
     if (isPdf) expect(state.fileRefresh).not.toHaveBeenCalled();
     else expect(state.fileRefresh).toHaveBeenCalledOnce();
+  });
+});
+
+describe("current file menu", () => {
+  it("hands whole-file copy and the path to the file name instead of a header button", async () => {
+    using _settings = setup();
+    state.file = {
+      relativePath: "notes.txt",
+      contents: "hello\n",
+      byteLength: 6,
+      truncated: false,
+    };
+    await using screen = await render(filePreview("notes.txt"));
+    using write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    const menu = screen.getByRole("button", { name: "Current file menu" });
+    await expect.element(menu).toHaveAttribute("data-current-file-menu", "/workspace/notes.txt");
+    expect(screen.getByRole("button", { name: "Copy contents" }).query()).toBeNull();
+    await userEvent.click(menu);
+    await vi.waitFor(() => expect(write).toHaveBeenCalledWith("hello\n"));
   });
 });
 

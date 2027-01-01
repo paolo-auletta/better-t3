@@ -986,7 +986,7 @@ it("lays a long right-to-left attachment name out right to left in the header", 
       <AttachmentFilePreview name={name} mimeType="text/plain" sizeBytes={file.size} file={file} />
     </div>,
   );
-  const title = screen.container.querySelector<HTMLElement>('[aria-current="page"]')!;
+  const title = screen.container.querySelector<HTMLElement>('[aria-current="page"] > span')!;
   expect(title.textContent).toBe(name);
   // The name is cut, so its direction decides which end stays visible.
   expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
@@ -1014,6 +1014,7 @@ it("refreshes authorization and retries a failed streamed attachment", async () 
       .element(screen.getByText("The attachment is unavailable.", { exact: true }))
       .toBeVisible();
     expect(screen.container.querySelector('button[aria-label="Copy contents"]')).toBeNull();
+    expect(screen.container.querySelector("[data-current-file-menu]")).toBeNull();
 
     await screen.getByRole("button", { name: "Try again" }).click();
     // A cold large-text worker can take longer than waitFor's default to boot on CI.
@@ -1025,7 +1026,9 @@ it("refreshes authorization and retries a failed streamed attachment", async () 
       screen.container.querySelector<HTMLButtonElement>('[role="alert"] button')!.click(),
     );
     await vi.waitFor(() => expect(screen.container.textContent).toContain("recovered text"));
-    await expect.element(screen.getByRole("button", { name: "Copy contents" })).toBeVisible();
+    await userEvent.click(screen.container.querySelector<HTMLElement>("[data-current-file-menu]")!);
+    await expect.element(page.getByRole("menuitem", { name: "Copy contents" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
     expect(refresh).toHaveBeenCalledTimes(3);
   } finally {
     URL.revokeObjectURL(bad);
@@ -1049,10 +1052,17 @@ it("reports a denied clipboard write when copying an attached file's contents", 
     .spyOn(navigator.clipboard, "writeText")
     .mockRejectedValue(new DOMException("Write permission denied.", "NotAllowedError"));
   using _execCommand = vi.spyOn(document, "execCommand").mockReturnValue(false);
-  await screen.getByRole("button", { name: "Copy contents" }).click();
+  // Whole-file copy lives in the file name's context menu, opened here from the keyboard.
+  const title = await vi.waitFor(() => {
+    const element = screen.container.querySelector<HTMLElement>("[data-current-file-menu]");
+    expect(element).not.toBeNull();
+    return element!;
+  });
+  title.focus();
+  await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+  await userEvent.click(page.getByRole("menuitem", { name: "Copy contents" }));
   await expect.element(page.getByText("Could not copy file")).toBeVisible();
   expect(write).toHaveBeenCalledWith("attached notes\n");
-  expect(screen.getByRole("button", { name: "Copied" }).query()).toBeNull();
 });
 
 it("copies every indexed line rather than the mounted preview rows", async () => {
