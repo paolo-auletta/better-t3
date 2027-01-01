@@ -246,6 +246,13 @@ describe("one answer at a time", () => {
           : [],
       );
     expect(shown(live(["running", "completed"]))).toEqual(["agent-a1", "agent-a2"]);
+    // A failed read leaves them listed. The rows themselves drop their timers.
+    const stale = present([prompt, work("launch", "r0", 1), agent("a1", "r0", 2, "running")], {
+      run: "r0",
+      stale: true,
+      runningRunId: RunId.make("r0"),
+    });
+    expect(shown(stale)).toEqual(["agent-a1"]);
 
     const many = live([...Array.from({ length: 6 }, () => "completed"), "running", "running"]);
     expect(shown(many)).toEqual(["a1", "a2", "a3", "a4", "a7", "a8"].map((id) => `agent-${id}`));

@@ -48,6 +48,7 @@ export interface TurnItemSource {
 }
 
 export interface TimelineRowSharedState {
+  stale: boolean;
   pendingApprovals: ReadonlyMap<RuntimeRequestId, PendingApproval>;
   /** Requests waiting for the user show above the composer, so their rows only mark the place. */
   requestsDocked: boolean;
