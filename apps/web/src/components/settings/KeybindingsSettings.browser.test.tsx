@@ -252,3 +252,16 @@ it("adds a condition row that changes nothing until a variable is picked", async
 
   await expect.element(expression).toHaveValue("!terminalFocus && terminalOpen");
 });
+
+it("changes and disables the Mac dictation tap locally", async () => {
+  using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+  await using screen = await render(<KeybindingsSettingsPanel />);
+  await screen.getByRole("button", { name: "Composer" }).click();
+  const tap = screen.getByRole("combobox", { name: "Tap to toggle dictation" });
+  await expect.element(tap).toHaveTextContent("Right ⌘");
+  for (const name of ["Right ⌥", "Off", "Right ⌘"]) {
+    await tap.click();
+    await screen.getByRole("option", { name }).click();
+    await expect.element(tap).toHaveTextContent(name);
+  }
+});

@@ -1,14 +1,22 @@
 import t3CodeIconUrl from "../../../../../assets/prod/t3-black-web-apple-touch-180.png";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { releaseChannelOf } from "@t3tools/shared/releaseResource";
 import { msg, T, useGT, useMessages } from "gt-react";
+import { CheckIcon, CopyIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import { BETTER_T3_BUILD, BETTER_T3_URL, T3_CODE_REPOSITORY_URL } from "../../branding";
+import {
+  BETTER_T3_BUILD,
+  BETTER_T3_URL,
+  RELEASE_CHANNEL,
+  T3_CODE_REPOSITORY_URL,
+} from "../../branding";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { installBetterT3Update, useBetterT3Update } from "../../state/betterT3Update";
 import { Switch } from "../ui/switch";
 import { useRunningAppVersion } from "../../state/desktopUpdate";
 import { BetterT3Mark } from "../BetterT3Mark";
+import { getDesktopUpdateReleaseUrl } from "../desktopUpdate.logic";
 import { T3Wordmark } from "../T3Wordmark";
 import { Button, InlineButton } from "../ui/button";
 import { KbdShortcut } from "../ui/kbd";
@@ -43,15 +51,21 @@ function CopyableVersion({
   value,
   label,
   kind = "version",
+  releaseUrl = null,
 }: {
   readonly value: string;
   readonly label: string;
   readonly kind?: keyof typeof COPY_TEXT;
+  /** Where the value leads. It then links there, and a button beside it copies. */
+  readonly releaseUrl?: string | null;
 }) {
+  const gt = useGT();
   const messages = useMessages();
   const text = COPY_TEXT[kind];
-  const { copyToClipboard } = useCopyToClipboard<void>({
+  const [copiedValue, setCopiedValue] = useState<string | null>(null);
+  const { copyToClipboard, isCopied: hasCopied } = useCopyToClipboard<string>({
     target: text.target,
+    onCopy: setCopiedValue,
     onError: (error) => {
       toastManager.add(
         stackedThreadToast({
@@ -62,14 +76,43 @@ function CopyableVersion({
       );
     },
   });
+  const isCopied = hasCopied && copiedValue === value;
+  if (releaseUrl) {
+    return (
+      <span className="inline-flex min-w-0 items-center gap-1">
+        <SharedTooltipTrigger
+          render={
+            <InlineButton
+              tone="muted"
+              aria-label={`${value}, ${gt`View release on GitHub`}`}
+              render={<a href={releaseUrl} target="_blank" rel="noreferrer noopener" />}
+            >
+              <code className="text-xs [overflow-wrap:anywhere]">{value}</code>
+            </InlineButton>
+          }
+          label={gt`View release on GitHub`}
+        />
+        <SharedTooltipTrigger
+          render={
+            <Button
+              size="icon-micro"
+              variant="ghost-muted"
+              className="shrink-0"
+              aria-label={isCopied ? gt`Copied` : label}
+              onClick={() => copyToClipboard(value, value)}
+            />
+          }
+          label={isCopied ? gt`Copied` : messages(text.tooltip)}
+        >
+          {isCopied ? <CheckIcon className="size-3" /> : <CopyIcon className="size-3" />}
+        </SharedTooltipTrigger>
+      </span>
+    );
+  }
   return (
     <SharedTooltipTrigger
       render={
-        <InlineButton
-          tone="muted"
-          aria-label={label}
-          onClick={() => copyToClipboard(value, undefined)}
-        >
+        <InlineButton tone="muted" aria-label={label} onClick={() => copyToClipboard(value, value)}>
           <code className="text-xs [overflow-wrap:anywhere]">{value}</code>
         </InlineButton>
       }
@@ -241,7 +284,7 @@ export function BetterT3Section() {
         title={gt`Standard interface`}
         description={
           <T>
-            <KbdShortcut>⇧⌘F</KbdShortcut> switches to the standard interface and back.
+            By default, <KbdShortcut>⇧⌘F</KbdShortcut> switches to the standard interface and back.
           </T>
         }
         control={
@@ -269,6 +312,14 @@ export function AboutApps({
 }) {
   const gt = useGT();
   const version = useRunningAppVersion();
+  // Dev and unversioned builds have no release, and preview releases stay drafts that 404 for users.
+  const releaseUrl =
+    RELEASE_CHANNEL === "dev" ||
+    RELEASE_CHANNEL === "preview" ||
+    releaseChannelOf(version) === "preview" ||
+    version === "0.0.0"
+      ? null
+      : getDesktopUpdateReleaseUrl(version);
   return (
     <div className="@container/about">
       <div className="grid gap-3 @min-[34rem]/about:grid-cols-2">
@@ -288,7 +339,11 @@ export function AboutApps({
               <span>
                 <T>Version</T>
               </span>
-              <CopyableVersion value={version} label={gt`Copy version ${{ version }}`} />
+              <CopyableVersion
+                value={version}
+                label={gt`Copy version ${{ version }}`}
+                releaseUrl={releaseUrl}
+              />
             </>
           }
           note={updateNote}

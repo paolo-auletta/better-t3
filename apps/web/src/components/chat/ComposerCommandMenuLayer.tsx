@@ -2,6 +2,8 @@ import { type ReactNode, use, useDeferredValue, useLayoutEffect, useState } from
 import { createPortal } from "react-dom";
 import { observeResize } from "~/lib/observeResize";
 import { usePortalContainer } from "../ui/portal-container";
+import { cn } from "~/lib/utils";
+import { composerSurfaceTokens } from "./ComposerSurface";
 import { HiddenThreadContext } from "./backgroundThread";
 
 type ComposerCommandMenuPosition = {
@@ -31,11 +33,12 @@ export function DeferredComposerCommandMenuLayer({
 
 export function ComposerCommandMenuLayer(props: {
   anchor: HTMLElement | null;
+  compact?: boolean;
   children: ReactNode;
   /** Keeps the 96px floor past the window top: the stash then loses its header, not its entries. */
   canOverflowTop?: boolean;
 }) {
-  const { anchor, canOverflowTop = false } = props;
+  const { anchor, compact, canOverflowTop = false } = props;
   const [position, setPosition] = useState<ComposerCommandMenuPosition | null>(null);
   const portalContainer = usePortalContainer();
   const hiddenThread = use(HiddenThreadContext);
@@ -73,7 +76,7 @@ export function ComposerCommandMenuLayer(props: {
         bottom: canOverflowTop ? bottom : Math.min(bottom, view.innerHeight - maxHeight),
         left: rect.left + drawerInset,
         maxHeight,
-        width,
+        width: compact ? Math.min(width, 312) : width,
       };
       setPosition((current) =>
         current && composerCommandMenuPositionsEqual(current, next) ? current : next,
@@ -95,14 +98,17 @@ export function ComposerCommandMenuLayer(props: {
       view.removeEventListener("resize", updatePosition);
       view.removeEventListener("scroll", updatePosition, true);
     };
-  }, [anchor, canOverflowTop]);
+  }, [anchor, canOverflowTop, compact]);
 
   if (!anchor || !position || hiddenThread) return null;
 
   return createPortal(
     // An open modal (such as a sheet at z-(--z-sheet)) marks the page aria-hidden; hide with it so z-50 can't paint over.
     <div
-      className="pointer-events-auto fixed z-50 flex flex-col aria-hidden:hidden"
+      className={cn(
+        "pointer-events-none fixed z-50 flex flex-col aria-hidden:hidden *:pointer-events-auto",
+        compact && composerSurfaceTokens,
+      )}
       data-composer-drawer-layer="true"
       style={{
         bottom: position.bottom,

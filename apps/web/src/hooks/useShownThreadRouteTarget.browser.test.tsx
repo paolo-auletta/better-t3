@@ -9,6 +9,10 @@ import {
 import { describe, expect, it } from "vite-plus/test";
 
 import { act, render } from "../../test/render";
+import {
+  getThreadBehindSettings,
+  startMainAppLocationTracking,
+} from "../components/sidebar/mainAppLocation";
 import { useShownThreadRouteTarget } from "./useShownThreadRouteTarget";
 
 function ShownThread() {
@@ -57,11 +61,14 @@ describe("useShownThreadRouteTarget", () => {
     await router.load();
     // The hook reads thread params and modal paths from real routes, which the default router lacks.
     await using screen = await render(<RouterProvider router={router} />, { router: false });
+    using _tracking = { [Symbol.dispose]: startMainAppLocationTracking(router) };
     const shown = screen.getByRole("status");
     await expect.element(shown).toHaveTextContent("thread-a");
 
     await act(() => router.navigate({ to: "/settings/general" }));
     await expect.element(shown).toHaveTextContent("thread-a");
+    // Services outside React must agree on which chat is mounted.
+    expect(getThreadBehindSettings()).toMatchObject({ threadRef: { threadId: "thread-a" } });
 
     // Usage is a full page, and does not keep the thread.
     await act(() => router.navigate({ to: "/usage" }));
@@ -75,5 +82,6 @@ describe("useShownThreadRouteTarget", () => {
 
     await act(() => router.navigate({ to: "/settings/general" }));
     await expect.element(shown).toHaveTextContent("none");
+    expect(getThreadBehindSettings()).toBeNull();
   });
 });

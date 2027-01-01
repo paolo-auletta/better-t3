@@ -488,3 +488,15 @@ export function createProviderWorkspaceSnapshotRefreshAtomFamily(input: {
   ): Atom.Atom<ProviderWorkspaceSnapshotRefreshState> =>
     family({ environmentId: target.environmentId, instanceId: target.instanceId, cwd: target.cwd });
 }
+
+/** A short history bounds storage and lets older favorites fall out of the list. */
+export function rankSlashSkills<T extends { id: string }>(
+  skills: readonly T[],
+  recent: readonly string[],
+) {
+  const scores = new Map<string, number>();
+  for (const [index, id] of recent.entries()) {
+    scores.set(id, (scores.get(id) ?? 0) + 1 / (1 + index / 8));
+  }
+  return [...skills].sort((a, b) => (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0));
+}

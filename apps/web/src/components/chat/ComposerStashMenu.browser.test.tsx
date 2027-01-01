@@ -120,6 +120,29 @@ it("restores the highlighted prompt on Enter from the stash badge while keeping 
   await expect.element(editor()).toHaveValue("second prompt");
 });
 
+it("filters stashed prompts without sending search edits to the composer or deleting a prompt", async () => {
+  await using _screen = await render(<Composer initialOpen={false} />);
+  await focus(editor().element());
+  await press("{Control>}s{/Control}");
+  await press("second");
+  await expect.element(stash().getByText("first prompt")).not.toBeInTheDocument();
+  await press("{Meta>}w{/Meta}{Meta>}{Backspace}{/Meta}{Escape}");
+  await expect.element(stash().getByText("second prompt")).toBeVisible();
+  await expect.element(editor()).toHaveValue("Unsent draft");
+  await press("second{Enter}");
+  await expect.element(editor()).toHaveValue("second prompt");
+});
+
+it("Command-W removes only the highlighted stash entry and moves to its neighbor", async () => {
+  await using _screen = await render(<Composer entryIds={["first", "second", "third"]} />);
+  await focus(editor().element());
+  await press("{ArrowDown}{Meta>}w{/Meta}");
+  await expect.element(stash().getByText("second prompt")).not.toBeInTheDocument();
+  await expect.element(editor()).toHaveValue("Unsent draft");
+  await press("{Enter}");
+  await expect.element(editor()).toHaveValue("third prompt");
+});
+
 it("ignores Shift and Alt on Mod+Backspace while plain Mod+Backspace deletes on from the highlighted row", async () => {
   await using _screen = await render(<Composer entryIds={["first", "second", "third"]} />);
   await focus(editor().element());

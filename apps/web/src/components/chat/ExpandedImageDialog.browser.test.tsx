@@ -351,6 +351,45 @@ describe("ExpandedImageDialog", () => {
       .toHaveAttribute("aria-pressed", "true");
   });
 
+  it("keeps the zoomed image in place when a drawing is cancelled", async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1800;
+    canvas.height = 2400;
+    const src = canvas.toDataURL("image/png");
+    const file = new File([await (await fetch(src)).blob()], "shot.png", { type: "image/png" });
+    await using screen = await render(
+      <ExpandedImageDialog
+        preview={{
+          images: [
+            {
+              src,
+              name: "shot.png",
+              edit: { file, name: "shot.png", mimeType: "image/png", save: vi.fn() },
+            },
+          ],
+          index: 0,
+        }}
+        onClose={vi.fn()}
+      />,
+      { router: false },
+    );
+    const image = screen.getByRole("region", { name: "shot.png, zoomable image" });
+    await expect.poll(() => image.element().clientWidth).toBeGreaterThan(100);
+    const viewport = image.element() as HTMLElement;
+    viewport.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => viewport.scrollWidth).toBeGreaterThan(viewport.clientWidth);
+    viewport.scrollTo(30, 20);
+    expect([viewport.scrollLeft, viewport.scrollTop]).toEqual([30, 20]);
+    await userEvent.click(screen.getByRole("button", { name: "Draw" }));
+    await expect
+      .element(screen.getByRole("application", { name: "Draw on shot.png" }))
+      .toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(screen.getByRole("button", { name: "Draw" })).toBeVisible();
+    expect([viewport.scrollLeft, viewport.scrollTop]).toEqual([30, 20]);
+  });
+
   it("picking a color swatch while typing a text label recolors the preview and saved image", async () => {
     const canvas = document.createElement("canvas");
     canvas.width = 400;
@@ -411,7 +450,16 @@ describe("ExpandedImageDialog", () => {
     const input = screen.getByRole("textbox", { name: "Text label" });
     await userEvent.type(input, "Bug");
     await userEvent.click(screen.getByRole("button", { name: "Color and size" }));
-    await userEvent.click(page.getByRole("button", { name: "Blue" }));
+    await userEvent.click(page.getByRole("radio", { name: "Green" }));
+    await userEvent.click(screen.getByRole("button", { name: "Color and size" }));
+    const green = page.getByRole("radio", { name: "Green" });
+    await expect.element(green).toHaveAttribute("aria-checked", "true");
+    (green.element() as HTMLElement).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    const blue = page.getByRole("radio", { name: "Blue" });
+    await expect.element(blue).toHaveFocus();
+    await expect.element(blue).toHaveAttribute("aria-checked", "true");
+    await userEvent.keyboard("{Enter}");
     await userEvent.type(input, " here");
     await userEvent.keyboard("{Enter}");
     await vi.waitFor(() => {

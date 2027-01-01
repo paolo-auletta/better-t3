@@ -56,6 +56,7 @@ import {
   PinOffIcon,
   SquarePenIcon,
   TerminalIcon,
+  ArchiveIcon,
   Undo2Icon,
   UnplugIcon,
   XIcon,
@@ -66,6 +67,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type FocusEvent as ReactFocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
@@ -512,6 +514,7 @@ function SidebarThreadTooltip({
 }
 
 function SnoozeMenuButton(props: {
+  prepare: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSnooze: (preset: Pick<SnoozePreset, "snoozedUntil">) => void;
@@ -523,39 +526,77 @@ function SnoozeMenuButton(props: {
   const { open, onOpenChange, onSnooze, timestampFormat, environmentId, onDismissWoke } = props;
   const gt = useGT();
   const messages = useMessages();
+  // Keep a native tab stop in every row. A reverse Tab or direct focus can
+  // land on the button before the row has ever been hovered or focused.
+  const transferFocus = useRef(false);
+  const ready = props.prepare || open;
+  // Attach only to the prepared trigger so cold rows need no layout effect.
+  const restoreFocus = (button: HTMLButtonElement | null) => {
+    if (!button || !transferFocus.current) return;
+    transferFocus.current = false;
+    const doc = button.ownerDocument;
+    if (!doc.activeElement || doc.activeElement === doc.body) {
+      button.focus({ preventScroll: true });
+    }
+  };
+  const button = (
+    <button
+      type="button"
+      ref={ready ? restoreFocus : undefined}
+      {...(!ready && {
+        "aria-haspopup": "menu" as const,
+        "aria-expanded": false,
+        onFocus: (event: ReactFocusEvent<HTMLButtonElement>) => {
+          const node = event.currentTarget;
+          transferFocus.current = node.ownerDocument.activeElement === node;
+        },
+        onBlur: () => {
+          transferFocus.current = false;
+        },
+        // A press can arrive before pointerover commits. Keep touch taps on
+        // the native button through click, without opening on a scroll gesture.
+        onPointerDown: (event: ReactPointerEvent) => {
+          if (event.pointerType === "touch" || event.button !== 0 || !event.isPrimary) return;
+          // Replacing this button can retarget the compatibility mousedown to the
+          // row, which dismisses the menu we just opened.
+          event.preventDefault();
+          event.stopPropagation();
+          onOpenChange(true);
+        },
+        onMouseDown: (event: ReactMouseEvent) => event.preventDefault(),
+      })}
+      aria-label={onDismissWoke ? gt`Woke from snooze` : gt`Snooze thread`}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (!ready) onOpenChange(true);
+      }}
+      onDoubleClick={(event) => event.stopPropagation()}
+      className={cn(
+        "inline-flex h-full cursor-pointer items-center gap-0.5 rounded-md bg-transparent px-1.5 text-xs",
+        onDismissWoke ? "text-info-foreground" : "text-muted-foreground hover:text-foreground",
+      )}
+    />
+  );
+  const trigger = (
+    <SharedTooltipTrigger
+      render={ready ? <MenuTrigger render={button} /> : button}
+      label={onDismissWoke ? gt`Woke from snooze` : <T>Snooze thread</T>}
+    >
+      {onDismissWoke ? (
+        <AlarmClockFilledIcon className="size-3" />
+      ) : (
+        <ClockIcon className="size-3" />
+      )}
+    </SharedTooltipTrigger>
+  );
+  if (!ready) return trigger;
   const presets = open
     ? // oxlint-disable-next-line react/purity -- Presets are resolved only while the menu is open, so each opening reads a fresh time.
       resolveSnoozePresets(new Date(), timestampFormat, environmentId, messages)
     : [];
   return (
     <Menu open={open} onOpenChange={onOpenChange}>
-      <SharedTooltipTrigger
-        render={
-          <MenuTrigger
-            render={
-              <button
-                type="button"
-                aria-label={onDismissWoke ? gt`Woke from snooze` : gt`Snooze thread`}
-                onClick={(event) => event.stopPropagation()}
-                onDoubleClick={(event) => event.stopPropagation()}
-                className={cn(
-                  "inline-flex h-full cursor-pointer items-center gap-0.5 rounded-md bg-transparent px-1.5 text-xs",
-                  onDismissWoke
-                    ? "text-info-foreground"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              />
-            }
-          />
-        }
-        label={onDismissWoke ? gt`Woke from snooze` : <T>Snooze thread</T>}
-      >
-        {onDismissWoke ? (
-          <AlarmClockFilledIcon className="size-3" />
-        ) : (
-          <ClockIcon className="size-3" />
-        )}
-      </SharedTooltipTrigger>
+      {trigger}
       <MenuPopup side="bottom" align="end">
         {onDismissWoke ? (
           <>
@@ -1030,6 +1071,7 @@ type SidebarThreadRowProps = {
     action: SidebarSweepAction,
     event: PointerEvent,
   ) => void;
+  onArchiveSettled?: ((threadRef: ScopedThreadRef) => void) | undefined;
   onUnsettle: (threadRef: ScopedThreadRef) => void;
   onSnooze: (threadRef: ScopedThreadRef, preset: Pick<SnoozePreset, "snoozedUntil">) => void;
   onUnsnooze: (threadRef: ScopedThreadRef) => void;
@@ -1282,6 +1324,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const handleKeyDown = (event: ReactKeyboardEvent) => {
     if (event.target !== event.currentTarget) return;
     if (
+      event.defaultPrevented ||
+      event.nativeEvent.isComposing ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.shiftKey
+    ) {
+      return;
+    }
+    if (
       event.key === "F2" &&
       !isRenaming &&
       readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope)
@@ -1347,6 +1399,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const handleSnoozePreset = (preset: Pick<SnoozePreset, "snoozedUntil">) => {
     onSnooze(threadRef, preset);
   };
+  // Defer each menu root until the first interaction with its row. Keep it
+  // mounted from then on so the menu owns the original press and key events.
+  const [snoozePrepared, setSnoozePrepared] = useState(false);
   const [snoozeMenuOpenRaw, setSnoozeMenuOpen] = useState(false);
   // If the turn isn't queued even at zero message age, no clock reading
   // could make it queued. Skip the clock reset and its extra render as the
@@ -1381,6 +1436,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // Closing here, not just masking, keeps the menu from reopening when the button returns.
   if (snoozeMenuOpenRaw && !showSnoozeButton) setSnoozeMenuOpen(false);
   const snoozeMenuOpen = snoozeMenuOpenRaw && showSnoozeButton;
+  const prepareSnooze =
+    showSnoozeButton && !snoozePrepared
+      ? (event: ReactPointerEvent | ReactFocusEvent) => {
+          if (!("pointerType" in event) || event.pointerType !== "touch") setSnoozePrepared(true);
+        }
+      : undefined;
+  const handleSnoozeOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) setSnoozePrepared(true);
+    setSnoozeMenuOpen(nextOpen);
+  };
   const hasStatusSlotControls = props.settlementSupported || showSnoozeButton || hasUnsentDraft;
   const jumpHintLabel = snoozeMenuOpen ? null : props.jumpLabel;
   const handlePrClick = (event: ReactMouseEvent<HTMLElement>, targetUrl?: string) => {
@@ -1509,7 +1574,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       className={cn(
         "min-w-0 text-start text-sm transition-opacity motion-reduce:transition-none",
         sidebarRowItemFlexClassName({ id: "title", form: null, key: "title" }, titleStretches),
-        shouldRecede ? "font-normal" : "font-medium",
+        // A wrapped title keeps one weight: a heavier selected one can take a second line.
+        shouldRecede || titleWraps ? "font-normal" : "font-medium",
         isRegeneratingTitle
           ? "relative truncate text-muted-foreground"
           : variant !== "slim"
@@ -2110,6 +2176,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 outline ? "ps-3" : inFolder && "ps-9",
               )}
               onClick={handleClick}
+              onFocusCapture={prepareSnooze}
+              onPointerOverCapture={prepareSnooze}
               onPointerEnter={intentPrefetch.onPointerEnter}
               onPointerLeave={intentPrefetch.onPointerLeave}
               onPointerDown={intentPrefetch.onPointerDown}
@@ -2176,7 +2244,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     // Snooze and Settle are wider than the time, so they take its place instead of
                     // covering the title. Hidden, it must not take their clicks.
                     hoverControlRenders &&
-                      ((variantAction === "settle" && showSnoozeButton) || outline) &&
+                      ((variantAction === "settle" && showSnoozeButton) ||
+                        variantAction === "unsettle" ||
+                        outline) &&
                       "group-any-hover/sidebar-row:pointer-events-none group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0",
                     // The open menu takes the row's hover, so it holds the label where hover put it.
                     snoozeMenuOpen && "pointer-events-none absolute right-0 opacity-0",
@@ -2216,28 +2286,44 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     <AlarmClockOffIcon className="mb-px size-3" />
                   </button>
                 ) : variantAction === "unsettle" ? (
-                  <SharedTooltipTrigger
-                    side="right"
-                    render={
-                      <button
-                        type="button"
-                        aria-label={gt`Un-settle thread`}
-                        onClick={handleUnsettleClick}
-                        onPointerDown={handleActionPointerDown}
-                        className={cn(
-                          "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                          controlsTakeRoom,
-                        )}
-                      />
-                    }
-                    label={
-                      <>
-                        <T>Un-settle thread</T>
-                      </>
-                    }
-                  >
-                    <Undo2Icon className="mb-px size-3.5" />
-                  </SharedTooltipTrigger>
+                  <span className="pointer-events-none absolute inset-y-0 right-0 -mr-1 flex opacity-0 transition-opacity group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:static group-any-hover/sidebar-row:opacity-100 focus-within:pointer-events-auto focus-within:static focus-within:opacity-100">
+                    {canOperateThread && props.onArchiveSettled ? (
+                      <SharedTooltipTrigger
+                        side="right"
+                        label={gt`Archive thread`}
+                        render={
+                          <button
+                            type="button"
+                            aria-label={gt`Archive thread`}
+                            onPointerDown={(event) => event.stopPropagation()}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              event.preventDefault();
+                              props.onArchiveSettled?.(threadRef);
+                            }}
+                            className="inline-flex cursor-pointer items-center rounded-md px-1.5 text-muted-foreground hover:text-foreground"
+                          />
+                        }
+                      >
+                        <ArchiveIcon className="size-3.5" />
+                      </SharedTooltipTrigger>
+                    ) : null}
+                    <SharedTooltipTrigger
+                      side="right"
+                      label={gt`Un-settle thread`}
+                      render={
+                        <button
+                          type="button"
+                          aria-label={gt`Un-settle thread`}
+                          onClick={handleUnsettleClick}
+                          onPointerDown={handleActionPointerDown}
+                          className="inline-flex cursor-pointer items-center rounded-md px-1.5 text-muted-foreground hover:text-foreground"
+                        />
+                      }
+                    >
+                      <Undo2Icon className="size-3.5" />
+                    </SharedTooltipTrigger>
+                  </span>
                 ) : (
                   <span
                     className={cn(
@@ -2250,8 +2336,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   >
                     {showSnoozeButton ? (
                       <SnoozeMenuButton
+                        prepare={snoozePrepared}
                         open={snoozeMenuOpen}
-                        onOpenChange={setSnoozeMenuOpen}
+                        onOpenChange={handleSnoozeOpenChange}
                         onSnooze={handleSnoozePreset}
                         timestampFormat={props.timestampFormat}
                         environmentId={thread.environmentId}
@@ -2357,6 +2444,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             aria-busy={isRegeneratingTitle || undefined}
             className={rowSurfaceClassName}
             onClick={handleClick}
+            onFocusCapture={prepareSnooze}
+            onPointerOverCapture={prepareSnooze}
             onPointerEnter={intentPrefetch.onPointerEnter}
             onPointerLeave={intentPrefetch.onPointerLeave}
             onPointerDown={intentPrefetch.onPointerDown}
@@ -2463,8 +2552,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     ) : null}
                     {showSnoozeButton ? (
                       <SnoozeMenuButton
+                        prepare={snoozePrepared}
                         open={snoozeMenuOpen}
-                        onOpenChange={setSnoozeMenuOpen}
+                        onOpenChange={handleSnoozeOpenChange}
                         onSnooze={handleSnoozePreset}
                         timestampFormat={props.timestampFormat}
                         environmentId={thread.environmentId}

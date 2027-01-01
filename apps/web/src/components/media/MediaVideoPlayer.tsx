@@ -1,5 +1,6 @@
 import { MarkupEntryButton } from "../annotation/MarkupEntryButton";
 import { createPortal } from "react-dom";
+import { parseUrl } from "@t3tools/shared/url";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PlayIcon, RotateCwIcon } from "lucide-react";
@@ -75,6 +76,7 @@ export function MediaVideoPlayer({
     revision: string | null;
   } | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [noCorsSrc, setNoCorsSrc] = useState<string | null>(null);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -86,9 +88,13 @@ export function MediaVideoPlayer({
   } | null>(null);
   const [readyVideo, setReadyVideo] = useState<HTMLVideoElement | null>(null);
   const [captureError, setCaptureError] = useState(false);
-  const [corsAttempt, setCorsAttempt] = useState(true);
   const src = playbackSource?.src ?? latestSrc;
   const sourceRevision = playbackSource === null ? revision : playbackSource.revision;
+  const requestCors =
+    src !== noCorsSrc &&
+    src !== null &&
+    /^https?:/i.test(src) &&
+    parseUrl(src)?.origin !== window.location.origin;
   const failed = src !== null ? failedSrc === src : sourceFailed;
   const preloaded = preloadedSrc === src || typeof IntersectionObserver === "undefined";
 
@@ -97,7 +103,6 @@ export function MediaVideoPlayer({
     setCaptureSource(src);
     setReadyVideo(null);
     setCaptureError(false);
-    setCorsAttempt(true);
     setAnnotationCapture(null);
   }
 
@@ -247,7 +252,7 @@ export function MediaVideoPlayer({
     src !== null &&
     !failed &&
     !playing &&
-    corsAttempt &&
+    src !== noCorsSrc &&
     readyVideo ? (
       <MarkupEntryButton
         size={actionsTarget ? "icon" : "icon-sm-pill"}
@@ -316,14 +321,14 @@ export function MediaVideoPlayer({
         </span>
       ) : src !== null && !failed ? (
         <video
-          key={loadAttempt}
+          key={`${loadAttempt}:${requestCors}`}
           ref={attachVideo}
+          crossOrigin={requestCors ? "anonymous" : undefined}
           src={src}
           aria-label={label || gt`Video preview`}
           aria-hidden={onOpen ? true : undefined}
           autoPlay={onOpen ? false : autoPlay}
           controls={!onOpen}
-          crossOrigin={annotationDestination && corsAttempt ? "anonymous" : undefined}
           muted={onOpen ? true : undefined}
           playsInline
           preload={preload === "metadata" || preloaded ? "metadata" : "none"}
@@ -350,10 +355,10 @@ export function MediaVideoPlayer({
           onPause={() => setPlaying(false)}
           onEnded={() => setPlaying(false)}
           onError={() => {
-            if (annotationDestination && corsAttempt) {
+            // External hosts can allow playback without allowing canvas access.
+            if (requestCors && !actionsSource?.asset) {
               setReadyVideo(null);
-              setCorsAttempt(false);
-              setLoadAttempt((current) => current + 1);
+              setNoCorsSrc(src);
               return;
             }
             setPlaying(false);

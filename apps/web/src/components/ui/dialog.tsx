@@ -62,6 +62,19 @@ function renderRetainedPopup(props: ComponentProps<"div">, state: { open: boolea
   );
 }
 
+function ignoreHeldEscape(
+  onOpenChange: DialogPrimitive.Root.Props["onOpenChange"],
+): NonNullable<DialogPrimitive.Root.Props["onOpenChange"]> {
+  return (open, details) => {
+    // A nested popup may have closed on the first keydown of this same press.
+    if (!open && details.reason === "escape-key" && details.event.repeat) {
+      details.cancel();
+      return;
+    }
+    onOpenChange?.(open, details);
+  };
+}
+
 function Dialog<Payload>(props: DialogPrimitive.Root.Props<Payload>) {
   const actionsRef = usePopupActionsRef(props.actionsRef);
   const portalContainer = usePortalContainer();
@@ -83,7 +96,11 @@ function Dialog<Payload>(props: DialogPrimitive.Root.Props<Payload>) {
     <ControlledOpenContext value={props.open}>
       <DialogOpenerContext value={opener}>
         <PopupActionsProvider value={actionsRef}>
-          <DialogPrimitive.Root {...props} actionsRef={actionsRef} />
+          <DialogPrimitive.Root
+            {...props}
+            actionsRef={actionsRef}
+            onOpenChange={ignoreHeldEscape(props.onOpenChange)}
+          />
         </PopupActionsProvider>
       </DialogOpenerContext>
     </ControlledOpenContext>
@@ -211,13 +228,12 @@ function DialogPopup({
   const nativeTitlebarHeight = useNativeTitlebarHeight();
   return (
     <DialogPortal>
-      {/* Media opens from inside other overlays (a composer chip, a popover), so it sits above them. */}
-      <DialogBackdrop className={variant === "media" ? "z-[60]" : undefined} variant={variant} />
+      <DialogBackdrop variant={variant} />
       <DialogViewport
         className={cn(
           bottomStickOnMobile && DIALOG_VIEWPORT_MOBILE_SHEET_CLASS,
           variant === "media" &&
-            "z-[60] grid-rows-1 place-items-center px-4 max-[8rem]:px-0 pb-6 pt-[calc(var(--media-dialog-titlebar-height,0px)+1.5rem)] [-webkit-app-region:no-drag]",
+            "grid-rows-1 place-items-center px-4 max-[8rem]:px-0 pb-6 pt-[calc(var(--media-dialog-titlebar-height,0px)+1.5rem)] [-webkit-app-region:no-drag]",
           variant === "media" &&
             mediaControlsPlacement === "inside" &&
             "pt-[min(calc(var(--media-dialog-titlebar-height,0px)+1.5rem),50dvh)]",
@@ -324,6 +340,7 @@ function DialogPanel({
 
 export {
   ControlledOpenContext,
+  ignoreHeldEscape,
   renderRetainedPopup,
   Dialog,
   DialogTrigger,

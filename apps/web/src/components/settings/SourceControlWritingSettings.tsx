@@ -1,9 +1,14 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { BetaBadge } from "./SettingsFields";
+import {
+  CUSTOM_WRITING_PLACEHOLDER,
+  REVIEW_GUIDE_INSTRUCTIONS_PLACEHOLDER,
+  SOURCE_CONTROL_WRITING_STYLES,
+  uniformWritingStyle,
+} from "@t3tools/client-runtime/source-control-writing";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { isProviderCheckoutInvestigationCapable } from "@t3tools/contracts/server";
 import {
-  type ServerSettings,
   type SourceControlWritingStyleMode,
   DEFAULT_UNIFIED_SETTINGS,
 } from "@t3tools/contracts/settings";
@@ -45,27 +50,13 @@ import { InstructionsRow } from "./InstructionsRow";
 import { SettingsScopePicker } from "./SettingsScopeSentence";
 import { useSearchableSetting, useSettingsSubsection } from "./settingsSearch";
 
-const MODE_OPTIONS: Record<SourceControlWritingStyleMode, { label: string; description: string }> =
-  {
-    repo_conventions: {
-      label: msg("Repository style"),
-      description: msg(
-        "Commit messages and pull request titles and descriptions match each project's history.",
-      ),
-    },
-    conventional_commits: {
-      label: msg("Conventional Commits"),
-      description: msg(
-        "Conventional Commit prefixes, with short pull request titles and descriptions.",
-      ),
-    },
-    custom: {
-      label: msg("Custom instructions"),
-      description: msg(
-        "Your instructions shape commit messages and pull request titles and descriptions.",
-      ),
-    },
-  };
+const MODE_OPTIONS: typeof SOURCE_CONTROL_WRITING_STYLES = {
+  ...SOURCE_CONTROL_WRITING_STYLES,
+  repo_conventions: {
+    ...SOURCE_CONTROL_WRITING_STYLES.repo_conventions,
+    label: msg("Repository style"),
+  },
+};
 
 /** The model that writes commit and pull request text, and the agents it can come from. */
 function useWriterModel() {
@@ -130,20 +121,10 @@ export function SourceControlWritingSettingsSection() {
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const { targets } = useSettingsScope();
-  const styleFieldMixed = (field: keyof ServerSettings["sourceControlWritingStyle"]) => {
-    const first = targets[0];
-    return (
-      first !== undefined &&
-      targets.some(
-        (candidate) =>
-          candidate.settings.sourceControlWritingStyle[field] !==
-          first.settings.sourceControlWritingStyle[field],
-      )
-    );
-  };
-  const modeMixed = styleFieldMixed("mode");
-  const instructionsMixed = styleFieldMixed("customInstructions");
-  const templatesMixed = styleFieldMixed("followChangeRequestTemplates");
+  const uniformStyle = uniformWritingStyle(targets);
+  const modeMixed = targets.length > 0 && uniformStyle.mode === null;
+  const instructionsMixed = targets.length > 0 && uniformStyle.customInstructions === null;
+  const templatesMixed = targets.length > 0 && uniformStyle.followChangeRequestTemplates === null;
   const style = settings.sourceControlWritingStyle;
   const defaults = DEFAULT_UNIFIED_SETTINGS.sourceControlWritingStyle;
 
@@ -228,7 +209,7 @@ export function SourceControlWritingSettingsSection() {
           description={gt`For commit messages and pull request titles and descriptions.`}
           value={style.customInstructions}
           mixed={instructionsMixed}
-          placeholder={gt`Keep commit subjects under 60 characters. Keep pull request descriptions short and plain.`}
+          placeholder={messages(CUSTOM_WRITING_PLACEHOLDER)}
           resetLabel={gt`Reset commit and pull request instructions to default`}
           toPatch={(customInstructions) => ({ sourceControlWritingStyle: { customInstructions } })}
         />
@@ -370,6 +351,7 @@ export function SourceControlWriterModelRow() {
                       mixedWriterModel ? null : activeSelection,
                       instanceId,
                       model,
+                      writerEntries,
                     ),
                   });
                 }}
@@ -440,6 +422,7 @@ export function SourceControlWriterModelRow() {
 export function ReviewGuideSettings() {
   const subsection = useSettingsSubsection();
   const setting = useSearchableSetting();
+  const messages = useMessages();
   const gt = useGT();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
@@ -526,7 +509,7 @@ export function ReviewGuideSettings() {
             serverScoped
             settingKeys={["reviewGuideModelSelection"]}
             {...setting("review-guide-model")}
-            description={gt`Off uses the commit and pull request model, or Codex or Claude if that one is a text generator.`}
+            description={gt`Off uses the commit and pull request model, or Codex, Claude or Grok Build if that one is a text generator.`}
             control={
               !hasServerTargets ? (
                 <span className="text-sm text-muted-foreground">
@@ -635,7 +618,7 @@ export function ReviewGuideSettings() {
             description={gt`What to show first, dwell on, or skip.`}
             value={settings.reviewGuideInstructions}
             mixed={mixedReviewGuideInstructions}
-            placeholder={gt`Show service interfaces before implementations. Skip test files unless they change behavior. Keep summaries to two sentences.`}
+            placeholder={messages(REVIEW_GUIDE_INSTRUCTIONS_PLACEHOLDER)}
             resetLabel={gt`Reset review guide instructions to default`}
             toPatch={(reviewGuideInstructions) => ({ reviewGuideInstructions })}
           />

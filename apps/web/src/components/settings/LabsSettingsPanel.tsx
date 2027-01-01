@@ -1,7 +1,3 @@
-import {
-  DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT,
-  MAX_WORKFLOW_SKIPPED_RUNS_KEPT,
-} from "@t3tools/contracts/settings";
 import { FlaskConicalIcon } from "lucide-react";
 import { T, useGT } from "gt-react";
 
@@ -15,25 +11,14 @@ import { isMacPlatform } from "~/lib/utils";
 import { hasDesktopNotifications, hasNotificationSound } from "~/threadNotifications";
 import { threadPopoutsSupported } from "~/threadPopoutStore";
 import { Button } from "../ui/button";
-import { NumberField, NumberFieldGroup, NumberFieldInput } from "../ui/number-field";
 import { Switch } from "../ui/switch";
-import { commitNumberFieldOnEnter } from "./commitNumberFieldOnEnter";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { DeviceSwitchRow } from "./SettingsFields";
 import { SettingsNote } from "./SettingsNote";
-import {
-  SettingResetButton,
-  SettingsPageContainer,
-  SettingsRow,
-  SettingsSection,
-} from "./settingsLayout";
+import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSearchableSetting, useSettingsSubsection } from "./settingsSearch";
 import { useNotificationMode } from "./useNotificationMode";
-import {
-  useScopedSettings,
-  useScopedSettingsMixed,
-  useUpdateScopedSettings,
-} from "./useScopedSettings";
+import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 
 export function LabsSettingsPanel() {
   const subsection = useSettingsSubsection();
@@ -42,11 +27,12 @@ export function LabsSettingsPanel() {
       <SettingsSection {...subsection("beta")} hideTitle>
         <BroadcastModeRow />
         {threadPopoutsSupported ? <ThreadPopoutWindowsRow /> : null}
-        <FoldBackgroundUpdatesRow />
         <WorkflowsRow />
-        <WorkflowSkippedRunsRow />
         <BackgroundCompactionRow />
         {isElectron && !isMacPlatform(navigator.platform) ? <KeepRunningInTrayRow /> : null}
+      </SettingsSection>
+      <SettingsSection {...subsection("really-early")}>
+        <FoldBackgroundUpdatesRow />
       </SettingsSection>
     </SettingsPageContainer>
   );
@@ -98,8 +84,8 @@ function KeepRunningInTrayRow() {
       devicePreference
       description={
         navigator.platform.toLowerCase().includes("linux")
-          ? gt`Closing the window keeps T3 Code running in the system tray, so agents and remote connections keep working. Open or quit it from the tray icon. If your desktop has no system tray, closing the window quits T3 Code.`
-          : gt`Closing the window keeps T3 Code running in the system tray, so agents and remote connections keep working. Open or quit it from the tray icon.`
+          ? gt`Keep T3 Code in the system tray when closed. Quits normally if no tray exists.`
+          : gt`Keep T3 Code in the system tray when closed so agents stay active.`
       }
       status={permissionMessage}
       control={
@@ -148,7 +134,7 @@ function FoldBackgroundUpdatesRow() {
     <SettingsRow
       {...searchableSetting("fold-background-updates")}
       devicePreference
-      description={gt`Fold short subagent and pull request updates once a newer reply replaces them. Expand the work duration to see them again.`}
+      description={gt`Collapse short subagent and PR updates once a newer reply arrives.`}
       control={
         <Switch
           checked={settings.foldBackgroundUpdates}
@@ -179,59 +165,6 @@ function WorkflowsRow() {
           onCheckedChange={(checked) => updateSettings({ workflowsEnabled: Boolean(checked) })}
           aria-label={gt`Workflows`}
         />
-      }
-    />
-  );
-}
-
-const NO_GROUPING: Intl.NumberFormatOptions = { useGrouping: false };
-
-function WorkflowSkippedRunsRow() {
-  const searchableSetting = useSearchableSetting();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const mixed = useScopedSettingsMixed(["workflowSkippedRunsKept"]);
-  const gt = useGT();
-  if (!settings.workflowsEnabled) return null;
-  const kept = settings.workflowSkippedRunsKept;
-  return (
-    <SettingsRow
-      serverScoped
-      {...searchableSetting("workflow-skipped-runs")}
-      settingKeys={["workflowSkippedRunsKept"]}
-      description={gt`How many each workflow keeps in its history. Runs that did something always stay.`}
-      resetAction={
-        mixed || kept !== DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT ? (
-          <SettingResetButton
-            ariaLabel={gt`Reset skipped runs kept to default`}
-            onClick={() =>
-              updateSettings({ workflowSkippedRunsKept: DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT })
-            }
-          />
-        ) : null
-      }
-      control={
-        <div className="w-24">
-          <NumberField
-            value={mixed ? null : kept}
-            min={0}
-            max={MAX_WORKFLOW_SKIPPED_RUNS_KEPT}
-            format={NO_GROUPING}
-            size="sm"
-            onValueCommitted={(value) => {
-              if (value === null || !Number.isInteger(value) || (!mixed && value === kept)) return;
-              updateSettings({ workflowSkippedRunsKept: value });
-            }}
-          >
-            <NumberFieldGroup>
-              <NumberFieldInput
-                aria-label={gt`Skipped runs kept`}
-                placeholder={mixed ? gt`Mixed` : undefined}
-                onKeyDown={commitNumberFieldOnEnter}
-              />
-            </NumberFieldGroup>
-          </NumberField>
-        </div>
       }
     />
   );

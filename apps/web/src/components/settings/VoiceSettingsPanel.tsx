@@ -579,7 +579,7 @@ function CleanupModelRow() {
                   settingLabel={gt`Cleanup model`}
                   getModelDisabledReason={modelDisabledReason}
                   onInstanceModelChange={(instanceId, model) =>
-                    setModel(pickModelSelection(selection, instanceId, model))
+                    setModel(pickModelSelection(selection, instanceId, model, instanceEntries))
                   }
                 />
                 <TraitsPicker
@@ -1320,17 +1320,20 @@ function TranscriptionTest(props: {
                   size="icon-xs"
                   variant="ghost-muted"
                   aria-label={gt`Test model`}
-                  disabled={!speech.available || !idle}
+                  disabled={!speech.available || speech.destinationDisconnected || !idle}
                   onPointerEnter={speech.prewarm}
                   onFocus={speech.prewarm}
                   onClick={() => {
+                    // Dictation appends to the draft and reads it before the next render.
+                    draftRef.current = "";
+                    setTranscript(null);
                     setShowTranscript(true);
                     void speech.start();
                   }}
                 />
               }
               label={
-                speech.available
+                speech.available && !speech.destinationDisconnected
                   ? gt`Test model`
                   : speech.status?.supported === false
                     ? speech.status.reason
@@ -1577,7 +1580,7 @@ export function VoiceSettingsPanel() {
     <SettingsPageContainer
       searchTargetFallbacks={{
         "speech-language":
-          model || destination.cloudProvider || destination.device
+          catalog.loading || model || destination.cloudProvider || destination.device
             ? undefined
             : "voice-transcription-destination",
         "speech-translate-to-english":
@@ -1585,13 +1588,16 @@ export function VoiceSettingsPanel() {
             ? undefined
             : "voice-transcription-destination",
         "speech-models": prepared && modelStatus ? undefined : "voice-transcription-destination",
-        "speech-hardware": prepared && model ? undefined : "voice-transcription-destination",
-        "speech-streaming": prepared && model ? undefined : "voice-transcription-destination",
+        "speech-hardware":
+          prepared && (catalog.loading || model) ? undefined : "voice-transcription-destination",
+        "speech-streaming":
+          prepared && (catalog.loading || model) ? undefined : "voice-transcription-destination",
         "transcription-test": !prepared
           ? "voice-transcription-destination"
           : !model || model.state === "missing-model"
             ? "speech-models"
             : undefined,
+        "speech-cleanup-instructions": cleanupEnabled ? undefined : "speech-post-processing",
         "speech-post-processing-model":
           cleanupEnabled && settingsScope ? undefined : "speech-post-processing",
         "speech-correction-word": cleanupEnabled ? undefined : "speech-post-processing",
@@ -2005,6 +2011,7 @@ export function VoiceSettingsPanel() {
         {cleanupEnabled ? (
           <>
             <SettingsRow
+              {...setting("speech-cleanup-instructions")}
               title={gt`Instructions`}
               devicePreference
               description={

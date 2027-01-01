@@ -19,7 +19,7 @@ type UndoResult =
   | AtomCommandResult<unknown, unknown>
   | { readonly _tag: "Refused"; readonly message: string };
 
-type UndoOptions = {
+export type ThreadUndoOptions = {
   action: "Settled" | "Snoozed" | "Unpinned" | "Archived" | "Discarded";
   undo: () => Promise<UndoResult>;
   failureTitle: string;
@@ -28,7 +28,7 @@ type UndoOptions = {
 };
 
 type UndoNotice = {
-  action: UndoOptions["action"];
+  action: ThreadUndoOptions["action"];
   count: number;
   undo: () => Promise<void>;
 };
@@ -76,7 +76,7 @@ const SUMMARY = {
         other: part`${{ count }} drafts`,
       },
     )}`,
-} satisfies Record<UndoOptions["action"], (values: { count: number }) => string | Msg>;
+} satisfies Record<ThreadUndoOptions["action"], (values: { count: number }) => string | Msg>;
 
 const UNDONE = {
   Settled: ({ count }: { count: number }) =>
@@ -119,7 +119,7 @@ const UNDONE = {
         other: part`${{ count }} drafts`,
       },
     )}`,
-} satisfies Record<UndoOptions["action"], (values: { count: number }) => string | Msg>;
+} satisfies Record<ThreadUndoOptions["action"], (values: { count: number }) => string | Msg>;
 
 function threadUndoNoticeSummary(
   notice: Pick<UndoNotice, "action" | "count">,
@@ -159,7 +159,7 @@ function setNotice(notice: UndoNotice | null) {
   });
 }
 
-let liveUndos: UndoOptions[] = [];
+let liveUndos: ThreadUndoOptions[] = [];
 let expiry: ReturnType<typeof setTimeout> | undefined;
 // A new notice owns mod+z even inside a text field, until the user presses
 // another key or edits text. After that, mod+z is the field's own undo again.
@@ -188,7 +188,7 @@ function refreshNotice() {
     setNotice(null);
     return;
   }
-  const group: UndoOptions[] = [];
+  const group: ThreadUndoOptions[] = [];
   for (let index = liveUndos.length - 1; index >= 0; index--) {
     const entry = liveUndos[index]!;
     if (entry.action !== latest.action) break;
@@ -204,7 +204,7 @@ function refreshNotice() {
       liveUndos = liveUndos.filter((entry) => !group.includes(entry));
       refreshNotice();
       let undone = 0;
-      const refused: UndoOptions[] = [];
+      const refused: ThreadUndoOptions[] = [];
       await Promise.all(
         current.map(async (entry) => {
           const { undo, failureTitle, claim } = entry;
@@ -241,7 +241,7 @@ function refreshNotice() {
         }),
       );
       if (refused.length > 0) {
-        const stillCurrent: UndoOptions[] = [];
+        const stillCurrent: ThreadUndoOptions[] = [];
         for (const entry of refused) {
           if (entry.claim.isCurrent()) {
             stillCurrent.push(entry);
@@ -284,9 +284,14 @@ export function releaseThreadUndoShortcut() {
 }
 
 /** Shows one compact confirmation for the currently undoable thread actions. */
-export function showThreadUndoNotice(options: UndoOptions) {
-  if (!options.claim.isCurrent()) return;
-  liveUndos.push(options);
+export function showThreadUndoNotice(options: ThreadUndoOptions) {
+  showThreadUndoGroup([options]);
+}
+
+export function showThreadUndoGroup(options: readonly ThreadUndoOptions[]) {
+  const valid = options.filter((entry) => entry.claim.isCurrent());
+  if (!valid.length) return;
+  liveUndos.push(...valid);
   shortcutClaimed = true;
   refreshNotice();
   scheduleExpiry();

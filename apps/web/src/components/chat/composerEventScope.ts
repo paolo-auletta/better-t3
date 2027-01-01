@@ -1,6 +1,17 @@
 import { useComposerHandleContext } from "../../composerHandleContext";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useOwnerWindow } from "../../lib/ownerWindow";
+import { surfaceShortcutKey } from "../../lib/surfaceShortcutKey";
+
+export function isStashCloseKey(event: KeyboardEvent) {
+  return (
+    event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.shiftKey &&
+    surfaceShortcutKey(event) === "w"
+  );
+}
 
 const COMPOSER_FLOATING_LAYER_SELECTOR = [
   '[data-composer-drawer-layer="true"]',

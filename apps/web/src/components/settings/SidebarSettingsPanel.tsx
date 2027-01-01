@@ -109,7 +109,6 @@ export function SidebarSettingsPanel() {
         <DeviceSwitchRow
           id="boring-sidebar"
           settingKey="boringSidebarEnabled"
-          badge={<BetaBadge />}
           description={gt`Threads sit in project folders. Pinned threads stay on top, snoozed and settled ones below.`}
         />
         {settings.boringSidebarEnabled ? (
@@ -123,7 +122,6 @@ export function SidebarSettingsPanel() {
             <DeviceSwitchRow
               id="boring-sidebar-multiline"
               settingKey="boringSidebarMultilineRows"
-              badge={<BetaBadge />}
               description={gt`The title, then the items you put on the thread rows above.`}
             />
           </>

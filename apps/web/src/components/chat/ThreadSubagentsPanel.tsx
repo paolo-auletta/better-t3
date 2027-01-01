@@ -62,7 +62,6 @@ import {
   useQuietThreadProjection,
   useQuietThreadShell,
   useReopenedRemoteTasks,
-  useServerConfigs,
 } from "~/state/entities";
 import {
   useEnvironmentConnected,
@@ -72,7 +71,7 @@ import { useLinkedThreadOpener } from "~/state/linkedThreadView";
 import { orchestrationEnvironment } from "~/state/orchestration";
 import { useEnvironmentQuery } from "~/state/query";
 import { useEnvironmentScope } from "~/state/session";
-import { threadEnvironment, threadFamilies } from "~/state/threads";
+import { environmentThreadShells, threadEnvironment, threadFamilies } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { buildThreadRouteParams } from "~/threadRoutes";
 
@@ -903,17 +902,6 @@ function SubagentRowItem(props: {
 }
 
 export function ThreadSubagentsPanel({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
-  const configs = useServerConfigs();
-  if (configs.get(threadRef.environmentId) === undefined) return null;
-  return (
-    <EnabledThreadSubagentsPanel
-      key={`${threadRef.environmentId}:${threadRef.threadId}`}
-      threadRef={threadRef}
-    />
-  );
-}
-
-function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
   const gt = useGT();
   const m = useMessages();
   const navigate = useNavigate();
@@ -953,7 +941,7 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
     shells: descendantShells,
     reopenedRemoteTaskIds: reopenedRemoteTasks,
     isThreadHidden: (targetId) => hiddenKeys.has(threadKey({ environmentId, threadId: targetId })),
-    childShellsComplete: familyReadState === "settled",
+    excludedChildIds: useAtomValue(environmentThreadShells.excludedSubagentIdsAtom(threadRef)),
     resolve: m,
   });
 
@@ -1009,6 +997,7 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
     }
   };
 
+  if (hiddenKeys.has(threadKey(threadRef))) return null;
   if (overview.rows.length === 0) {
     const loadingEmpty =
       familyReadState === "pending" ||

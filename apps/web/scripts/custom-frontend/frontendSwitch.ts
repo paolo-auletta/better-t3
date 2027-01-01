@@ -1,9 +1,9 @@
 // oxlint-disable effecttsgo/node-builtin-import -- A plain Node CLI and service module for the user's machine, outside the Effect runtime.
 /**
- * Swaps the folder the app loads, which reloads its window: ⇧⌘F switches between this fork and the
- * app's bundled client.
+ * Switching swaps the folder T3 Code loads, which reloads its window.
  * CLI: status | toggle | custom | standard | install-custom <dir> | refresh-standard
- * With downloaded builds also: update | auto-update on|off
+ * shortcut [ctrl+shift+b|off|default]
+ * With downloaded builds also: update | auto-update on|off | check-interval [minutes|default]
  */
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -205,15 +205,57 @@ function extractAsarDirectory(archive: string, directory: string, destination: s
 
 const SWITCHER_MARK = "data-t3-frontend-switcher";
 
-/**
- * A tiny inline script: no UI until you press a shortcut, then a short badge after the reload. It
- * listens on capture, so the app's own ⇧⌘F doesn't run. ⌃⌥⌘F still works.
- */
+const SHORTCUT_FILE = NodePath.join(STATE_DIR, "shortcut");
+const DEFAULT_SHORTCUTS = ["cmd+shift+f", "cmd+ctrl+alt+f"];
+
+function parseShortcut(value: string) {
+  const parts = value.toLowerCase().split("+");
+  const key = parts.pop() ?? "";
+  const modifiers = ["cmd", "ctrl", "alt", "shift"];
+  if (
+    !/^[a-z0-9]$/.test(key) ||
+    !parts.some((part) => part === "cmd" || part === "ctrl" || part === "alt") ||
+    !parts.every((part) => modifiers.includes(part)) ||
+    new Set(parts).size !== parts.length
+  ) {
+    throw new Error(
+      "Usage: shortcut [ctrl+shift+b|off|default]. Use cmd, ctrl, alt or shift with a letter or digit and at least one of cmd, ctrl or alt.",
+    );
+  }
+  const code = /[0-9]/.test(key) ? "Digit" + key : "Key" + key.toUpperCase();
+  return {
+    code,
+    metaKey: parts.includes("cmd"),
+    ctrlKey: parts.includes("ctrl"),
+    altKey: parts.includes("alt"),
+    shiftKey: parts.includes("shift"),
+  };
+}
+
+function shortcuts() {
+  if (!NodeFS.existsSync(SHORTCUT_FILE)) return DEFAULT_SHORTCUTS;
+  const value = NodeFS.readFileSync(SHORTCUT_FILE, "utf8").trim();
+  return value === "off" ? [] : [value];
+}
+
+function configureShortcut(value: string) {
+  if (value === "default") NodeFS.rmSync(SHORTCUT_FILE, { force: true });
+  else {
+    if (value !== "off") parseShortcut(value);
+    NodeFS.writeFileSync(SHORTCUT_FILE, value + "\n");
+  }
+  // An update can leave the other frontend cached for the lifetime of the app version.
+  for (const mode of MODES) {
+    const directory = locationOf(mode);
+    if (NodeFS.existsSync(NodePath.join(directory, "index.html"))) injectSwitcher(directory, mode);
+  }
+}
+
 function switcherScript(mode: FrontendMode): string {
   const url = `http://127.0.0.1:${SERVICE_PORT}/frontend/toggle`;
   return `<script ${SWITCHER_MARK}>(()=>{const k="t3-frontend-switched";
-let busy=false;
-addEventListener("keydown",e=>{if(e.code!=="KeyF"||!e.metaKey||!(e.shiftKey?!e.ctrlKey&&!e.altKey:e.ctrlKey&&e.altKey))return;e.preventDefault();e.stopImmediatePropagation();
+const keys=${JSON.stringify(shortcuts().map(parseShortcut))};let busy=false;
+addEventListener("keydown",e=>{if(!keys.some(s=>s.code===e.code&&s.metaKey===e.metaKey&&s.ctrlKey===e.ctrlKey&&s.altKey===e.altKey&&s.shiftKey===e.shiftKey))return;e.preventDefault();e.stopImmediatePropagation();
 if(busy||e.repeat)return;busy=true;fetch(${JSON.stringify(url)},{method:"POST"}).then(async r=>{if(!r.ok)throw Error((await r.json().catch(()=>({}))).error);try{sessionStorage.setItem(k,"1")}catch{}}).catch(x=>alert("Couldn't switch frontends: "+(x instanceof TypeError||!x.message?"the T3 Code custom frontend service isn't running.":x.message))).finally(()=>{busy=false})},true);
 let shown=false;try{shown=sessionStorage.getItem(k)==="1";sessionStorage.removeItem(k)}catch{}
 if(!shown)return;const b=document.createElement("div");b.textContent=${JSON.stringify(BADGES[mode])};
@@ -224,11 +266,14 @@ const add=()=>{document.body.append(b);setTimeout(()=>{b.style.opacity="0";setTi
 function injectSwitcher(directory: string, mode: FrontendMode) {
   const index = NodePath.join(directory, "index.html");
   const html = NodeFS.readFileSync(index, "utf8");
-  if (html.includes(SWITCHER_MARK)) return;
-  NodeFS.writeFileSync(
-    index,
-    html.replace("</head>", () => `${switcherScript(mode)}</head>`),
-  );
+  const script = switcherScript(mode);
+  const updated = html.includes(SWITCHER_MARK)
+    ? html.replace(/<script data-t3-frontend-switcher>[\s\S]*?<\/script>/, () => script)
+    : html.replace("</head>", () => script + "</head>");
+  if (html === updated) return;
+  const temp = index + ".next-" + process.pid;
+  NodeFS.writeFileSync(temp, updated);
+  NodeFS.renameSync(temp, index);
 }
 
 // Not a top-level await: frontendDownload.ts imports this module, so each would wait for the other.
@@ -240,6 +285,10 @@ async function main() {
     switch (command) {
       case "status":
         console.log(JSON.stringify(status(), null, 2));
+        break;
+      case "shortcut":
+        if (argument !== undefined) configureShortcut(argument.toLowerCase());
+        console.log("Frontend shortcut: " + (shortcuts().join(" or ") || "off"));
         break;
       case "toggle":
         console.log(`Switched to the ${toggle()} frontend.`);
@@ -256,11 +305,14 @@ async function main() {
       case "refresh-standard":
         console.log(refreshStandard(argument === "--force") ? "Refreshed." : "Already current.");
         break;
+      case "check-interval":
       case "update":
       case "auto-update": {
         if (!usesDownloads()) throw new Error("This setup builds from a checkout: use update.sh.");
         const downloads = await import("./frontendDownload.ts");
-        if (command === "auto-update") {
+        if (command === "check-interval") {
+          console.log("Check interval (minutes): " + downloads.checkIntervalMinutes(argument));
+        } else if (command === "auto-update") {
           if (argument === "on" || argument === "off") downloads.setAutoUpdate(argument === "on");
           else if (argument) throw new Error("Usage: auto-update [on|off]");
           console.log(`Automatic updates are ${downloads.autoUpdate() ? "on" : "off"}.`);

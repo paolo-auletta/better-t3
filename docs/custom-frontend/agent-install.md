@@ -42,6 +42,8 @@ This part is for macOS only. Don't use `sudo`, and never edit `~/.t3/userdata`, 
 
 4. Check with `~/.local/bin/t3-frontend status`, and ask the person whether they see it.
 
+For a custom shortcut or GitHub check interval, use the [macOS commands](../../README.md#updates) after installation. For example, `~/.local/bin/t3-frontend shortcut ctrl+shift+b` and `~/.local/bin/t3-frontend check-interval 360` persist across updates. Only change these when asked. Save drafts before changing the shortcut because the window can reload. Leave the installed helper files intact.
+
 ## Windows and Linux
 
 These steps haven't been tested on a Windows or Linux computer yet, so tell the person that before you

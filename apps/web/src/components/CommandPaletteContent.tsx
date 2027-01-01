@@ -1,9 +1,10 @@
-import { T } from "gt-react";
+import { T, useGT } from "gt-react";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { type ComponentProps, type ReactNode, type RefObject, useRef } from "react";
 
+import { COPY_SHORTCUT, formatShortcutLabel } from "../keybindings";
 import { Command, CommandFooter, CommandInput, CommandPanel } from "./ui/command";
-import { Kbd, KbdGroup } from "./ui/kbd";
+import { Kbd, KbdGroup, KbdShortcut } from "./ui/kbd";
 
 /**
  * Keeps typing out of the composer behind the modal: a view that replaces another
@@ -47,6 +48,7 @@ type CommandPaletteContentProps = Omit<ComponentProps<typeof Command>, "children
   readonly pendingSelectionRef?: RefObject<PendingInputSelection | null>;
   readonly panelSize?: "list" | "tall-list" | "fill";
   readonly showBackHint?: boolean;
+  readonly showCopyThreadHint?: boolean;
   readonly testId?: string;
 };
 
@@ -60,9 +62,11 @@ export function CommandPaletteContent({
   pendingSelectionRef,
   panelSize = "list",
   showBackHint,
+  showCopyThreadHint,
   testId,
   ...commandProps
 }: CommandPaletteContentProps) {
+  const gt = useGT();
   const inputDisabled = Boolean(inputProps.disabled);
   const mountedInputRef = useRef<HTMLInputElement | null>(null);
   return (
@@ -117,6 +121,13 @@ export function CommandPaletteContent({
                   </span>
                 </Kbd>
                 <span>{footerActionLabel}</span>
+              </KbdGroup>
+            ) : null}
+            {showCopyThreadHint ? (
+              // Wraps on narrow screens, so the footer would change height between rows.
+              <KbdGroup spaced className="max-sm:hidden">
+                <KbdShortcut>{formatShortcutLabel(COPY_SHORTCUT)}</KbdShortcut>
+                <span>{gt`Copy thread`}</span>
               </KbdGroup>
             ) : null}
             {/* Backspace and Escape both go back from a submenu, so they share one hint. */}

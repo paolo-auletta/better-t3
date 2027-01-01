@@ -39,7 +39,21 @@ const execFile = NodeUtil.promisify(NodeChildProcess.execFile);
 const WATCH_MS = 10_000;
 /** After the app was replaced: several events arrive together. */
 const SETTLE_MS = 200;
-const CHECK_MS = 10 * 60_000;
+const INTERVAL_FILE = NodePath.join(STATE_DIR, "check-interval-minutes");
+
+export function checkIntervalMinutes(value?: string) {
+  if (value === "default") NodeFS.rmSync(INTERVAL_FILE, { force: true });
+  else if (value !== undefined) {
+    if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value) * 60_000)) {
+      throw new Error("Usage: check-interval [positive whole minutes|default]");
+    }
+    NodeFS.writeFileSync(INTERVAL_FILE, value + "\n");
+  }
+  if (!NodeFS.existsSync(INTERVAL_FILE)) return 10;
+  const minutes = Number(NodeFS.readFileSync(INTERVAL_FILE, "utf8"));
+  return Number.isSafeInteger(minutes) && minutes > 0 ? minutes : 10;
+}
+
 /** A reload the person didn't ask for waits until they have been away this long. */
 const IDLE_SECONDS = 120;
 const MAX_ARCHIVE_BYTES = 200 * 1024 * 1024;
@@ -320,7 +334,8 @@ export async function update({
     // The window has only just opened again after the app's own update.
     const appChanged = lastCheck?.appVersion !== appVersion;
     let outcome = UP_TO_DATE;
-    const due = force || appChanged || Date.now() - (lastCheck?.at ?? 0) >= CHECK_MS;
+    const due =
+      force || appChanged || Date.now() - (lastCheck?.at ?? 0) >= checkIntervalMinutes() * 60_000;
     if (waiting?.appVersion !== appVersion) waiting = undefined;
     if ((due || waiting) && (force || autoUpdate())) {
       try {
@@ -346,7 +361,7 @@ export async function update({
               ? INSTALLED
               : `Installed Better T3 for T3 Code ${found.release.appVersion}. The one for ${appVersion} follows by itself.`;
           if (NodeFS.existsSync(RESUME_FILE)) {
-            notify("Better T3 is ready. Press ⇧⌘F, or it returns when you step away.");
+            notify("Better T3 is ready. It returns when you step away.");
           }
         }
       } catch (error) {
@@ -416,7 +431,10 @@ export async function updateStatus(nextAppVersion: string | null): Promise<Updat
   const ready = waiting?.appVersion === installed ? waiting.release : undefined;
   let next: UpdateStatus["next"] = null;
   if (nextAppVersion !== null && nextAppVersion !== installed && autoUpdate()) {
-    if (nextCheck?.appVersion !== nextAppVersion || Date.now() - nextCheck.at >= CHECK_MS) {
+    if (
+      nextCheck?.appVersion !== nextAppVersion ||
+      Date.now() - nextCheck.at >= checkIntervalMinutes() * 60_000
+    ) {
       const release = findRelease(nextAppVersion).catch(() => null);
       nextCheck = { appVersion: nextAppVersion, at: Date.now(), release };
     }
@@ -444,7 +462,7 @@ export async function installNow() {
 }
 
 /**
- * Reads one small file every 10 s and asks GitHub every 10 minutes. A T3 Code update replaces the
+ * Reads one small file every 10 s and asks GitHub on the configured schedule. A T3 Code update replaces the
  * app in its folder, which is noticed at once, so Better T3 follows before the window opens.
  */
 export function watchForUpdates() {

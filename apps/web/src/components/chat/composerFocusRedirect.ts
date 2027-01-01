@@ -12,6 +12,7 @@ export const TYPE_TO_FOCUS_EDITABLE_SELECTOR = [
   '[role="textbox"]',
 ].join(",");
 const TYPE_TO_FOCUS_INTERACTIVE_SELECTOR = [
+  '[data-composer-stash-drawer="true"]',
   "button",
   "a[href]",
   "summary",
@@ -37,6 +38,15 @@ export const TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR = [
   '[data-slot="autocomplete-popup"]:is([data-open],[data-ending-style])',
   '[data-context-menu="true"]',
 ].join(",");
+
+/** Whether a dialog, menu or other popup covers the Settings or Usage modal. Layers left open behind that modal are inert. */
+export function isLayerOpenAboveAppModal(): boolean {
+  return Array.from(
+    document.querySelectorAll(
+      `:is(${TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR}):not([data-app-modal])`,
+    ),
+  ).some((layer) => layer.closest("[inert], [data-base-ui-inert]") === null);
+}
 
 /** Whether a modal covers a chat's composer. The right panel's sheet can hold a side chat, so it covers only the main chat. */
 export function isComposerBehindModal(doc: Document, chat: { readonly embedded: boolean }) {

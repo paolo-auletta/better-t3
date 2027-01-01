@@ -209,6 +209,16 @@ body, [data-app-sidebar] > * {
   border-radius: 16px !important;
   box-shadow: var(--horizon-composer-shadow) !important;
 }
+[data-compact-suggestions]::before,
+[data-composer-stash-drawer]::before,
+[data-composer-shoulder-tab]::before {
+  background: var(--app-theme-surface-raised) !important;
+  border-color: transparent !important;
+  box-shadow: var(--horizon-composer-shadow) !important;
+  mask-image: none !important;
+  bottom: var(--chat-composer-attachment-overlap) !important;
+  clip-path: inset(-40px -40px 0);
+}
 [data-chat-composer-form] .text-placeholder { color: var(--horizon-soft-placeholder) !important; }
 [data-chat-composer-form] { --app-theme-toolbar-border: var(--app-theme-toolbar); --app-theme-input: var(--horizon-soft-input); }
 [data-chat-composer-stack] [data-slot="composer-shell"] + div { --muted-foreground: var(--horizon-under-composer) !important; }

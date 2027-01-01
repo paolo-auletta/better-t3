@@ -19,6 +19,8 @@ const MAX_GATHERED_ROWS = 8;
 const MAX_FADED_ROWS_PER_UPDATE = 40;
 // Animating an offscreen row defeats its content-visibility: auto.
 const VIEWPORT_ANIMATION_OVERSCAN_PX = 100;
+// How far into its motion a leaving row is gone.
+const FADED_OUT_AT = 0.6;
 
 type RowPosition = {
   top: number;
@@ -39,6 +41,9 @@ function progress(animation: Animation) {
     : (animation.effect?.getComputedTiming().progress ?? 0);
 }
 
+const rowId = (row: HTMLElement) =>
+  row.querySelector<HTMLElement>("[data-sidebar-row]")?.dataset.sidebarRow;
+
 /** Position the list so all direct children's offsetTop share an origin. */
 export function createSidebarListMotion(parent: HTMLUListElement) {
   let positions: Map<HTMLElement, RowPosition> | null = null;
@@ -47,8 +52,11 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
     "(prefers-reduced-motion: reduce)",
   );
   const running = new Map<HTMLElement, { animation: Animation; offset: number }>();
-  const entering = new Map<HTMLElement, { animation: Animation; travel: number }>();
-  const exiting = new Map<HTMLElement, Animation>();
+  const entering = new Map<HTMLElement, { animation: Animation; travel: number; from: number }>();
+  const exiting = new Map<
+    HTMLElement,
+    { animation: Animation; from: number; id: string | undefined }
+  >();
   // Rows on their way behind a lifted card. They live inside it, so they follow the pointer.
   const gathering = new Set<HTMLElement>();
   /** By heading id: what a group that opens or closes draws over its rows. */
@@ -97,8 +105,10 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
   const clearFades = () => {
     for (const fold of folding.values()) fold.end();
     for (const entry of entering.values()) entry.animation.cancel();
-    for (const animation of exiting.values()) animation.cancel();
-    for (const node of exiting.keys()) node.remove();
+    for (const [clone, exit] of exiting) {
+      exit.animation.cancel();
+      clone.remove();
+    }
     entering.clear();
     exiting.clear();
   };
@@ -133,8 +143,9 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
     });
     return clone;
   };
-  const leave = (clone: HTMLElement, animation: Animation) => {
-    exiting.set(clone, animation);
+  /** `from` and `id` let a row that returns take over its fading clone. A fold turns around itself. */
+  const leave = (clone: HTMLElement, animation: Animation, from = 1, id?: string) => {
+    exiting.set(clone, { animation, from, id });
     animation.addEventListener(
       "finish",
       () => {
@@ -144,8 +155,8 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
       { once: true },
     );
   };
-  const enter = (node: HTMLElement, animation: Animation, travel: number) => {
-    entering.set(node, { animation, travel });
+  const enter = (node: HTMLElement, animation: Animation, travel: number, from = 0) => {
+    entering.set(node, { animation, travel, from });
     animation.addEventListener(
       "finish",
       () => {
@@ -162,17 +173,33 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
     });
     parent.append(clone);
     const entry = entering.get(node);
-    const entryProgress = entry ? progress(entry.animation) : 1;
+    const from = entry ? entry.from + (1 - entry.from) * progress(entry.animation) : 1;
     const animation = clone.animate(
       [
-        { opacity: entryProgress, transform: "translateY(0px)" },
+        { opacity: from, transform: "translateY(0px)" },
         // Gone early, so it clears the way for the rows that close the gap.
-        { opacity: 0, offset: 0.6 },
+        { opacity: 0, offset: FADED_OUT_AT },
         { opacity: 0, transform: `translateY(${travel}px)` },
       ],
       SIDEBAR_MOTION,
     );
-    leave(clone, animation);
+    leave(clone, animation, from, rowId(node));
+  };
+
+  // Reopening a group mounts new rows while the clones of the old ones still fade. Each returning
+  // row replaces its clone and continues from the clone's opacity.
+  const takeOverExits = (arriving: readonly HTMLElement[]) => {
+    const opacities = new Map<HTMLElement, number>();
+    const rows = new Map(arriving.map((node) => [rowId(node), node]));
+    for (const [clone, exit] of exiting) {
+      const row = exit.id === undefined ? undefined : rows.get(exit.id);
+      if (row === undefined) continue;
+      opacities.set(row, exit.from * Math.max(0, 1 - progress(exit.animation) / FADED_OUT_AT));
+      exit.animation.cancel();
+      clone.remove();
+      exiting.delete(clone);
+    }
+    return opacities;
   };
 
   const cancel = (node: HTMLElement) => {
@@ -384,7 +411,7 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
           const turned = closes ? (entering.has(row) ? row : null) : leaving;
           const look = turned ? currentLook(turned) : null;
           if (leaving) {
-            exiting.get(leaving)?.cancel();
+            exiting.get(leaving)?.animation.cancel();
             exiting.delete(leaving);
             leaving.remove();
           }
@@ -798,8 +825,15 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
         if (above === undefined) return undefined;
         return below !== undefined && Math.abs(below) < Math.abs(above) ? below : above;
       };
+      let resumed: ReadonlyMap<HTMLElement, number> = new Map();
       if (!shouldAnimate) clearFades();
       else {
+        // Before this update adds its own clones: a row that changes place still fades out and in.
+        if (exiting.size > 0) {
+          resumed = takeOverExits(
+            nextOrder.filter((node) => !positions!.has(node) || crossed.has(node)),
+          );
+        }
         for (const [node, position] of next) {
           const previousTop = crossed.has(node) ? undefined : positions!.get(node)?.top;
           if (previousTop === undefined || previousTop + shift === position.top) continue;
@@ -843,16 +877,18 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
                 index,
                 (n) => positions!.has(n) && !crossed.has(n),
               );
-              const travel = delta === undefined ? -rowTravel(position.height) : delta;
+              const from = resumed.get(node) ?? 0;
+              const travel =
+                (delta === undefined ? -rowTravel(position.height) : delta) * (1 - from);
               if (!passesViewport(position.top, travel, position.height)) continue;
               const animation = node.animate(
                 [
-                  { opacity: 0, transform: `translateY(${travel}px)` },
+                  { opacity: from, transform: `translateY(${travel}px)` },
                   { opacity: 1, transform: "translateY(0px)" },
                 ],
                 SIDEBAR_MOTION,
               );
-              enter(node, animation, travel);
+              enter(node, animation, travel, from);
             }
             continue;
           }
@@ -912,9 +948,11 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
     release(labelHeight: number) {
       suspend();
       const offset = Math.min(labelHeight, scroller?.scrollTop ?? 0);
-      const origin = parent.getBoundingClientRect().top + offset;
       const lead = parent.querySelector<HTMLElement>(":scope > [data-drag-stack='lead']");
-      const stack = lead?.getBoundingClientRect();
+      // offsetTop units, as in update(): theme CSS can zoom the sidebar, which scales rects.
+      const topOf = (node: HTMLElement) =>
+        node.offsetTop + new DOMMatrixReadOnly(getComputedStyle(node).transform).m42 - offset;
+      const stackTop = lead ? topOf(lead) : null;
       for (const node of parent.querySelectorAll<HTMLElement>(":scope > [data-drag-stack='rest']"))
         node.dataset.dragStacked = "";
       released = {
@@ -926,8 +964,7 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
             )
             .map((node) => [
               node,
-              (stack && node.dataset.dragStack === "rest" ? stack : node.getBoundingClientRect())
-                .top - origin,
+              stackTop !== null && node.dataset.dragStack === "rest" ? stackTop : topOf(node),
             ]),
         ),
         scrollTop: (scroller?.scrollTop ?? 0) - offset,

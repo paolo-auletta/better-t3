@@ -5,8 +5,10 @@ import { ArrowLeftIcon, ChevronDownIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { resolveEventKeys } from "@t3tools/shared/keybindings";
 
+import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isElectron } from "../../env";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
+import { isLayerOpenAboveAppModal } from "../chat/composerFocusRedirect";
 import { closeOpenPopups } from "../ui/open-popups";
 import { useNavigateToMainApp } from "../sidebar/mainAppLocation";
 import { Button } from "../ui/button";
@@ -106,6 +108,7 @@ export function SettingsPageShell({
     // Shift is allowed only when the layout types "/" with it (German Shift+7).
     const isSlash = plain && keys.has("/") && (event.key === "/" || !event.shiftKey);
     if (!isFind && !(isSlash && !isTextField(event.target))) return;
+    if (isCommandPaletteOpen() || isLayerOpenAboveAppModal()) return;
     event.preventDefault();
     const field = Array.from(
       document.querySelectorAll<HTMLInputElement>("input[data-settings-search]"),

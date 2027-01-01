@@ -1,6 +1,7 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Tests plain Node scripts with Node's own runner.
 /** Run with `node --test apps/web/scripts/custom-frontend/frontendDownload.test.ts`. */
 import * as NodeAssert from "node:assert/strict";
+import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import type * as NodeNet from "node:net";
@@ -116,6 +117,42 @@ NodeTest.beforeEach(() => {
   NodeFS.cpSync(import.meta.dirname, NodePath.join(state, "service/old"), { recursive: true });
   installApp(nextVersion());
   requests = [];
+});
+
+NodeTest.test("helper upgrades keep the shortcut and GitHub check interval", async (test) => {
+  test.mock.timers.enable({ apis: ["Date"], now: 1_900_000_000_000 });
+  const cli = (...args: string[]) =>
+    NodeChildProcess.execFileSync(
+      process.execPath,
+      [NodePath.join(import.meta.dirname, "frontendSwitch.ts"), ...args],
+      { encoding: "utf8", stdio: "pipe" },
+    );
+  publish(version, "one");
+  cli("shortcut", "ctrl+shift+b");
+  cli("check-interval", "360");
+  NodeAssert.throws(() => cli("check-interval", "0"));
+  NodeAssert.throws(() => cli("shortcut", "b"));
+  await update(away);
+  const copies = () => [
+    shown(),
+    NodeFS.readFileSync(NodePath.join(frontend.locationOf("standard"), "index.html"), "utf8"),
+  ];
+  for (const html of copies()) {
+    NodeAssert.match(html, /KeyB/);
+    NodeAssert.doesNotMatch(html, /KeyF/);
+  }
+  requests = [];
+  test.mock.timers.tick(360 * 60_000 - 1);
+  await update(away);
+  NodeAssert.deepEqual(requests, []);
+  test.mock.timers.tick(1);
+  await update(away);
+  NodeAssert.ok(requests.length > 0);
+  cli("shortcut", "off");
+  for (const html of copies()) NodeAssert.doesNotMatch(html, /KeyB|KeyF/);
+  cli("shortcut", "default");
+  for (const html of copies()) NodeAssert.match(html, /KeyF/);
+  NodeAssert.match(cli("check-interval", "default"), /10/);
 });
 
 NodeTest.test("installs a complete build, without the publisher's private files", async () => {

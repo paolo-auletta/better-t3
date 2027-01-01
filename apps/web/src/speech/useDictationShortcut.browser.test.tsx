@@ -322,3 +322,42 @@ it("asks before Escape discards a long recording whose composer is gone", async 
   resolveVoiceCancelConfirmation(true);
   expect(cancel).toHaveBeenCalledOnce();
 });
+
+it("toggles on a lone right Command tap without recording chords, clicks or interrupted presses", async () => {
+  using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+  const speech = actions(true);
+  await using screen = await render(<Probe speech={speech} />);
+  const key = (type: "keydown" | "keyup", code = "MetaRight") =>
+    window.dispatchEvent(
+      new KeyboardEvent(type, { key: "Meta", code, metaKey: type === "keydown", cancelable: true }),
+    );
+  key("keydown", "MetaLeft");
+  key("keyup", "MetaLeft");
+  for (const other of [
+    new KeyboardEvent("keydown", { key: "c", code: "KeyC", metaKey: true }),
+    new PointerEvent("pointerdown"),
+    new WheelEvent("wheel"),
+    new Event("blur"),
+  ]) {
+    expect(key("keydown")).toBe(true);
+    window.dispatchEvent(other);
+    key("keyup");
+  }
+  {
+    using now = vi.spyOn(performance, "now");
+    now.mockReturnValue(0);
+    key("keydown");
+    now.mockReturnValue(500);
+    key("keyup");
+  }
+  key("keydown");
+  expect(speech.start).not.toHaveBeenCalled();
+  key("keyup");
+  expect(speech.start).toHaveBeenCalledOnce();
+  await screen.rerender(
+    <Probe speech={{ ...speech, state: { ...speech.state, phase: "recording" } }} />,
+  );
+  key("keydown");
+  key("keyup");
+  expect(speech.stop).toHaveBeenCalledOnce();
+});

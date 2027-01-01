@@ -407,6 +407,18 @@ export function AssistantCitationChip({
         <Popover
           open={commentEditor.open && !voiceSetupOpen}
           onOpenChange={(open, eventDetails) => {
+            if (
+              !open &&
+              eventDetails.reason === "escape-key" &&
+              (eventDetails.event.repeat ||
+                eventDetails.event.metaKey ||
+                eventDetails.event.ctrlKey ||
+                eventDetails.event.altKey ||
+                eventDetails.event.shiftKey)
+            ) {
+              eventDetails.cancel();
+              return;
+            }
             // Asking whether to discard a long recording leaves the comment open behind the dialog.
             if (!open && isVoiceCancelConfirmationOpen()) {
               eventDetails.cancel();

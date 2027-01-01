@@ -12,10 +12,13 @@ export type DiffPanelMode = "inline" | "sheet" | "sidebar" | "embedded";
 function getDiffPanelHeaderRowClassName(mode: DiffPanelMode) {
   const shouldUseDragRegion = isElectron && mode !== "sheet" && mode !== "embedded";
   return cn(
-    "@container/diff-header justify-between",
+    "@container/diff-header flex-wrap justify-between gap-y-0",
     shouldUseDragRegion
-      ? "drag-region flex items-center gap-2 px-4 h-[var(--workspace-topbar-height)] border-b border-border wco:pr-(--workspace-native-controls-inset)"
-      : SURFACE_SUBHEADER_CLASS,
+      ? "drag-region flex shrink-0 items-center gap-x-2 px-4 min-h-[var(--workspace-topbar-height)] border-b border-border wco:pr-(--workspace-native-controls-inset)"
+      : cn(
+          SURFACE_SUBHEADER_CLASS,
+          "h-auto in-data-[preview-panel-mode=inline]:h-auto in-data-[preview-panel-mode=inline]:border-b-0",
+        ),
   );
 }
 

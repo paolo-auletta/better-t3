@@ -1,3 +1,4 @@
+import { defaultTapKey, supportsDictationTap, useDictationTap } from "../../speech/dictationTap";
 import {
   defaultMarkupKeys,
   type MarkupMode,
@@ -31,14 +32,20 @@ import { part, plural, T, useGT, useMessages } from "gt-react";
 import { AuthOrchestrationOperateScope, AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type {
   KeybindingCommand,
+  KeybindingRule,
   KeybindingShortcut,
   KeybindingWhenNode,
 } from "@t3tools/contracts/keybindings";
 import type {
+  ServerConfigIssue,
   ServerRemoveKeybindingInput,
   ServerUpsertKeybindingInput,
 } from "@t3tools/contracts/server";
 import { mergeWithDefaultKeybindings, parseKeybindingShortcut } from "@t3tools/shared/keybindings";
+import {
+  keybindingIssueReason,
+  removableKeybindingIssueTarget,
+} from "@t3tools/client-runtime/keybinding-issues";
 import {
   omitUnsetWhenConditions,
   unsetWhenCondition,
@@ -130,6 +137,7 @@ import {
 } from "./settingsLayout";
 import { SettingsEmpty } from "./SettingsEmpty";
 import { SettingsNote } from "./SettingsNote";
+import { KEYBINDING_ISSUES_ANCHOR_ID } from "../KeybindingsUpdateToast.logic";
 import { keybindingSearchAnchorId, useSearchableSetting } from "./settingsSearch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -510,20 +518,25 @@ function WhenExpressionNodeEditor({
     if (nextNode) onChange(nextNode);
   };
 
+  const operatorLabels: Record<BooleanOperator, string> = {
+    and: gt({ context: "logical operator in a when clause" })`and`,
+    or: gt({ context: "logical operator in a when clause" })`or`,
+  };
+
   return (
     <div className="space-y-2 rounded-lg border border-border/60 p-2">
       <div className="flex flex-wrap items-center gap-2">
-        <Select value={operator} onValueChange={(value) => setOperator(value as BooleanOperator)}>
+        <Select
+          value={operator}
+          items={operatorLabels}
+          onValueChange={(value) => setOperator(value as BooleanOperator)}
+        >
           <SelectTrigger size="compact" className="w-24">
             <SelectValue />
           </SelectTrigger>
           <SelectContent alignItemWithTrigger={false} matchTriggerWidth={false}>
-            <SelectItem value="and">
-              {gt({ context: "logical operator in a when clause" })`and`}
-            </SelectItem>
-            <SelectItem value="or">
-              {gt({ context: "logical operator in a when clause" })`or`}
-            </SelectItem>
+            <SelectItem value="and">{operatorLabels.and}</SelectItem>
+            <SelectItem value="or">{operatorLabels.or}</SelectItem>
           </SelectContent>
         </Select>
         <Button type="button" variant="outline" size="compact" onClick={addCondition}>
@@ -1061,7 +1074,7 @@ function ShortcutRow({
   );
 }
 
-function rowKeybindingTarget(row: KeybindingRow): ServerRemoveKeybindingInput {
+function rowKeybindingTarget(row: KeybindingRow): KeybindingRule {
   return {
     command: row.command,
     key: row.key,
@@ -1191,6 +1204,46 @@ const KeybindingSettingsRow = memo(function KeybindingSettingsRow(props: Keybind
     />
   );
 });
+
+function DictationTapRow() {
+  const gt = useGT();
+  const [key, setKey] = useDictationTap();
+  const label = gt`Tap to toggle dictation`;
+  const options = [
+    ["MetaRight", gt`Right ⌘`],
+    ["AltRight", gt`Right ⌥`],
+    ["ControlRight", gt`Right ⌃`],
+    ["off", gt`Off`],
+  ] as const;
+  return (
+    <div
+      data-slot="settings-row"
+      className="flex min-h-8 items-center justify-between gap-4 py-1.5"
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        <h3 className="text-sm font-medium">{label}</h3>
+        {key !== defaultTapKey && <SourceBadge source="Custom" />}
+      </div>
+      <Select
+        value={key}
+        onValueChange={(next) => {
+          if (next) setKey(next);
+        }}
+      >
+        <SelectTrigger size="sm" className="w-32 shrink-0" aria-label={label}>
+          <SelectValue>{options.find(([value]) => value === key)?.[1]}</SelectValue>
+        </SelectTrigger>
+        <SelectPopup align="end" alignItemWithTrigger={false}>
+          {options.map(([value, name]) => (
+            <SelectItem key={value} value={value}>
+              {name}
+            </SelectItem>
+          ))}
+        </SelectPopup>
+      </Select>
+    </div>
+  );
+}
 
 /** Commenting and drawing are features of this device, so their keys are not in the server's file. */
 function MarkupShortcutRow({
@@ -1509,8 +1562,8 @@ function KeybindingsGroupSection({
   onOpenChange,
   unfolded,
   targetCommandId,
-  region,
-  regionChanged,
+  localShortcuts,
+  localChanged,
   savingCommand,
   ...rowActions
 }: KeybindingRowActions & {
@@ -1521,8 +1574,9 @@ function KeybindingsGroupSection({
   /** Shows every row, for a search or a filter. */
   unfolded: boolean;
   targetCommandId: string;
-  region: ReadonlyArray<ReactNode>;
-  regionChanged: number;
+  /** Shortcuts kept on this device, shown after the group's own. */
+  localShortcuts: ReadonlyArray<ReactNode>;
+  localChanged: number;
   savingCommand: KeybindingCommand | null;
 }) {
   const gt = useGT();
@@ -1530,8 +1584,8 @@ function KeybindingsGroupSection({
   // Rows are heavy, so a group builds them the first time it opens and keeps them for its closing.
   const [opened, setOpened] = useState(open);
   if (open && !opened) setOpened(true);
-  const count = group.rows.length + region.length;
-  const changed = group.rows.filter((row) => row.source === "Custom").length + regionChanged;
+  const count = group.rows.length + localShortcuts.length;
+  const changed = group.rows.filter((row) => row.source === "Custom").length + localChanged;
   const conflicts = group.rows.filter((row) => row.conflicts.length > 0).length;
   const summary = [
     gt`${plural({ count }, { one: part`${{ count }} shortcut`, other: part`${{ count }} shortcuts` })}`,
@@ -1581,9 +1635,101 @@ function KeybindingsGroupSection({
               </JumpRows>
             ),
           )}
-          {region}
+          {localShortcuts}
         </>
       ) : null}
+    </SettingsSection>
+  );
+}
+
+function KeybindingIssueRow({
+  issue,
+  isRemoving,
+  onRemove,
+}: {
+  issue: ServerConfigIssue;
+  isRemoving: boolean;
+  onRemove: (target: ServerRemoveKeybindingInput) => void;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const entry = issue.kind === "keybindings.invalid-entry" ? issue.entry : undefined;
+  const target = removableKeybindingIssueTarget(issue);
+  const shortcut = entry?.key ? parseKeybindingShortcut(entry.key) : null;
+  const name =
+    issue.kind === "keybindings.malformed-config"
+      ? "keybindings.json"
+      : (entry?.command ?? gt`Entry ${{ position: issue.index + 1 }}`);
+  return (
+    <SettingsRow
+      title={<span className="font-mono break-all">{name}</span>}
+      description={
+        <>
+          {m(keybindingIssueReason(issue))}
+          {entry?.when ? (
+            <span className="mt-0.5 block">
+              {gt({ context: "heading for keybinding conditions" })`When`}{" "}
+              <span className="font-mono break-all">{entry.when}</span>
+            </span>
+          ) : null}
+        </>
+      }
+      control={
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {shortcut ? (
+            <KeybindingPill shortcut={shortcut} />
+          ) : entry?.key ? (
+            <Kbd variant="keycap">{entry.key}</Kbd>
+          ) : null}
+          {target ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={isRemoving}
+              aria-label={gt`Remove ${{ name }}`}
+              onClick={() => onRemove(target)}
+            >
+              {gt({ context: "verb, removes a keybinding" })`Remove`}
+            </Button>
+          ) : null}
+        </div>
+      }
+    />
+  );
+}
+
+function KeybindingIssuesSection({
+  issues,
+  readOnly,
+  isRemoving,
+  onRemove,
+}: {
+  issues: ReadonlyArray<ServerConfigIssue>;
+  readOnly: boolean;
+  isRemoving: boolean;
+  onRemove: (target: ServerRemoveKeybindingInput) => void;
+}) {
+  const gt = useGT();
+  if (issues.length === 0) return null;
+  return (
+    <SettingsSection
+      id={KEYBINDING_ISSUES_ANCHOR_ID}
+      icon={<TriangleAlertIcon aria-hidden className="size-4 text-warning" />}
+      title={gt`Needs attention`}
+      description={
+        issues.some((issue) => issue.kind === "keybindings.invalid-entry")
+          ? gt`T3 Code ignores these entries in keybindings.json until they are fixed or removed.`
+          : undefined
+      }
+    >
+      {issues.map((issue) => (
+        <KeybindingIssueRow
+          key={issue.kind === "keybindings.invalid-entry" ? issue.index : issue.kind}
+          issue={issue}
+          isRemoving={isRemoving || readOnly}
+          onRemove={onRemove}
+        />
+      ))}
     </SettingsSection>
   );
 }
@@ -1646,6 +1792,7 @@ export function KeybindingsSettingsPanel() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<KeybindingFilter>("all");
   const [savingCommand, setSavingCommand] = useState<KeybindingCommand | null>(null);
+  const [isRemovingIssue, setIsRemovingIssue] = useState(false);
   const [isAddingBinding, setIsAddingBinding] = useState(false);
   const searchTargetId = useLocation({ select: (location) => location.hash.replace(/^#/, "") });
   const [handledSearchTargetId, setHandledSearchTargetId] = useState("");
@@ -1672,6 +1819,26 @@ export function KeybindingsSettingsPanel() {
   const whenVariables = buildWhenVariableOptions();
   const { commandOptions, allRows } = useKeybindingCatalog();
   const filtering = query.trim().length > 0 || filter !== "all";
+  const [tapKey] = useDictationTap();
+  const showTap =
+    supportsDictationTap() &&
+    (filter === "all" ||
+      (filter === "changed" && tapKey !== defaultTapKey) ||
+      (filter === "unassigned" && tapKey === "off")) &&
+    query
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .every((word) =>
+        [
+          gt`Tap to toggle dictation`,
+          commandLabel("composer.dictation", m),
+          "composer right command option control microphone voice tap dictation",
+        ]
+          .join(" ")
+          .toLowerCase()
+          .includes(word),
+      );
   const markup = useMarkupShortcuts();
   const markupChanged = {
     comment: !markup.comment.isDefault,
@@ -1692,9 +1859,15 @@ export function KeybindingsSettingsPanel() {
     : [];
   const showRegion = markupModes.length > 0;
   const ownRows = allRows.filter((row) => !isForOtherPlatform(row));
-  const groups = groupKeybindingRows(
-    filterKeybindingRows(ownRows, query, m).filter((row) => keybindingRowPassesFilter(row, filter)),
-  );
+  const groups = [
+    ...groupKeybindingRows(
+      filterKeybindingRows(ownRows, query, m).filter((row) =>
+        keybindingRowPassesFilter(row, filter),
+      ),
+    ),
+  ];
+  if (showTap && !groups.some((group) => group.id === "composer"))
+    groups.push({ id: "composer", title: gt`Composer`, rows: [] });
   const shownGroups = useDeferredValue(
     showRegion && !groups.some((group) => group.id === "preview")
       ? [...groups, { id: "preview", title: gt`Preview & diff`, rows: [] }]
@@ -1774,6 +1947,28 @@ export function KeybindingsSettingsPanel() {
     })();
   };
 
+  const removeFromEnvironments = async (
+    targets: typeof connectedEnvironments,
+    input: ServerRemoveKeybindingInput,
+  ) => {
+    const results = await Promise.all(
+      targets.map((target) =>
+        removeKeybindingMutation({ environmentId: target.environmentId, input }),
+      ),
+    );
+    const failed = results.find((result) => result._tag === "Failure");
+    if (failed?._tag !== "Failure" || isAtomCommandInterrupted(failed)) return;
+    const error = squashAtomCommandFailure(failed);
+    toastManager.add({
+      title: gt`Unable to remove keybinding`,
+      description:
+        error instanceof Error
+          ? (thrownErrorMessage(error, m) ?? error.message)
+          : gt`The keybinding was not removed.`,
+      type: "error",
+    });
+  };
+
   const removeKeybinding = (row: KeybindingRow) => {
     if (
       !primaryEnvironment ||
@@ -1783,29 +1978,20 @@ export function KeybindingsSettingsPanel() {
     )
       return;
     setSavingCommand(row.command);
-    void (async () => {
-      const results = await Promise.all(
-        connectedEnvironments.map((target) =>
-          removeKeybindingMutation({
-            environmentId: target.environmentId,
-            input: rowKeybindingTarget(row),
-          }),
-        ),
-      );
-      setSavingCommand(null);
-      const result = results.find((entry) => entry._tag === "Failure") ?? results[0];
-      if (result?._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-        const error = squashAtomCommandFailure(result);
-        toastManager.add({
-          title: gt`Unable to remove keybinding`,
-          description:
-            error instanceof Error
-              ? (thrownErrorMessage(error, m) ?? error.message)
-              : gt`The keybinding was not removed.`,
-          type: "error",
-        });
-      }
-    })();
+    void removeFromEnvironments(connectedEnvironments, rowKeybindingTarget(row)).then(() =>
+      setSavingCommand(null),
+    );
+  };
+
+  // The list shows one environment's file, so only that file changes.
+  const removeIssue = (target: ServerRemoveKeybindingInput) => {
+    if (
+      !primaryEnvironment ||
+      !readEnvironmentScope(primaryEnvironment.environmentId, AuthSettingsWriteScope)
+    )
+      return;
+    setIsRemovingIssue(true);
+    void removeFromEnvironments([primaryEnvironment], target).then(() => setIsRemovingIssue(false));
   };
 
   const unassignKeybinding = (row: KeybindingRow) => {
@@ -1896,6 +2082,13 @@ export function KeybindingsSettingsPanel() {
         </div>
       </SettingsSection>
 
+      <KeybindingIssuesSection
+        issues={primaryEnvironment?.serverConfig?.issues ?? []}
+        readOnly={!canWriteSettings}
+        isRemoving={isRemovingIssue}
+        onRemove={removeIssue}
+      />
+
       <div className="flex flex-col gap-6">
         {shownGroups.map((group) => (
           <KeybindingsGroupSection
@@ -1908,14 +2101,16 @@ export function KeybindingsSettingsPanel() {
             }}
             unfolded={filtering}
             targetCommandId={lastTargetId}
-            region={
-              group.id === "preview"
-                ? markupModes.map((mode) => (
-                    <MarkupShortcutRow key={mode} mode={mode} rows={allRows} />
-                  ))
-                : []
+            localShortcuts={
+              group.id === "composer" && showTap
+                ? [<DictationTapRow key="dictation-tap" />]
+                : group.id === "preview"
+                  ? markupModes.map((mode) => (
+                      <MarkupShortcutRow key={mode} mode={mode} rows={allRows} />
+                    ))
+                  : []
             }
-            regionChanged={
+            localChanged={
               group.id === "preview" ? markupModes.filter((mode) => markupChanged[mode]).length : 0
             }
             savingCommand={savingCommand}

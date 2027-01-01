@@ -5,6 +5,7 @@ import {
   ORCHESTRATION_CACHE_SCHEMA_VERSION,
   decodeOrDiscardOrchestrationCache,
   lastConnectedRoutesFromCatalog,
+  markDpopTunnelFailedInCatalog,
   putRemoteDpopTokenInCatalog,
   registerConnectionInCatalog,
   removeCatalogValue,
@@ -16,7 +17,10 @@ import {
   setRoutesInCatalog,
   replaceCatalogValue,
   Persistence,
+  StoredServerConfig,
+  storedServerConfig,
   ThreadTriageOutboxStore,
+  decodeStoredServerConfig,
   decodeStoredShellRows,
   makeServerConfigReuse,
   makeStoredShellSnapshotEncoder,
@@ -41,7 +45,6 @@ import {
 import { EnvironmentQueryStore } from "@t3tools/client-runtime/state/query-persistence";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { VcsListRefsResult } from "@t3tools/contracts/git";
-import { ServerConfig } from "@t3tools/contracts/server";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -100,12 +103,6 @@ export function readShellCacheOrigin(
   return { ...origin, serverVersion: origin.serverVersion.slice(0, mark) };
 }
 
-const StoredServerConfig = Schema.Struct({
-  schemaVersion: Schema.Literal(1),
-  environmentId: EnvironmentId,
-  config: ServerConfig,
-});
-const StoredServerConfigJson = Schema.fromJsonString(StoredServerConfig);
 const StoredVcsRefs = Schema.Struct({
   schemaVersion: Schema.Literal(1),
   environmentId: EnvironmentId,
@@ -130,8 +127,7 @@ const encodeConnectionCatalogDocument = Schema.encodeEffect(ConnectionCatalogDoc
 const decodeJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
 const decodeStoredShellSnapshot = (raw: string) =>
   decodeJson(raw).pipe(Effect.flatMap(decodeStoredShellRows));
-const decodeStoredServerConfig = Schema.decodeUnknownEffect(StoredServerConfigJson);
-const encodeStoredServerConfig = Schema.encodeEffect(StoredServerConfigJson);
+const encodeStoredServerConfig = Schema.encodeEffect(Schema.fromJsonString(StoredServerConfig));
 const decodeStoredVcsRefs = Schema.decodeUnknownEffect(StoredVcsRefsJson);
 const encodeStoredVcsRefs = Schema.encodeEffect(StoredVcsRefsJson);
 
@@ -1006,6 +1002,10 @@ export const layer = Layer.effectContext(
           ),
         ),
       put: (token) => catalog.update((document) => putRemoteDpopTokenInCatalog(document, token)),
+      markTunnelFailed: (environmentId, tunnelUrl) =>
+        catalog.update((document) =>
+          markDpopTunnelFailedInCatalog(document, environmentId, tunnelUrl),
+        ),
       remove: (environmentId) =>
         catalog.update((document) => ({
           ...document,
@@ -1067,13 +1067,8 @@ export const layer = Layer.effectContext(
                 return Effect.succeedNone;
               }
               return serverConfigReuse.load(environmentId, raw, (text) =>
-                decodeStoredServerConfig(text).pipe(
+                decodeStoredServerConfig(text, environmentId).pipe(
                   Effect.mapError((cause) => persistenceError("load-server-config", cause)),
-                  Effect.map((stored) =>
-                    stored.environmentId === environmentId
-                      ? Option.some(stored.config)
-                      : Option.none(),
-                  ),
                 ),
               );
             }),
@@ -1087,11 +1082,9 @@ export const layer = Layer.effectContext(
       ),
       saveServerConfig: Effect.fn("storage.saveServerConfig")(
         function* (environmentId, config) {
-          const encoded = yield* encodeStoredServerConfig({
-            schemaVersion: 1,
-            environmentId,
-            config,
-          }).pipe(Effect.mapError((cause) => persistenceError("save-server-config", cause)));
+          const encoded = yield* encodeStoredServerConfig(
+            storedServerConfig(environmentId, config),
+          ).pipe(Effect.mapError((cause) => persistenceError("save-server-config", cause)));
           yield* writeDatabaseValue(database, SERVER_CONFIG_STORE_NAME, environmentId, encoded);
           serverConfigReuse.forget(environmentId);
         },

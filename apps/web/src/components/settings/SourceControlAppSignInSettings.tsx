@@ -21,7 +21,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { formatShortTimestamp } from "../../timestampFormat";
 import { Button, InlineButton } from "../ui/button";
 import { Spinner } from "../ui/spinner";
-import { RedactedSensitiveText } from "./RedactedSensitiveText";
+import { RedactedSensitiveText, type RevealControl } from "./RedactedSensitiveText";
 import { SettingsInset } from "./SettingsInset";
 import { SettingsItem } from "./SettingsItem";
 import { SettingsNote } from "./SettingsNote";
@@ -74,6 +74,7 @@ export function SourceControlAppSignInSettings({
   definition,
   appSignIn,
   account,
+  accountReveal,
   onChanged,
 }: {
   readonly environmentId: EnvironmentId;
@@ -81,6 +82,7 @@ export function SourceControlAppSignInSettings({
   readonly appSignIn: SourceControlAppSignIn;
   /** The login discovery reports, which is the signed-in account when no token overrides it. */
   readonly account: string | null;
+  readonly accountReveal: RevealControl;
   readonly onChanged: () => void;
 }) {
   const m = useMessages();
@@ -165,6 +167,7 @@ export function SourceControlAppSignInSettings({
               ariaLabel={gt`Signed-in GitHub account`}
               revealTooltip={gt`Show account`}
               hideTooltip={gt`Hide account`}
+              control={accountReveal}
             />
           </T>
         </span>

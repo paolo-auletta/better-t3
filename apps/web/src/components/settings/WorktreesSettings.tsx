@@ -3,7 +3,6 @@ import { useGT } from "gt-react";
 
 import { BranchNamingSettings } from "./BranchNamingSettings";
 import { WorktreeSubmodulesRow } from "./ProjectDefaultsSettings";
-import { BetaBadge } from "./SettingsFields";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { SETTINGS_TARGET_SUPPORT } from "./settingsTargetSupport";
 import { useSettingsScope } from "./SettingsScopeContext";
@@ -82,7 +81,6 @@ function FastWorktreeCheckoutRow() {
     <SettingsRow
       serverScoped
       {...searchableSetting("worktree-fast-checkout")}
-      badge={<BetaBadge />}
       settingKeys={["fastWorktreeCheckout"]}
       description={gt`On a Mac, copies new worktrees from a cache. Turning this off clears the cache. On Windows and Linux, prepares one while you type and deletes it if you don’t send.`}
       control={

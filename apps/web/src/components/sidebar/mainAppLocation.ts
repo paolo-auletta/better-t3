@@ -5,6 +5,7 @@ import { GUEST_PAGE_PATH } from "../../guestPage";
 import { focusFirstSettingsPageTitle } from "../settings/settingsPageTitle";
 import { withoutAssistantCitationHash } from "../../lib/assistantCitationNavigation";
 import { requestWorkspaceContentFocus, requestWorkspaceFocus } from "../../lib/workspaceFocus";
+import { resolveThreadRouteTarget, type ThreadRouteTarget } from "../../threadRoutes";
 
 export function isSettingsPage(pathname: string) {
   return pathname === "/settings" || pathname.startsWith("/settings/");
@@ -41,12 +42,14 @@ export function previousSettingsPane() {
 
 let mainAppHref: string | null = null;
 let settingsOrigin: { href: string; index: number } | null = null;
+let threadBehindSettings: ThreadRouteTarget | null = null;
 let settingsOpener: { element: HTMLElement; area: string | undefined } | null = null;
 
 /** Remembers the page the utility pages lead back to. */
 export function startMainAppLocationTracking(router: AnyRouter): () => void {
   lastSettingsPane = "/settings/general";
   settingsOrigin = null;
+  threadBehindSettings = null;
   settingsOpener = null;
   const record = () => {
     const { pathname, href } = router.state.location;
@@ -55,6 +58,7 @@ export function startMainAppLocationTracking(router: AnyRouter): () => void {
         lastSettingsPane = pathname.replace(/\/+$/, "");
       return;
     }
+    threadBehindSettings = resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
     if (isShellLessPage(pathname)) return;
     settingsOpener = null;
     // The importer opened from Settings leads back to Settings, not the other way around.
@@ -86,6 +90,11 @@ export function startMainAppLocationTracking(router: AnyRouter): () => void {
     unsubscribeLoad();
     unsubscribeResolved();
   };
+}
+
+/** The thread Settings opened over, whose chat stays mounted. */
+export function getThreadBehindSettings() {
+  return threadBehindSettings;
 }
 
 /**

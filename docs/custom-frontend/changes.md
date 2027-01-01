@@ -28,6 +28,22 @@ Updates that only keep up with T3 Code don't need an entry.
 - Hold Option and drag to copy a mark, and clear the whole drawing with one click
 - Close the tools and come back later: your drawing is still there
 
+## December 31, 2026: A steadier Stash
+
+- The Stash label and count now appear together without flashing when you save a prompt
+
+## December 31, 2026: Faster ways to compose
+
+- Browse commands with /, skills with $ and files with @ in one compact menu
+- Search stashed prompts by typing and press ⌘W on Mac to delete the highlighted prompt when search is closed
+- Reopen or archive a settled chat on hover, or archive all loaded settled chats with one Undo
+- Tool names stay readable and brief Thinking states no longer flash by
+- On Mac, tap Right ⌘ to start or stop dictation. Change the key or turn it off in Settings → Keybindings → Composer
+
+## December 31, 2026: Your own shortcut and update schedule
+
+- On Mac, use `t3-frontend shortcut` to change or disable the switch shortcut and `t3-frontend check-interval` to set the minutes between GitHub checks. Both choices survive updates
+
 ## December 29, 2026: Running work comes first
 
 - Running subagents and side chats come first in the thread panel. Finished agents and other chats fold under a line of their own

@@ -24,7 +24,7 @@
   It is not made, supported, or endorsed by T3 Tools, Inc.
 </p>
 
-Better T3 changes how the app looks and reads. The app itself, its server, your chats, and your agents stay exactly as they are, and **⇧⌘F** on a Mac, or **View → Restore Bundled Frontend** anywhere, takes you back to the standard interface.
+Better T3 changes how the app looks and reads. The app itself, its server, your chats, and your agents stay exactly as they are, and **⇧⌘F** by default on a Mac, or **View → Restore Bundled Frontend** anywhere, takes you back to the standard interface.
 
 ## Install
 
@@ -53,7 +53,7 @@ On a Mac:
 
 | To                           | Do this                                                                |
 | ---------------------------- | ---------------------------------------------------------------------- |
-| Switch between the two looks | Press **⇧⌘F**                                                          |
+| Switch between the two looks | Press **⇧⌘F** by default                                               |
 | Go back to the standard one  | **View → Restore Bundled Frontend**                                    |
 | Update right now             | `~/.local/bin/t3-frontend update`                                      |
 | Stop automatic updates       | `~/.local/bin/t3-frontend auto-update off`                             |
@@ -61,7 +61,18 @@ On a Mac:
 
 ### Updates
 
-On a Mac, Better T3 updates itself. After a T3 Code update it downloads the build made for that version, usually less than 10 MB. If that build isn't out yet, you keep the Better T3 you have until it is, and a new install starts with the previous one. New builds arrive while you are away from the Mac, so nothing reloads while you work. If you don't want to wait, press the Better T3 icon at the bottom right of the sidebar: hover it to see what changed. If something looks broken right after a T3 Code update, press **⇧⌘F** for the standard interface.
+On macOS, you can change the switch shortcut and how often Better T3 checks GitHub. For example, to switch with **Ctrl+Shift+B** and check every six hours, run these commands before opening T3 Code or after saving any drafts. Changing the shortcut can reload the window.
+
+```sh
+~/.local/bin/t3-frontend shortcut ctrl+shift+b
+~/.local/bin/t3-frontend check-interval 360
+```
+
+The shortcut replaces both **⇧⌘F** and **⌃⌥⌘F**. Combine a letter or digit with at least one of `cmd`, `ctrl` or `alt`, and optionally `shift`. Use `shortcut off` to free both keys and run `~/.local/bin/t3-frontend` to switch manually. The interval is in whole minutes and defaults to 10. A new T3 Code version or a manual update still triggers an immediate check.
+
+Both settings survive updates. Run either command without a value to see its setting, or pass `default` to reset it.
+
+On a Mac, Better T3 updates itself. After a T3 Code update it downloads the build made for that version, usually less than 10 MB. If that build isn't out yet, you keep the Better T3 you have until it is, and a new install starts with the previous one. New builds arrive while you are away from the Mac, so nothing reloads while you work. If you don't want to wait, press the Better T3 icon at the bottom right of the sidebar: hover it to see what changed. If something looks broken right after a T3 Code update, use your switch shortcut (default **⇧⌘F**) for the standard interface.
 
 Every build is signed, and one that isn't from this repo's maintainer is refused. Still, automatic updates mean that you trust future versions of this code too. Turn them off in **Settings → About** if you would rather decide each time.
 
@@ -266,7 +277,7 @@ To build Better T3 from your own checkout, with your own changes, use [the sourc
 
 ## Contributing
 
-If something looks wrong, press **⇧⌘F** first. If the standard interface has the same problem, read T3 Code's [CONTRIBUTING.md](./CONTRIBUTING.md) and report it [there](https://github.com/pingdotgg/t3code). If only this one has it, [open an issue here](https://github.com/paolo-auletta/better-t3/issues/new/choose), not there.
+If something looks wrong, try the standard interface first (default **⇧⌘F**). If the standard interface has the same problem, read T3 Code's [CONTRIBUTING.md](./CONTRIBUTING.md) and report it [there](https://github.com/pingdotgg/t3code). If only this one has it, [open an issue here](https://github.com/paolo-auletta/better-t3/issues/new/choose), not there.
 
 The [development runbook](./docs/operations/00_development.md#first-checkout) explains how to build from source.
 

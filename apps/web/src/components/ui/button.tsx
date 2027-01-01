@@ -66,6 +66,10 @@ const buttonVariants = cva(
           "[--control-icon-color:var(--contrast-muted-foreground)] border-transparent text-foreground data-pressed:bg-accent [:hover,[data-pressed]]:bg-accent",
         "ghost-muted":
           "[--control-icon-color:currentColor] border-transparent text-muted-foreground data-pressed:bg-accent [:hover,[data-pressed]]:bg-accent [:hover,[data-pressed]]:text-foreground",
+        quiet:
+          "[--control-icon-color:currentColor] border-transparent text-secondary-label [:hover,:focus-visible,[data-pressed]]:text-foreground",
+        "quiet-destructive":
+          "[--control-icon-color:currentColor] border-transparent text-secondary-label [:hover,:focus-visible,[data-pressed]]:text-destructive",
         "ghost-destructive":
           "[--control-icon-color:currentColor] border-transparent text-muted-foreground data-pressed:bg-accent [:hover,[data-pressed]]:bg-accent [:hover,[data-pressed]]:text-destructive",
         "ghost-warning":

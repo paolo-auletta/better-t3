@@ -1,7 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { sourceControlInstallHintText } from "@t3tools/client-runtime/contract-labels";
 import { isSourceControlProviderOffered } from "@t3tools/client-runtime/operations/projects";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import {
+  sourceControlClients,
+  sourceControlProviderName,
+} from "@t3tools/client-runtime/source-control-clients";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { SourceControlProviderDiscoveryItem } from "@t3tools/contracts/sourceControl";
 import { useLocation } from "@tanstack/react-router";
@@ -25,7 +28,7 @@ import { ConnectMenu } from "./ConnectMenu";
 import { InlineCodeText } from "./InlineCodeText";
 import { IssueTrackerSettings } from "./IssueTrackerSettings";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
-import { RedactedSensitiveText } from "./RedactedSensitiveText";
+import { RedactedSensitiveText, type RevealControl } from "./RedactedSensitiveText";
 import { useSettingsDetail, useSettingsListReturn } from "./SettingsDetail";
 import { SETTINGS_DETAIL_ICON_CLASS_NAME, SettingsDetailHead } from "./SettingsDetailHead";
 import { SettingsEmpty } from "./SettingsEmpty";
@@ -88,7 +91,7 @@ function useHostStatus() {
   };
 }
 
-function HostAccount({ item }: { readonly item: Host }) {
+function HostAccount({ item, control }: { readonly item: Host; readonly control?: RevealControl }) {
   const gt = useGT();
   const account = Option.getOrNull(item.auth.account);
   return item.auth.status === "authenticated" && account !== null ? (
@@ -97,6 +100,7 @@ function HostAccount({ item }: { readonly item: Host }) {
       ariaLabel={gt`Toggle source control account visibility`}
       revealTooltip={gt`Click to reveal account`}
       hideTooltip={gt`Click to hide account`}
+      {...(control ? { control } : {})}
     />
   ) : null;
 }
@@ -310,7 +314,7 @@ function CodeHosts({
           label={gt`Add code host`}
           options={available.map((item) => ({
             id: item.kind,
-            name: item.label,
+            name: sourceControlProviderName(item.kind, item.label),
             icon: hostIcon(item.kind),
             onOpen: () => onOpen(item.kind),
           }))}
@@ -351,7 +355,7 @@ function CodeHosts({
               key={item.kind}
               data-settings-list-item={listItemId(environmentId, item.kind)}
               icon={hostIcon(item.kind)}
-              name={item.label}
+              name={sourceControlProviderName(item.kind, item.label)}
               status={hostStatus(item)}
               detail={<HostAccount item={item} />}
               onOpen={() => onOpen(item.kind)}
@@ -395,7 +399,8 @@ function SourceControlHostPage({
   const canUpdateSettings = useAtomValue(
     serverEnvironment.updateSettings.permissionAtom(environmentId),
   );
-  useSettingsDetail(item.label, onBack);
+  const name = sourceControlProviderName(item.kind, item.label);
+  useSettingsDetail(name, onBack);
 
   const definition = sourceControlClients.find(item.kind);
   const credentials = definition?.credentials;
@@ -403,6 +408,13 @@ function SourceControlHostPage({
   // Tools print more than the number, such as "gh version 2.106.0 (2026-11-25)".
   const version = Option.getOrNull(item.version)?.match(/\d+(?:\.\d+)+/)?.[0];
   const authDetail = Option.getOrNull(item.auth.detail);
+  const account = Option.getOrNull(item.auth.account);
+  // Kept as the account itself, so a different login starts hidden.
+  const [revealedAccount, setRevealedAccount] = useState<string | null>(null);
+  const accountReveal: RevealControl = {
+    revealed: account !== null && revealedAccount === account,
+    onRevealedChange: (revealed) => setRevealedAccount(revealed ? account : null),
+  };
   const needsCli =
     item.executable !== undefined &&
     (item.status !== "available" || (item.auth.status === "unauthenticated" && !isHostInUse(item)));
@@ -443,12 +455,12 @@ function SourceControlHostPage({
       >
         <SettingsDetailHead
           icon={<span className={SETTINGS_DETAIL_ICON_CLASS_NAME}>{hostIcon(item.kind)}</span>}
-          name={item.label}
+          name={name}
           detail={
             <>
               <SettingsStatusDot tone={status.tone} />
               <span className="shrink-0">{status.label}</span>
-              <HostAccount item={item} />
+              <HostAccount item={item} control={accountReveal} />
               {version ? (
                 <span className="min-w-0 truncate ps-1.5 tabular-nums">
                   {item.executable
@@ -472,7 +484,8 @@ function SourceControlHostPage({
             environmentId={environmentId}
             definition={definition}
             appSignIn={appSignIn}
-            account={Option.getOrNull(item.auth.account)}
+            account={account}
+            accountReveal={accountReveal}
             onChanged={onCheck}
           />
           {cliRow}
@@ -487,6 +500,7 @@ function SourceControlHostPage({
           definition={definition}
           credentials={credentials}
           auth={item.auth}
+          accountReveal={accountReveal}
           onSaved={onCheck}
         />
       ) : null}
@@ -508,7 +522,7 @@ function SourceControlHostPage({
 
       <SettingsSection title={gt`New projects`}>
         <SettingsRow
-          title={gt`Offer ${{ label: item.label }}`}
+          title={gt`Offer ${{ label: name }}`}
           description={gt`Lists it as a place to clone from or publish to when you add a project.`}
           control={
             <Switch
@@ -520,7 +534,7 @@ function SourceControlHostPage({
                   input: { patch: { offeredSourceControlProviders: { [item.kind]: checked } } },
                 })
               }
-              aria-label={gt`Offer ${{ label: item.label }} when adding or publishing a project`}
+              aria-label={gt`Offer ${{ label: name }} when adding or publishing a project`}
             />
           }
         />

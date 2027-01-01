@@ -915,8 +915,9 @@ export function PreviewView({
     }
   };
   const canMarkup = Boolean(tabId && (isServerTab || previewBridge));
-  const markupBlocked =
-    !tabId || isUnreachable || showEmptyState || (isServerTab && serverStreamPending);
+  const pageUnavailable =
+    showEmptyState || isUnreachable || (!isServerTab && !desktopOverlay?.hasWebContents);
+  const markupBlocked = !tabId || pageUnavailable || (isServerTab && serverStreamPending);
   const handleMarkup = async (action: "comment" | "draw") => {
     if (!runtimeTabId || capturePending.current || frame) return;
     capturePending.current = true;
@@ -946,6 +947,7 @@ export function PreviewView({
           return;
         case "focus-url":
           urlInputRef.current?.focus();
+          urlInputRef.current?.select();
           return;
         case "zoom-in":
           handleZoomIn();
@@ -1053,7 +1055,7 @@ export function PreviewView({
           onRefresh={handleRefresh}
           onStopLoading={handleStopLoading}
           onSubmit={(next) => void handleSubmitUrl(next)}
-          onOpenInBrowser={tabId ? handleOpenInBrowser : undefined}
+          onOpenInBrowser={tabId && url ? handleOpenInBrowser : undefined}
           onStopRecording={
             recordingRuntimeTabId !== null && canCapture ? () => handleCapture(false) : undefined
           }
@@ -1111,8 +1113,7 @@ export function PreviewView({
                 {...(canCapture
                   ? {
                       capture: {
-                        disabled:
-                          recordingRuntimeTabId !== null || !desktopOverlay || isUnreachable,
+                        disabled: recordingRuntimeTabId !== null || pageUnavailable,
                         onCapture: handleCapture,
                       },
                     }
@@ -1120,10 +1121,7 @@ export function PreviewView({
                 {...(tabId && (isServerTab || previewBridge)
                   ? {
                       floatPreview: {
-                        disabled:
-                          showEmptyState ||
-                          isUnreachable ||
-                          (!isServerTab && !desktopOverlay?.hasWebContents),
+                        disabled: pageUnavailable,
                         onFloat: handlePictureInPicture,
                       },
                     }

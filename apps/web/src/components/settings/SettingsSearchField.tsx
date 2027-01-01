@@ -19,6 +19,7 @@ import {
   revealSettingsSearchTarget,
   searchSettings,
   SETTINGS_SECTION_LABELS,
+  type SettingsPath,
   type SettingsSearchItem,
 } from "./settingsSearch";
 import { SETTINGS_SECTION_ICONS } from "./settingsSectionIcons";
@@ -64,6 +65,21 @@ export function SettingsSearch({
     setActiveResultIndex(maxResultIndex);
   }
 
+  const openTarget = (to: SettingsPath, targetId: string) => {
+    onNavigate?.();
+    if (pathname === to && currentHash.replace(/^#/, "") === targetId) {
+      scrollToSettingsTarget(targetId);
+      return;
+    }
+    void navigate({
+      to,
+      hash: targetId,
+      // From the overview the page is a step forward; between pages it replaces the one shown.
+      replace: variant !== "page",
+      hashScrollIntoView: false,
+      state: { settingsTargetHighlight: true },
+    });
+  };
   const changeQuery = (next: string) => {
     setQuery(next);
     setScrollActiveResult(true);
@@ -72,19 +88,7 @@ export function SettingsSearch({
   const openResult = (item: SettingsSearchItem) => {
     const targetId = item.targetId ?? item.id;
     revealSettingsSearchTarget(targetId);
-    onNavigate?.();
-    if (pathname === item.to && currentHash.replace(/^#/, "") === targetId) {
-      scrollToSettingsTarget(targetId);
-      return;
-    }
-    void navigate({
-      to: item.to,
-      hash: targetId,
-      // From the overview the page is a step forward; between pages it replaces the one shown.
-      replace: variant !== "page",
-      hashScrollIntoView: false,
-      state: { settingsTargetHighlight: true },
-    });
+    openTarget(item.to, targetId);
   };
   const moveActive = (step: 1 | -1) => {
     const next = (activeResultIndex + step + results.length) % results.length;

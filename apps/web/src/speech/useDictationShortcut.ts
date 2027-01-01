@@ -5,6 +5,7 @@ import { useEffect, useRef, type RefObject } from "react";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
 import {
   ESCAPE_LAYER_SELECTOR,
+  isComposerBehindModal,
   threadFindTakesEscape,
 } from "../components/chat/composerFocusRedirect";
 import { stashDrawerTakesEscape } from "../components/chat/ComposerStashMenu";
@@ -17,6 +18,7 @@ import {
   cancelVoiceInputWithConfirmation,
   isVoiceCancelConfirmationOpen,
 } from "./voiceCancelConfirmation";
+import { useDictationTap } from "./dictationTap";
 import { backgroundVoiceInput } from "./voiceInputSession";
 
 const HOLD_THRESHOLD_MS = 300;
@@ -27,6 +29,7 @@ function shouldFinishDictationOnRelease(mode: "auto" | "hold" | "toggle", elapse
 
 type SpeechActions = {
   available: boolean;
+  setup?: { open: boolean };
   state: VoiceInputState;
   start(): Promise<void>;
   stop(): Promise<void>;
@@ -190,6 +193,7 @@ export function useDictationShortcut(input: ShortcutInput) {
   const view = useOwnerWindow();
   const id = useRef(Symbol("dictation-target"));
   const subscribeKeys = input.subscribeKeys;
+  const [tapKey] = useDictationTap();
   const mode = useClientSettings((settings) => settings.voiceShortcutMode);
   const current = useRef(input);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes committed actions to the window keyboard listener and shortcut registry
@@ -203,14 +207,30 @@ export function useDictationShortcut(input: ShortcutInput) {
     targetsByWindow.set(view, targets);
     targets.set(id.current, () => current.current);
 
+    let pendingTap: { at: number; target: EventTarget | null } | null = null;
+    const cancelTap = () => {
+      pendingTap = null;
+    };
     let composingIn: EventTarget | null = null;
     const onCompositionStart = (event: CompositionEvent) => {
+      cancelTap();
       composingIn = event.target;
     };
     const onCompositionEnd = () => {
       composingIn = null;
     };
-    const onKeyDown = (event: KeyboardEvent) => {
+    const onKey = (event: KeyboardEvent) => {
+      const tap = pendingTap;
+      cancelTap();
+      const released = event.type === "keyup";
+      if (
+        released &&
+        (!tap ||
+          event.code !== tapKey ||
+          event.target !== tap.target ||
+          performance.now() - tap.at >= HOLD_THRESHOLD_MS)
+      )
+        return;
       // The discard dialog owns Escape while it's up: it closes it and the recording goes on.
       if (event.key === "Escape" && isVoiceCancelConfirmationOpen()) return;
       if (!ownsShortcut(targets, id.current, view)) return;
@@ -254,28 +274,59 @@ export function useDictationShortcut(input: ShortcutInput) {
       }
       const { keybindings, terminalOpen, isModelPickerOpen, disabled } = current.current;
       const previewFocus = current.current.previewFocus ?? false;
-      const command = resolveShortcutCommand(event, keybindings, {
-        matchCommand: (candidate) => candidate === "composer.dictation",
-        readContext: () => ({
-          terminalFocus: getTerminalFocusOwner(view.document) !== null,
-          terminalOpen,
-          modelPickerOpen: isModelPickerOpen?.() ?? false,
-          previewFocus,
-          previewOpen: previewFocus,
-          ...(previewFocus ? { editableFocus: true } : {}),
-        }),
-      });
-      if (command !== "composer.dictation") return;
+      if (tapKey !== "off" && event.code === tapKey) {
+        if (
+          event.repeat ||
+          composingIn ||
+          event.shiftKey ||
+          (event.metaKey && tapKey !== "MetaRight") ||
+          (event.altKey && tapKey !== "AltRight") ||
+          (event.ctrlKey && tapKey !== "ControlRight") ||
+          getTerminalFocusOwner(view.document) !== null ||
+          isPreviewFocused(view.document) ||
+          isVoiceCancelConfirmationOpen() ||
+          relayedFrom.has(event)
+        )
+          return;
+        if (!released) {
+          pendingTap = { at: performance.now(), target: event.target };
+          return;
+        }
+      } else {
+        const command = resolveShortcutCommand(event, keybindings, {
+          matchCommand: (candidate) => candidate === "composer.dictation",
+          readContext: () => ({
+            terminalFocus: getTerminalFocusOwner(view.document) !== null,
+            terminalOpen,
+            modelPickerOpen: isModelPickerOpen?.() ?? false,
+            previewFocus,
+            previewOpen: previewFocus,
+            ...(previewFocus ? { editableFocus: true } : {}),
+          }),
+        });
+        if (command !== "composer.dictation") return;
+      }
       const canStart = speech.state.phase === "idle" || speech.state.phase === "error";
       if (canStart && (!speech.available || disabled)) return;
-      event.preventDefault();
-      event.stopPropagation();
+      if (!released) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
       if (event.repeat || (!canStart && speech.state.phase !== "recording")) return;
+      // A dialog covers the main composer (the untargeted editor), except its own voice setup.
+      const { targetRef, ownsFocus } = current.current;
+      const canBeCovered = !targetRef && !ownsFocus && !speech.setup?.open;
+      if (canStart && canBeCovered && isComposerBehindModal(view.document, { embedded: false }))
+        return;
       // macOS may omit the previous non-modifier keyup while Command is held.
       endHold();
       holdGeneration += 1;
       if (speech.state.phase === "recording") {
         void speech.stop();
+        return;
+      }
+      if (released) {
+        void speech.start();
         return;
       }
       beginHold({
@@ -300,15 +351,25 @@ export function useDictationShortcut(input: ShortcutInput) {
     });
     view.addEventListener("compositionstart", onCompositionStart, true);
     view.addEventListener("compositionend", onCompositionEnd, true);
-    view.addEventListener("keydown", onKeyDown, true);
+    view.addEventListener("keydown", onKey, true);
+    if (tapKey !== "off") {
+      view.addEventListener("keyup", onKey, true);
+      view.addEventListener("blur", cancelTap);
+      view.addEventListener("pointerdown", cancelTap, true);
+      view.addEventListener("wheel", cancelTap, { capture: true, passive: true });
+    }
     return () => {
       targets.delete(id.current);
       unsubscribe?.();
       view.removeEventListener("compositionstart", onCompositionStart, true);
       view.removeEventListener("compositionend", onCompositionEnd, true);
-      view.removeEventListener("keydown", onKeyDown, true);
+      view.removeEventListener("keydown", onKey, true);
+      view.removeEventListener("keyup", onKey, true);
+      view.removeEventListener("blur", cancelTap);
+      view.removeEventListener("pointerdown", cancelTap, true);
+      view.removeEventListener("wheel", cancelTap, true);
     };
-  }, [mode, subscribeKeys, view]);
+  }, [mode, subscribeKeys, tapKey, view]);
 
   return shortcutLabelForCommand(input.keybindings, "composer.dictation", {
     context: { terminalFocus: false, terminalOpen: input.terminalOpen },

@@ -19,6 +19,11 @@ const OWN_SETTINGS: ReadonlyArray<OwnSetting> = [
     schema: Schema.Boolean,
   },
   {
+    name: "sidebarThreadGroupTint",
+    storageKey: "t3code:thread-group-tint",
+    schema: Schema.Boolean,
+  },
+  {
     name: "finishedStepMarks",
     storageKey: "t3code:finished-step-marks",
     schema: FinishedStepMarks,
@@ -30,7 +35,7 @@ type OwnSetting = {
     readonly storageKey: string;
     readonly schema: Schema.Codec<ClientSettings[Name], unknown>;
   };
-}["usageDither" | "boringSidebarStatusSections" | "finishedStepMarks"];
+}["usageDither" | "boringSidebarStatusSections" | "sidebarThreadGroupTint" | "finishedStepMarks"];
 
 function hasWindow(): boolean {
   return typeof window !== "undefined";

@@ -2558,6 +2558,23 @@ describe("streaming v2 row projection", () => {
       );
       expect(previous.rows).toEqual(deriveMessagesTimelineRows(previous.input));
     };
+    const history = projection.rows[0];
+    const tool = initial.visibleTurnItems[4]!;
+    const id = TurnItemId.make("next-tool");
+    const appended = {
+      ...tool,
+      position: 6,
+      sourceItemId: id,
+      item: { ...tool.item, id, ordinal: 8 },
+    };
+    timelineInput = { ...timelineInput, visibleTurnItems: [...initial.visibleTurnItems, appended] };
+    check();
+    expect(projection.rows[0]).toBe(history);
+    const late = { ...appended, item: { ...appended.item, runId: initial.historyRunId } };
+    timelineInput = { ...timelineInput, visibleTurnItems: [...initial.visibleTurnItems, late] };
+    check();
+    timelineInput = initial.timelineInput;
+    check();
     timelineInput = {
       ...timelineInput,
       visibleTurnItems: timelineInput.visibleTurnItems.map((row) =>
@@ -3490,7 +3507,7 @@ it.each([
       item: { type: "subagent", runId: "initial", subagentId: "review", status: "completed" },
     } as never,
   };
-  const ids = deriveMessagesTimelineRows({
+  const input = {
     timelineEntries: [
       work("delegate", "initial", 1),
       ...(childSecond < 5 ? [child] : []),
@@ -3517,10 +3534,19 @@ it.each([
     activeTurnStartedAt: null,
     turnDiffSummaries: [],
     supportsConversationRollback: false,
+  } as const;
+  const ids = deriveMessagesTimelineRows(input).map((row) => row.id);
+  // One line holds the work of every turn before the newest reply.
+  expect(ids).toEqual(["turn-fold:initial", "summary", "status"]);
+  const expanded = deriveMessagesTimelineRows({
+    ...input,
+    expandedRunIds: new Set([RunId.make("initial")]),
   }).map((row) => row.id);
-  expect(ids).toContain("summary");
-  expect(ids).toContain("status");
-  expect(ids).not.toContain("read-logs");
+  // Open, the wake's notice explains the work under it, below the answer it followed.
+  expect(expanded.filter((id) => id === "review")).toHaveLength(1);
+  expect(expanded.indexOf("review")).toBeGreaterThan(expanded.indexOf("summary"));
+  expect(expanded.indexOf("work-toggle:check-size")).toBeGreaterThan(expanded.indexOf("review"));
+  expect(expanded.indexOf("status")).toBeGreaterThan(expanded.indexOf("work-toggle:check-size"));
 });
 
 it("leaves the idle gap before a delegated task wakes the thread out of the worked time", () => {

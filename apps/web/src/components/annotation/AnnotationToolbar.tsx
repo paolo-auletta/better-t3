@@ -17,7 +17,7 @@ import {
   createLucideIcon,
   type LucideIcon,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { cn, isMacPlatform } from "~/lib/utils";
 import { AddToChatIcon, RegionCommentIcon } from "../media/annotationIcons";
@@ -285,6 +285,16 @@ function StylePicker({
     gt({ context: "stroke size" })`Large`,
   ];
   const label = gt`Color and size`;
+  // It sits among the tools but is not one, so its arrows stay out of theirs. React also bubbles
+  // them out of the popup.
+  const keepArrows = (event: KeyboardEvent) => {
+    if (ROVING_KEYS.has(event.key)) event.stopPropagation();
+  };
+  // A custom shade matches no swatch, so Tab then lands on the first.
+  const tabStop = Math.max(
+    0,
+    COLORS.findIndex((swatch) => swatch === color),
+  );
   return (
     <Popover
       open={open}
@@ -299,15 +309,7 @@ function StylePicker({
         render={
           <PopoverTrigger
             render={
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label={label}
-                onKeyDown={(event) => {
-                  // It sits among the tools but is not one, so arrows stay with the tool in use.
-                  if (ROVING_KEYS.has(event.key)) event.stopPropagation();
-                }}
-              />
+              <Button size="icon-sm" variant="ghost" aria-label={label} onKeyDown={keepArrows} />
             }
           />
         }
@@ -318,8 +320,8 @@ function StylePicker({
         />
       </SharedTooltipTrigger>
       <PopoverPopup padding="compact" sideOffset={6} aria-label={label}>
-        <div className="w-54 space-y-3 pb-1">
-          <div className="grid grid-cols-9" role="group" aria-label={gt`Stroke color`}>
+        <div className="w-54 space-y-3 pb-1" onKeyDown={keepArrows}>
+          <div className="grid grid-cols-9" role="radiogroup" aria-label={gt`Stroke color`}>
             {COLORS.map((swatch, index) => (
               <SharedTooltipTrigger
                 key={swatch}
@@ -328,8 +330,25 @@ function StylePicker({
                   <button
                     type="button"
                     aria-label={colorLabels[index]}
-                    aria-pressed={color === swatch}
-                    className="group grid size-6 cursor-pointer place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-pressed:ring-1 aria-pressed:ring-foreground aria-pressed:ring-inset"
+                    role="radio"
+                    aria-checked={color === swatch}
+                    tabIndex={index === tabStop ? 0 : -1}
+                    className="group grid size-6 cursor-pointer place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-checked:ring-1 aria-checked:ring-foreground aria-checked:ring-inset"
+                    onKeyDown={(event) => {
+                      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                      const previous = event.key === "ArrowLeft" || event.key === "ArrowUp";
+                      if (!previous && event.key !== "ArrowRight" && event.key !== "ArrowDown")
+                        return;
+                      event.preventDefault();
+                      const next = (index + (previous ? -1 : 1) + COLORS.length) % COLORS.length;
+                      const swatches =
+                        event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+                          '[role="radio"]',
+                        );
+                      swatches?.[next]?.focus();
+                      // Unlike a click, this keeps the choice open to step further.
+                      onColor(COLORS[next]!);
+                    }}
                     onClick={() => {
                       onColor(swatch);
                       setOpen(false);

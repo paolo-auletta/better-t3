@@ -3,6 +3,7 @@ import { T } from "gt-react";
 
 import { isElectron } from "../../env";
 import { NotificationSettings } from "./NotificationSettings";
+import { PhoneAlertHoldSetting } from "./PhoneAlertHoldSetting";
 import { DeviceSwitchRow } from "./SettingsFields";
 import { SettingsSection } from "./settingsLayout";
 import { useScopedSettings } from "./useScopedSettings";
@@ -20,6 +21,7 @@ export function NotificationRows() {
           description={<T>Approvals, questions and failures. Finished turns stay quiet.</T>}
         />
       )}
+      <PhoneAlertHoldSetting />
       <DeviceSwitchRow
         id="in-app-notifications"
         settingKey="inAppNotificationsEnabled"
