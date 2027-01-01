@@ -177,10 +177,12 @@ export function MediaActions({
   source,
   children,
   showTooltip = true,
+  draggable = source.kind === "image",
 }: {
   source: MediaActionSource;
   children: ReactElement;
   showTooltip?: boolean;
+  draggable?: boolean;
 }) {
   const m = useMessages();
   const {
@@ -196,8 +198,10 @@ export function MediaActions({
   const menuOpen = useRef(false);
   const reference = source.reference;
   const tooltip = reference?.kind === "file" ? reference.path : (reference?.url ?? source.name);
+  // A draggable ancestor steals scrubbing and volume gestures from native video controls.
+  const canDrag = Boolean(draggable && canReadMedia && source.src);
   const onDragStart = (event: ReactDragEvent) => {
-    if (!canReadMedia || !source.src || event.currentTarget.getAttribute("role") === "alert") {
+    if (!canDrag || event.currentTarget.getAttribute("role") === "alert") {
       event.preventDefault();
       return;
     }
@@ -345,7 +349,7 @@ export function MediaActions({
     <Tooltip disabled={!showTooltip} open={tooltipOpen} onOpenChange={setTooltipOpen}>
       <TooltipTrigger
         render={children}
-        draggable={Boolean(canReadMedia && source.src)}
+        draggable={canDrag}
         onDragEnd={endMediaDrag}
         onDragStart={onDragStart}
         tabIndex={0}

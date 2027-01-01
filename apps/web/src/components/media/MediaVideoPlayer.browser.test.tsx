@@ -23,6 +23,21 @@ async function loadMetadata(screen: Screen) {
 }
 
 describe("MediaVideoPlayer", () => {
+  it("allows dragging a video thumbnail but leaves native controls free to scrub", async () => {
+    using _observer = stubGlobal("IntersectionObserver", HiddenIntersectionObserver);
+    const source = { kind: "video", name: "clip", src: "/clip.webm" } as const;
+    const player = <MediaVideoPlayer src={source.src} label="clip" actionsSource={source} />;
+    await using screen = await render(player);
+    const draggableAncestor = () =>
+      screen.container.querySelector("video")?.closest('[draggable="true"]');
+    expect(draggableAncestor()).toBeNull();
+
+    await screen.rerender(
+      <MediaVideoPlayer src={source.src} label="clip" actionsSource={source} onOpen={vi.fn()} />,
+    );
+    expect(draggableAncestor()).toBeInstanceOf(HTMLElement);
+  });
+
   it("cancels the metadata request when the player closes", async () => {
     const session = cdp();
     // Fetch.enable can reply before interception reaches the test frame, and on a busy runner

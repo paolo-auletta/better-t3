@@ -409,7 +409,9 @@ export function MediaVideoPlayer({
     </span>
   );
   const content = actionsSource ? (
-    <MediaActions source={actionsSource}>{player}</MediaActions>
+    <MediaActions source={actionsSource} draggable={Boolean(onOpen)}>
+      {player}
+    </MediaActions>
   ) : (
     player
   );
