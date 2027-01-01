@@ -18,7 +18,7 @@ export function ContextArrow() {
 }
 
 export function TimelineContextRow({
-  pattern = "wait",
+  pattern = "settled",
   state,
   label,
   detail,

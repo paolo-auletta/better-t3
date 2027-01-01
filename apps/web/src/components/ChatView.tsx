@@ -4351,7 +4351,9 @@ export default function ChatView(props: ChatViewProps) {
             onDrop={workspaceFileDropHandlers.onDrop}
           >
             <ThreadFind stepRef={findStepRef} onClose={focusComposerStable} />
-            {isWorkspaceFileDragActive ? <WorkspaceFileDropOverlay /> : null}
+            {isWorkspaceFileDragActive ? (
+              <WorkspaceFileDropOverlay onDismiss={() => setIsWorkspaceFileDragActive(false)} />
+            ) : null}
             <ThreadContextDropOverlay />
             <ChatBannerLane
               environmentId={activeThread.environmentId}

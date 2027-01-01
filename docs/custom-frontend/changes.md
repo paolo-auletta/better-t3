@@ -17,6 +17,11 @@ Updates that only keep up with T3 Code don't need an entry.
 - Rows in the Subagents panel highlight at once and keep their status in view. Right-click one to open it in the main view
 - Main buttons are flat, and messages not read yet have a dashed border
 
+## January 1, 2027: Drops that always land
+
+- Images and files dropped on a chat attach every time, even while the agent is working
+- Finished replies and handoffs rest as a diamond instead of a single dot
+
 ## December 31, 2026: A steadier Stash
 
 - The Stash label and count now appear together without flashing when you save a prompt

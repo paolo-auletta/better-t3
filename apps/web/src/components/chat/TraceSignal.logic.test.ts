@@ -46,7 +46,7 @@ describe("trace marks", () => {
     expect(tracePattern("terminal")).toBe("command");
     expect(tracePattern("code")).toBe("command");
     expect(tracePattern("pull-request")).toBe("work");
-    expect(tracePattern("bot")).toBe("wait");
+    expect(tracePattern("bot")).toBe("settled");
   });
 
   it("distinguishes history from the individual steps inside it", () => {

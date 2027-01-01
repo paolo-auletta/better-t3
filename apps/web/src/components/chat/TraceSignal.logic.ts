@@ -6,6 +6,7 @@ export type TracePattern =
   | "look"
   | "work"
   | "wait"
+  | "settled"
   | "command"
   | "group"
   | "stop"
@@ -37,7 +38,7 @@ export function tracePattern(icon: WorkEntryIconName): TracePattern {
       return "look";
     case "bot":
     case "message-circle":
-      return "wait";
+      return "settled";
     case "check":
       return "done";
     case "x":

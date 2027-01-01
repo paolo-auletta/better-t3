@@ -69,6 +69,7 @@ const restIcons: Record<TracePattern, LucideIcon> = {
   compact: FoldVerticalIcon,
   link: LinkIcon,
   wait: ClockIcon,
+  settled: ClockIcon,
 };
 
 const toolIcons: Record<WorkEntryIconName, ComponentType<SVGProps<SVGSVGElement>>> = {
@@ -130,6 +131,8 @@ const patterns: Record<
   // Its light comes from busyLight; this is how it stands without motion.
   busy: { live: [], rest: [0, 1, 0, 1, 1, 1, 0, 1, 0] },
   wait: { live: [5, 3, 5, 3, 0, 3, 5, 3, 5], rest: [0, 0, 0, 0, 1, 0, 0, 0, 0] },
+  // A wait that is over: the same ripple, ending in the diamond. One square means still waiting.
+  settled: { live: [5, 3, 5, 3, 0, 3, 5, 3, 5], rest: [0, 1, 0, 1, 0, 1, 0, 1, 0] },
 };
 
 const cellCenter = (16 - 3) / 2;
