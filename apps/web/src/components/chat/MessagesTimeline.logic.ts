@@ -3296,7 +3296,7 @@ export function deriveMessagesTimelineRows(
       ) {
         nextRows[nextRows.length - 1] = {
           ...previous,
-          agentDisclosure: agentDisclosures.get(timelineEntry.id),
+          agentDisclosure: agentDisclosures.get(timelineEntry.id) ?? previous.agentDisclosure,
           subagents: [
             ...(previous.subagents ?? [previous.projectedItem]),
             timelineEntry.projectedItem,

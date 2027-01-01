@@ -224,7 +224,7 @@ describe("one answer at a time", () => {
   });
 
   it("lists a working turn's subagents where they were launched, running ones first", () => {
-    const live = (statuses: string[], extra: TimelineEntry[] = []) =>
+    const live = (statuses: string[], extra: TimelineEntry[] = [], expanded: string[] = []) =>
       present(
         [
           prompt,
@@ -232,7 +232,12 @@ describe("one answer at a time", () => {
           ...statuses.map((status, index) => agent(`a${index + 1}`, "r0", 2, status)),
           ...extra,
         ],
-        { run: "r0", working: true, runningRunId: RunId.make("r0") },
+        {
+          run: "r0",
+          working: true,
+          runningRunId: RunId.make("r0"),
+          expandedWorkGroupIds: new Set(expanded),
+        },
       );
     const shown = (rows: ReturnType<typeof present>) =>
       rows.flatMap((row) =>
@@ -247,6 +252,23 @@ describe("one answer at a time", () => {
     expect(many.find((row) => row.kind === "event")).toMatchObject({
       agentDisclosure: { count: 2, expanded: false },
     });
+
+    // One that failed or waits always shows. It joins the same rows and leaves the button alone.
+    for (const status of ["failed", "waiting"]) {
+      const rows = live([...Array.from({ length: 7 }, () => "running"), status]);
+      expect(shown(rows)).toEqual([1, 2, 3, 4, 5, 6, 8].map((n) => `agent-a${n}`));
+      const row = rows.find((candidate) => candidate.kind === "event");
+      expect(row).toMatchObject({ agentDisclosure: { count: 1, expanded: false } });
+      const opened = live(
+        [...Array.from({ length: 7 }, () => "running"), status],
+        [],
+        [row!.agentDisclosure!.groupId],
+      );
+      expect(shown(opened)).toHaveLength(8);
+      expect(opened.find((candidate) => candidate.kind === "event")).toMatchObject({
+        agentDisclosure: { count: 1, expanded: true },
+      });
+    }
 
     const steered = live(
       ["running", "completed"],
