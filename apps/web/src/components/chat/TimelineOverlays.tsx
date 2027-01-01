@@ -4,18 +4,26 @@ import { AtSignIcon, ChevronDownIcon, MessagesSquareIcon, PaperclipIcon } from "
 import { Button } from "../ui/button";
 import { useIsReferenceDrag, useThreadContextDragCount } from "./threadContextDrag";
 
-export function WorkspaceFileDropOverlay() {
+/**
+ * Covers the chat so a file drag has one still target. Chromium loses a drop on an element that
+ * re-rendered under the pointer, and stops offering a copy each time the pointer changes element.
+ */
+export function WorkspaceFileDropOverlay({ onDismiss }: { readonly onDismiss: () => void }) {
   return (
     <div
-      className="pointer-events-none absolute inset-2 z-40 flex items-center justify-center rounded-2xl border-2 border-dashed border-primary/60 bg-primary/[0.035]"
+      className="absolute inset-0 z-40 p-2"
       data-chat-workspace-drop-overlay="true"
+      // The pointer only moves once the drag is over, so an overlay left behind never blocks the chat.
+      onPointerMove={onDismiss}
     >
-      <div
-        role="status"
-        className="flex items-center gap-2 rounded-full border bg-popover px-4 py-2.5 text-sm font-medium text-foreground shadow-lg"
-      >
-        <PaperclipIcon className="size-4 text-primary" aria-hidden="true" />
-        <T>Drop files to attach</T>
+      <div className="flex size-full items-center justify-center rounded-2xl border-2 border-dashed border-primary/60 bg-primary/[0.035]">
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-full border bg-popover px-4 py-2.5 text-sm font-medium text-foreground shadow-lg"
+        >
+          <PaperclipIcon className="size-4" aria-hidden="true" />
+          <T>Drop files to attach</T>
+        </div>
       </div>
     </div>
   );
@@ -37,9 +45,9 @@ export function ThreadContextDropOverlay() {
         className="flex items-center gap-2 rounded-full border bg-popover px-4 py-2.5 text-sm font-medium text-foreground shadow-lg"
       >
         {isReference ? (
-          <AtSignIcon className="size-4 text-primary" aria-hidden="true" />
+          <AtSignIcon className="size-4" aria-hidden="true" />
         ) : (
-          <MessagesSquareIcon className="size-4 text-primary" aria-hidden="true" />
+          <MessagesSquareIcon className="size-4" aria-hidden="true" />
         )}
         {isReference
           ? gt`Drop to add to your message`
