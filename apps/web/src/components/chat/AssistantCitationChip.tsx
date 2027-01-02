@@ -168,7 +168,10 @@ function ResponseQuote({
         }
       >
         <QuoteIcon aria-hidden="true" />
-        <ContextChipLabel className="max-w-[20em]" dir={textDirection(title ?? preview)}>
+        <ContextChipLabel
+          className={comment ? undefined : "max-w-[20em]"}
+          dir={textDirection(title ?? preview)}
+        >
           {title ?? preview}
         </ContextChipLabel>
       </SharedTooltipTrigger>
