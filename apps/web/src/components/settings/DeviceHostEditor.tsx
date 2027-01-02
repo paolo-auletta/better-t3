@@ -3,6 +3,7 @@ import { useState } from "react";
 import * as Option from "effect/Option";
 import type { SshDeviceHostConfig } from "@t3tools/contracts/device";
 import { CheckIcon, ChevronDownIcon, MonitorIcon, XIcon } from "lucide-react";
+import { insertLocalizedDigits } from "~/lib/localizedDigits";
 import { Button, InlineButton } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Input } from "../ui/input";
@@ -200,6 +201,7 @@ function DeviceHostEditorForm({
                   </span>
                   <Input
                     type="number"
+                    onBeforeInput={insertLocalizedDigits}
                     min={1}
                     max={65535}
                     value={draft.port ?? ""}

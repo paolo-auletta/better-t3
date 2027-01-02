@@ -10,6 +10,7 @@ import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { useEnvironments, type EnvironmentPresentation } from "../../state/environments";
 import { textDirection } from "../../textDirection";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
+import { ProjectOfflineLabel } from "../ProjectEnvironmentBadge";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { ITEM_ROW_CLASSNAME } from "./itemRows";
 import { SettingsGroup } from "./SettingsGroup";
@@ -31,6 +32,7 @@ interface ScopeChoice {
   label: string;
   secondary?: string;
   icon: ReactNode;
+  offline?: boolean | undefined;
   search: SettingsScopeSearch;
 }
 
@@ -85,6 +87,7 @@ export function SettingsScopeNotice({
             label: primary,
             secondary: [secondary, member.workspaceRoot].filter(Boolean).join(", "),
             icon: environmentIcon(environment),
+            offline: member.offline,
             search: {
               project: group.projectKey,
               machine: member.environmentId,
@@ -103,6 +106,7 @@ export function SettingsScopeNotice({
               group.workspaceRoot,
             ].join(", "),
             icon: <ProjectFavicon project={group} className="size-4 shrink-0" defer />,
+            offline: group.offline,
             search: selectProjectAxis(search, group.projectKey),
           }))
         : target === "environment"
@@ -177,6 +181,7 @@ export function SettingsScopeNotice({
               </SharedTooltipTrigger>
             ) : null}
           </span>
+          {choice.offline ? <ProjectOfflineLabel /> : null}
           <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         </button>
       );

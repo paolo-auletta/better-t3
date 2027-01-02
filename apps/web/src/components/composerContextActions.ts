@@ -1,9 +1,12 @@
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { PreviewAnnotationPayload } from "@t3tools/contracts/ipc";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { createContext, type MouseEvent } from "react";
 
 export interface ComposerContextActions {
   environmentId: EnvironmentId | null;
+  /** The thread the composer writes to. */
+  threadRef: ScopedThreadRef | null;
   cwd?: string | undefined;
   projectId?: ProjectId | undefined;
   updateAnnotation?: (annotation: PreviewAnnotationPayload) => void;
@@ -17,6 +20,7 @@ export interface ComposerContextActions {
 
 export const ComposerContextActionsContext = createContext<ComposerContextActions>({
   environmentId: null,
+  threadRef: null,
   expandImage: () => {},
   expandVideo: () => {},
   openFile: () => {},

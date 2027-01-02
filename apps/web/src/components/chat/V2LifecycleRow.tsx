@@ -65,6 +65,7 @@ import {
   brandProviderInstanceEntries,
   deriveProviderInstanceEntries,
   hasInstanceBadge,
+  resolveProviderInstanceInitials,
   shouldShowInstanceBadge,
   type ProviderInstanceEntry,
 } from "../../providerInstances";
@@ -271,7 +272,7 @@ function SubagentAvatar({
   displayName,
   iconUrl,
   accentColor,
-  showBadge,
+  badgeText,
   anyInstanceBadge,
   status,
   plain,
@@ -280,11 +281,12 @@ function SubagentAvatar({
   displayName?: string | undefined;
   iconUrl?: string | undefined;
   accentColor?: string | undefined;
-  showBadge: boolean;
+  badgeText: string | undefined;
   anyInstanceBadge: boolean;
   status?: OrchestrationV2TurnItem["status"] | undefined;
   plain?: boolean | undefined;
 }) {
+  const showBadge = badgeText !== undefined;
   return (
     <span
       aria-hidden
@@ -300,6 +302,7 @@ function SubagentAvatar({
           accentColor={accentColor}
           acpRegistryIconUrl={iconUrl}
           showBadge={showBadge}
+          badgeText={badgeText}
           size="compact"
           className="z-auto"
           iconClassName={plain ? "size-4" : "size-3.5"}
@@ -361,10 +364,12 @@ export function EnvironmentSubagentAvatar({
     (providers) =>
       entries(providers).find((entry) => entry.instanceId === providerInstanceId)?.accentColor,
   );
-  const showBadge = useAtomValue(providersAtom, (providers) => {
+  const badgeText = useAtomValue(providersAtom, (providers) => {
     const all = entries(providers);
     const entry = all.find((candidate) => candidate.instanceId === providerInstanceId);
-    return entry !== undefined && shouldShowInstanceBadge(entry, all);
+    return entry && shouldShowInstanceBadge(entry, all)
+      ? resolveProviderInstanceInitials(entry, all)
+      : undefined;
   });
   const anyInstanceBadge = useAtomValue(providersAtom, (providers) =>
     hasInstanceBadge(entries(providers)),
@@ -381,7 +386,7 @@ export function EnvironmentSubagentAvatar({
       displayName={displayName}
       iconUrl={iconUrl}
       accentColor={accentColor}
-      showBadge={showBadge && !hideBadge}
+      badgeText={hideBadge ? undefined : badgeText}
       anyInstanceBadge={anyInstanceBadge}
     />
   );
@@ -1001,6 +1006,7 @@ function HandoffEndpoint(props: {
             acpRegistryAgentId={entry?.acpRegistryAgentId}
             acpRegistryIconUrl={entry?.acpRegistryIconUrl}
             showBadge={showBadge}
+            badgeText={entry?.initials}
             size="compact"
             indicatorBackground="var(--background)"
           />

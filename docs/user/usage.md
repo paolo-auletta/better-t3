@@ -42,7 +42,7 @@ Dates are inclusive UTC. Check `unpricedRecords` for missing prices and `accessR
 
 On web and desktop, **Simple** says whether each provider lasts at your current pace, beside what every account has left. The small line on each bar marks an even pace. **Detailed** adds charts of past and expected use, and the menu then also sets the limit, the burn rate and the future usage they assume.
 
-Use `/usage-limits` for the current model. Pure API keys rarely report quotas. Antigravity can count the same Google account once per environment. **Use reset** spends banked Codex or Claude reset credits where supported.
+Use `/usage-limits` for the current model. Pure API keys rarely report quotas. Antigravity can count the same Google account once per environment. It hides Claude and GPT limits until you use some of them. To always see them, turn on **Other models** in the **…** menu next to Antigravity. **Use reset** spends banked Codex or Claude reset credits where supported.
 
 ## Connect a CLIProxyAPI hub
 

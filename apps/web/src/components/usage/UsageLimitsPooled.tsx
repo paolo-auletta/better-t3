@@ -1,8 +1,12 @@
+import * as Schema from "effect/Schema";
+import { useLocalStorage, writeLocalStorageValue } from "../../hooks/useLocalStorage";
+import { Menu, MenuCheckboxItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import {
   CHATGPT_USAGE_URL,
   collectHttpQuotaSources,
   collectLimitAccounts,
   collectLimitPools,
+  limitPageWindows,
   type LimitPool,
   paceRemainingPercent,
   remainingPercent,
@@ -15,7 +19,7 @@ import {
 } from "@t3tools/shared/usageLimitsCopy";
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { T, useGT, useMessages } from "gt-react";
-import { AlertTriangleIcon, ExternalLinkIcon, InfoIcon } from "lucide-react";
+import { AlertTriangleIcon, EllipsisIcon, ExternalLinkIcon, InfoIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { useClientSettings } from "../../hooks/useSettings";
@@ -97,6 +101,13 @@ function ExternalUsageInfo({ link }: { readonly link: ExternalUsageLink }) {
 
 const NO_USAGE: LimitUsage = new Map();
 
+const SHOW_OTHER_MODELS_KEY = "t3code:usage-limits:show-other-models";
+
+// A choice storage rejects still applies for this session.
+const saveShowOtherModels = (show: boolean) =>
+  writeLocalStorageValue(SHOW_OTHER_MODELS_KEY, show, false, Schema.Boolean, {
+    keepRejected: true,
+  });
 export function UsageLimitsPooled({
   presentations,
   now,
@@ -119,14 +130,16 @@ export function UsageLimitsPooled({
   const m = useMessages();
   const [segmentPopover] = useState(() => PopoverCreateHandle<SegmentPayload>());
   const segmentPopoverActions = useRef<PopoverPrimitive.Root.Actions | null>(null);
+  const [showOtherModels] = useLocalStorage(SHOW_OTHER_MODELS_KEY, false, Schema.Boolean);
   const pools = collectLimitPools(collectLimitAccounts(presentations), now);
   // The picked provider can leave with its environment.
   const selected = pools.some(({ driver }) => driver === provider) ? provider : null;
   const historyOf = useLimitHistory();
-  const isYoung = pools.some(({ accounts }) =>
-    accounts.some(({ key, limits }) =>
-      limits.windows.some(
-        ({ id }) => (historyOf(key, id)[0]?.at ?? now) > now - LIMIT_VIEW_BACK_MS,
+  const isYoung = pools.some((pool) =>
+    limitPageWindows(pool, showOtherModels).windows.some((window) =>
+      window.members.some(
+        ({ account, window }) =>
+          (historyOf(account.key, window.id)[0]?.at ?? now) > now - LIMIT_VIEW_BACK_MS,
       ),
     ),
   );
@@ -137,10 +150,41 @@ export function UsageLimitsPooled({
     (link) => !pools.some((pool) => pool.driver === link.driver),
   );
   const shownPools = pools.filter(({ driver }) => selected === null || driver === selected);
-  const asideOf = (pool: LimitPool) =>
-    externalLinks
-      .filter((link) => link.driver === pool.driver)
-      .map((link) => <ExternalUsageInfo key={`${link.driver}:${link.url}`} link={link} />);
+  const asideOf = (pool: LimitPool) => (
+    <>
+      {" "}
+      {externalLinks
+        .filter((link) => link.driver === pool.driver)
+        .map((link) => (
+          <ExternalUsageInfo key={`${link.driver}:${link.url}`} link={link} />
+        ))}
+      {limitPageWindows(pool, showOtherModels).hasOtherModels ? (
+        <Menu>
+          <MenuTrigger
+            render={
+              <Button
+                variant="ghost-muted"
+                size="icon-xs"
+                className="-my-0.5 ms-auto"
+                aria-label={gt`More actions for ${{ label: pool.accounts[0]!.displayName ?? pool.driver }}`}
+              />
+            }
+          >
+            <EllipsisIcon className="size-3.5" />
+          </MenuTrigger>
+          <MenuPopup align="end">
+            <MenuCheckboxItem
+              variant="switch"
+              checked={showOtherModels}
+              onCheckedChange={saveShowOtherModels}
+            >
+              {gt`Other models`}
+            </MenuCheckboxItem>
+          </MenuPopup>
+        </Menu>
+      ) : null}
+    </>
+  );
   return (
     <div className={cn("flex flex-col", simple ? "gap-6" : "gap-10")}>
       {pools.length === 0 &&
@@ -161,6 +205,7 @@ export function UsageLimitsPooled({
                   pool={pool}
                   usage={usage.get(pool.driver) ?? []}
                   now={now}
+                  showOtherModels={showOtherModels}
                   aside={asideOf(pool)}
                 />
               ))}
@@ -176,6 +221,7 @@ export function UsageLimitsPooled({
                   view={view}
                   usage={usage.get(pool.driver) ?? []}
                   now={now}
+                  showOtherModels={showOtherModels}
                   aside={asideOf(pool)}
                 />
               ))}
