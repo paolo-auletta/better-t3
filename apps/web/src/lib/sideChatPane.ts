@@ -42,6 +42,7 @@ export interface SideChatParentPanel {
     citation: AssistantCitation,
     sourceAnchor: AssistantCitationSourceAnchor,
   ) => boolean;
+  readonly focusComposer: () => void;
 }
 
 /**

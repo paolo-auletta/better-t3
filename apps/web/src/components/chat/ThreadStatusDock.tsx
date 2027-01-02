@@ -2,7 +2,15 @@ import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ProviderApprovalDecision } from "@t3tools/contracts/providerPolicy";
+import {
+  type CaptainCounts,
+  type CaptainRequest,
+  captainStatus,
+  selectCaptainConversation,
+} from "@t3tools/client-runtime/state/captain";
+import type { ThreadCaptain } from "@t3tools/contracts/orchestrationV2";
 import { PUSH_HOOKS_APPROVAL_LABEL } from "@t3tools/client-runtime/state/thread-requests";
+import * as Atom from "effect/reactivity/Atom";
 import { msg, T, useGT, useMessages } from "gt-react";
 import {
   ArrowDownIcon,
@@ -17,9 +25,14 @@ import {
 import { memo, useEffect, useState, type ReactNode, type Ref } from "react";
 import { cn } from "~/lib/utils";
 import type { PendingApproval } from "../../session-logic";
-import { useQuietThreadVisibleTurnItemsValue } from "../../state/entities";
-import { childThreadApprovalsAtom } from "../../state/threads";
+import {
+  useTimelineVisibleTurnItems,
+  useQuietThreadVisibleTurnItemsValue,
+} from "../../state/entities";
+import { childThreadApprovalsAtom, captainRequestsAtom } from "../../state/threads";
 import { ApprovalRequestBody } from "./ApprovalRequestBody";
+import { CaptainRequests } from "./CaptainRequests";
+import { CaptainStatusLine } from "./CaptainStatusLine";
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
 import { ComposerPendingApprovalActions } from "./ComposerPendingApprovalActions";
 import { FeedbackRequestCard } from "./FeedbackRequestCard";
@@ -58,6 +71,23 @@ function RequestItemCard({
   }
 }
 
+/** What the pill needs to speak for a captain: its threads' requests, and how they are doing. */
+interface DockCaptain {
+  readonly threadRef: ScopedThreadRef;
+  /** Null while its activity shows, or before the thread loaded. */
+  readonly work: {
+    readonly captain: ThreadCaptain;
+    readonly sending: boolean;
+    readonly working: boolean;
+    readonly counts: CaptainCounts;
+  } | null;
+  readonly onOpenThread: (thread: ScopedThreadRef) => void;
+  readonly onAskCaptain: (thread: ScopedThreadRef, title: string) => void;
+  readonly onShowActivity: () => void;
+}
+
+const NO_CAPTAIN_REQUEST_ATOM = Atom.make<ReadonlyArray<CaptainRequest>>([]);
+
 /** What the pill shows. It stays as it was while the pill fades out. */
 const DockFace = memo(
   function DockFace({ children }: { readonly children: ReactNode; readonly leaving: boolean }) {
@@ -85,6 +115,7 @@ export function ThreadStatusDock({
   onRespondToApproval,
   onOpenThread,
   activity,
+  captain = null,
   scroll,
 }: {
   environmentId: EnvironmentId;
@@ -105,6 +136,7 @@ export function ThreadStatusDock({
   ) => Promise<unknown>;
   onOpenThread: (threadId: ThreadId, environmentId?: EnvironmentId) => void;
   activity: ThreadDockActivity | null;
+  captain?: DockCaptain | null;
   /** Set while the end of the timeline is out of view; the summary names what waits there. */
   scroll: { readonly summary: string | null; readonly onClick: () => void } | null;
 }) {
@@ -112,6 +144,23 @@ export function ThreadStatusDock({
   const gt = useGT();
   const childApprovals = useAtomValue(childThreadApprovalsAtom(threadRef));
   const requestItems = useQuietThreadVisibleTurnItemsValue(threadRef, selectPendingRequestItems);
+  const captainAsks = useAtomValue(
+    captain === null ? NO_CAPTAIN_REQUEST_ATOM : captainRequestsAtom(captain.threadRef),
+    (requests) => requests.length > 0,
+  );
+  const captainWork = captain?.work ?? null;
+  const captainRows = useTimelineVisibleTurnItems(captainWork === null ? null : threadRef);
+  const captainNow =
+    captainWork === null
+      ? null
+      : captainStatus(
+          {
+            ...captainWork,
+            rows: captainRows,
+            shown: selectCaptainConversation(captainRows, captainWork.captain),
+          },
+          m,
+        );
   const [closedKey, setClosedKey] = useState<string | null>(null);
   const [approval] = approvals;
   const [request] = requestItems;
@@ -188,7 +237,17 @@ export function ThreadStatusDock({
         </div>
       </StatusDockCard>
     );
-  } else if (childApprovals.length > 0) {
+  } else if (captain && captainAsks) {
+    content = (
+      <CaptainRequests
+        threadRef={captain.threadRef}
+        onOpenThread={captain.onOpenThread}
+        onAskCaptain={captain.onAskCaptain}
+      />
+    );
+  } else if (captain && captainNow) {
+    content = <CaptainStatusLine status={captainNow} onShowActivity={captain.onShowActivity} />;
+  } else if (!captain && childApprovals.length > 0) {
     content = <ChildThreadApprovals approvals={childApprovals} onOpenThread={onOpenThread} />;
   } else if (activity && (activity.working || activity.background !== null || hasSummary)) {
     content = (

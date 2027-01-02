@@ -1,6 +1,6 @@
 import "../composer-markdown-math";
 import { useNativeFileDrag } from "../useNativeFileDrag";
-import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
+import { resolveLiteralFilePath } from "@t3tools/shared/fileLinks";
 import { useAtomValue } from "@effect/atom-react";
 import { documentChipKindForFileName } from "~/pierre-icons";
 import {
@@ -443,9 +443,9 @@ function ComposerMentionNodeView({ node }: NodeViewProps) {
   const path = (node.attrs.path as string) ?? "";
   const nativeDrag = useNativeFileDrag(
     actions.environmentId,
-    () => resolvePathLinkTarget(path, actions.cwd ?? ""),
+    () => resolveLiteralFilePath(path, actions.cwd ?? ""),
     path,
-    false,
+    { droppable: false, mayEndInPosition: true },
   );
   const chip = (
     <ContextChip

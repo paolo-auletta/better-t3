@@ -1,8 +1,10 @@
+import { isHiddenSettingsPhrase } from "@t3tools/client-runtime/hidden-settings";
 import { useNavigate, useLocation } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 import { SearchIcon, XIcon } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
+import { updateClientSettings } from "../../hooks/useSettings";
 import { Button } from "../ui/button";
 import { Kbd } from "../ui/kbd";
 import { PickerRowContent } from "../ui/picker-row-content";
@@ -81,9 +83,14 @@ export function SettingsSearch({
     });
   };
   const changeQuery = (next: string) => {
-    setQuery(next);
+    const unlocks = isHiddenSettingsPhrase(next);
+    setQuery(unlocks ? "" : next);
     setScrollActiveResult(true);
     setActiveResultIndex(0);
+    if (unlocks) {
+      void updateClientSettings({ hiddenSettingsUnlocked: true });
+      openTarget("/settings/labs", "hidden-settings");
+    }
   };
   const openResult = (item: SettingsSearchItem) => {
     const targetId = item.targetId ?? item.id;

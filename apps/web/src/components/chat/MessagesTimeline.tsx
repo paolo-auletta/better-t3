@@ -62,6 +62,7 @@ const EMPTY_RESPONDING_REQUEST_IDS: TimelineRowSharedState["respondingRequestIds
 const NOOP_OPEN_ATTACHMENT = (_attachment: ChatFileAttachment) => {};
 
 import { resolveChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
+import { CAPTAIN_ROLE_ITEM_PREFIX } from "@t3tools/shared/toolOutput";
 import { ContextArrow, TimelineContextRow } from "./TimelineContextRow";
 import {
   memo,
@@ -2334,6 +2335,7 @@ const TimelineRowContent = memo(function TimelineRowContent({
     row.kind === "work-live" ||
     row.kind === "work-toggle" ||
     row.kind === "thinking";
+  const isCaptainMarker = row.id.startsWith(CAPTAIN_ROLE_ITEM_PREFIX);
   const isExpandedToolGroupHeader =
     (row.kind === "work-toggle" || row.kind === "work-live" || row.kind === "thinking") &&
     row.expanded === true;
@@ -2341,7 +2343,7 @@ const TimelineRowContent = memo(function TimelineRowContent({
   return (
     <div
       className={cn(
-        isWorkLogRow || isWorkLogEvent
+        (isWorkLogRow || isWorkLogEvent) && !isCaptainMarker
           ? undefined
           : row.kind === "turn-fold" || row.kind === "working"
             ? "pb-1.5"

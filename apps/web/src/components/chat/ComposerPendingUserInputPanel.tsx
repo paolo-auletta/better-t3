@@ -48,6 +48,8 @@ interface PendingUserInputPanelProps {
   onToggleOption: (questionId: string, optionValue: string) => boolean;
   onAdvance: () => void;
   onDismiss: (requestId: RuntimeRequestId) => void;
+  /** False where a card around the question has a header of its own. */
+  showHeader?: boolean;
 }
 
 export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserInputPanel({
@@ -62,6 +64,7 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
   onToggleOption,
   onAdvance,
   onDismiss,
+  showHeader = true,
 }: PendingUserInputPanelProps) {
   if (pendingUserInputs.length === 0) return null;
   const activePrompt = pendingUserInputs[0];
@@ -81,6 +84,7 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
       onToggleOption={onToggleOption}
       onAdvance={onAdvance}
       onDismiss={onDismiss}
+      showHeader={showHeader}
     />
   );
 });
@@ -97,6 +101,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onToggleOption,
   onAdvance,
   onDismiss,
+  showHeader,
 }: {
   embedded: boolean;
   prompt: PendingUserInput;
@@ -109,6 +114,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onToggleOption: (questionId: string, optionValue: string) => boolean;
   onAdvance: () => void;
   onDismiss: (requestId: RuntimeRequestId) => void;
+  showHeader: boolean;
 }) {
   const gt = useGT();
   // Message-mode requests remain answerable after their provider turn ends.
@@ -277,6 +283,128 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   );
   const questionTextAlign = promptDirection === "rtl" ? "text-right" : "text-left";
 
+  const position =
+    prompt.questions.length > 1 ? `${questionIndex + 1}/${prompt.questions.length}` : null;
+  const inlinePosition = showHeader ? null : position;
+  const content = (
+    <ComposerBanner.ScrollGroup key={activeQuestion.id}>
+      {/* The options get their room first. A longer question shrinks to this height, at most half of the group, and scrolls; `basis-[content]` keeps a shorter one at its own. */}
+      <div className="flex h-[min(5rem,20dvh)] shrink-999 basis-[content] flex-col">
+        <ComposerBanner.Scroll className="flex flex-col">
+          <div className="px-4.5 pt-4 text-sm wrap-anywhere">
+            {activeQuestion.header || inlinePosition ? (
+              <p
+                className={cn("text-xs text-muted-foreground tabular-nums", questionTextAlign)}
+                dir={textDirection(activeQuestion.header)}
+              >
+                {[activeQuestion.header, inlinePosition].filter(Boolean).join(" · ")}
+              </p>
+            ) : null}
+            <div id={questionTextId}>
+              <ChatMarkdown
+                text={activeQuestion.question}
+                cwd={cwd}
+                threadRef={threadRef}
+                lineBreaks
+                className={cn("pt-0.5 text-foreground/85", questionTextAlign)}
+              />
+            </div>
+          </div>
+        </ComposerBanner.Scroll>
+      </div>
+      <ComposerBanner.Scroll className="flex flex-col">
+        <div
+          ref={optionsRef}
+          role="group"
+          aria-labelledby={questionTextId}
+          className={cn("px-3 pt-2.5 pb-3 text-sm wrap-anywhere", asButtons && "flex gap-1.5")}
+        >
+          {activeQuestion.options.map((option, index) => {
+            const optionValue = option.value ?? option.label;
+            const isOptimisticallySelected =
+              optimisticSingleSelect?.questionId === activeQuestion.id &&
+              optimisticSingleSelect.optionValue === optionValue;
+            const isSelected = isOptimisticallySelected || draftSelectedOptions?.[index] === true;
+            const className = cn(
+              "group flex w-full gap-2.5 rounded-lg px-1.5 outline-none transition-colors duration-150 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/25",
+              asButtons
+                ? "h-8 items-center justify-center bg-foreground/6 hover:bg-foreground/10"
+                : cn(questionTextAlign, "items-start py-1.5 hover:bg-foreground/4"),
+              isSelected ? "text-foreground" : "text-foreground/80",
+              asButtons && isSelected && "bg-foreground/14",
+              (disabled || isResponding) && "opacity-50 cursor-not-allowed",
+              !disabled && !isResponding && "cursor-pointer",
+            );
+            // The h-5 slots match the label's line box, so the indicator and shortcut stay on its first line.
+            const content = (
+              <>
+                {asButtons ? null : (
+                  <span className="pointer-events-none flex h-5 shrink-0 items-center">
+                    {activeQuestion.multiSelect ? (
+                      <CheckboxMark checked={isSelected} />
+                    ) : (
+                      <OptionRadio checked={isSelected} />
+                    )}
+                  </span>
+                )}
+                <div className={cn("flex min-w-0 flex-col gap-0.5", !asButtons && "flex-1")}>
+                  <span className="text-sm font-medium" dir={textDirection(option.label)}>
+                    {option.label}
+                  </span>
+                  {option.description && option.description !== option.label ? (
+                    <span
+                      className="text-secondary-label text-2xs"
+                      dir={textDirection(option.description)}
+                    >
+                      {option.description}
+                    </span>
+                  ) : null}
+                </div>
+                {/* Not `shortcutOptionCount`: it also drops to 0 while responding or under Settings, which would rewrap the rows. */}
+                {index < 9 && !embedded ? (
+                  <span
+                    className={cn(
+                      "flex h-5 shrink-0 items-center justify-end",
+                      !asButtons && "min-w-7 sm:min-w-6",
+                    )}
+                  >
+                    <Kbd>{`${shortcutBadgePrefix}${index + 1}`}</Kbd>
+                  </span>
+                ) : null}
+              </>
+            );
+            // The preview sits outside the button: it can hold links, and a click on a single-select option advances.
+            return (
+              <div key={`${activeQuestion.id}:${optionValue}`} className="min-w-0 flex-1">
+                <button
+                  type="button"
+                  aria-pressed={isSelected}
+                  disabled={disabled || isResponding}
+                  onClick={() => {
+                    handleOptionSelection(activeQuestion.id, optionValue);
+                  }}
+                  className={className}
+                >
+                  {content}
+                </button>
+                {option.preview ? (
+                  <ChatMarkdown
+                    text={option.preview}
+                    cwd={cwd}
+                    threadRef={threadRef}
+                    lineBreaks
+                    className="ps-9 pe-2 pb-1.5 text-xs text-foreground/70 sm:ps-8"
+                  />
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      </ComposerBanner.Scroll>
+    </ComposerBanner.ScrollGroup>
+  );
+  if (!showHeader) return <div dir={promptDirection}>{content}</div>;
+
   return (
     <StatusDockCard
       dir={promptDirection}
@@ -288,9 +416,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       }}
       icon={<MessageCircleQuestionMarkIcon aria-hidden className="text-warning" />}
       label={gt`Question waiting`}
-      position={
-        prompt.questions.length > 1 ? `${questionIndex + 1}/${prompt.questions.length}` : null
-      }
+      position={position}
       toggleTitle={
         isCollapsed ? gt`Show the question and its options` : gt`Hide the question and its options`
       }
@@ -310,122 +436,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         ) : null
       }
     >
-      {/* A new question starts at the top, not at the previous question's scroll offset. */}
-      <ComposerBanner.ScrollGroup key={activeQuestion.id}>
-        {/* The options get their room first. A longer question shrinks to this height, at most half of the group, and scrolls; `basis-[content]` keeps a shorter one at its own. */}
-        <div className="flex h-[min(5rem,20dvh)] shrink-999 basis-[content] flex-col">
-          <ComposerBanner.Scroll className="flex flex-col">
-            <div className="px-4.5 pt-4 text-sm wrap-anywhere">
-              {activeQuestion.header ? (
-                <p
-                  className={cn("text-xs text-muted-foreground", questionTextAlign)}
-                  dir={textDirection(activeQuestion.header)}
-                >
-                  {activeQuestion.header}
-                </p>
-              ) : null}
-              <div id={questionTextId}>
-                <ChatMarkdown
-                  text={activeQuestion.question}
-                  cwd={cwd}
-                  threadRef={threadRef}
-                  lineBreaks
-                  className={cn("pt-0.5 text-foreground/85", questionTextAlign)}
-                />
-              </div>
-            </div>
-          </ComposerBanner.Scroll>
-        </div>
-        <ComposerBanner.Scroll className="flex flex-col">
-          <div
-            ref={optionsRef}
-            role="group"
-            aria-labelledby={questionTextId}
-            className={cn("px-3 pt-2.5 pb-3 text-sm wrap-anywhere", asButtons && "flex gap-1.5")}
-          >
-            {activeQuestion.options.map((option, index) => {
-              const optionValue = option.value ?? option.label;
-              const isOptimisticallySelected =
-                optimisticSingleSelect?.questionId === activeQuestion.id &&
-                optimisticSingleSelect.optionValue === optionValue;
-              const isSelected = isOptimisticallySelected || draftSelectedOptions?.[index] === true;
-              const className = cn(
-                "group flex w-full gap-2.5 rounded-lg px-1.5 outline-none transition-colors duration-150 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/25",
-                asButtons
-                  ? "h-8 items-center justify-center bg-foreground/6 hover:bg-foreground/10"
-                  : cn(questionTextAlign, "items-start py-1.5 hover:bg-foreground/4"),
-                isSelected ? "text-foreground" : "text-foreground/80",
-                asButtons && isSelected && "bg-foreground/14",
-                (disabled || isResponding) && "opacity-50 cursor-not-allowed",
-                !disabled && !isResponding && "cursor-pointer",
-              );
-              // The h-5 slots match the label's line box, so the indicator and shortcut stay on its first line.
-              const content = (
-                <>
-                  {asButtons ? null : (
-                    <span className="pointer-events-none flex h-5 shrink-0 items-center">
-                      {activeQuestion.multiSelect ? (
-                        <CheckboxMark checked={isSelected} />
-                      ) : (
-                        <OptionRadio checked={isSelected} />
-                      )}
-                    </span>
-                  )}
-                  <div className={cn("flex min-w-0 flex-col gap-0.5", !asButtons && "flex-1")}>
-                    <span className="text-sm font-medium" dir={textDirection(option.label)}>
-                      {option.label}
-                    </span>
-                    {option.description && option.description !== option.label ? (
-                      <span
-                        className="text-secondary-label text-2xs"
-                        dir={textDirection(option.description)}
-                      >
-                        {option.description}
-                      </span>
-                    ) : null}
-                  </div>
-                  {/* Not `shortcutOptionCount`: it also drops to 0 while responding or under Settings, which would rewrap the rows. */}
-                  {index < 9 && !embedded ? (
-                    <span
-                      className={cn(
-                        "flex h-5 shrink-0 items-center justify-end",
-                        !asButtons && "min-w-7 sm:min-w-6",
-                      )}
-                    >
-                      <Kbd>{`${shortcutBadgePrefix}${index + 1}`}</Kbd>
-                    </span>
-                  ) : null}
-                </>
-              );
-              // The preview sits outside the button: it can hold links, and a click on a single-select option advances.
-              return (
-                <div key={`${activeQuestion.id}:${optionValue}`} className="min-w-0 flex-1">
-                  <button
-                    type="button"
-                    aria-pressed={isSelected}
-                    disabled={disabled || isResponding}
-                    onClick={() => {
-                      handleOptionSelection(activeQuestion.id, optionValue);
-                    }}
-                    className={className}
-                  >
-                    {content}
-                  </button>
-                  {option.preview ? (
-                    <ChatMarkdown
-                      text={option.preview}
-                      cwd={cwd}
-                      threadRef={threadRef}
-                      lineBreaks
-                      className="ps-9 pe-2 pb-1.5 text-xs text-foreground/70 sm:ps-8"
-                    />
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
-        </ComposerBanner.Scroll>
-      </ComposerBanner.ScrollGroup>
+      {content}
     </StatusDockCard>
   );
 });
