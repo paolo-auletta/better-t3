@@ -18,6 +18,7 @@ import { ComposerContextId, type ResponseContextRecord } from "@t3tools/contract
 import type { OrchestrationV2Subagent } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
 import { type LegendListRef } from "@legendapp/list/react";
 import {
   createRef,
@@ -1706,6 +1707,28 @@ const CITATION_REQUEST = {
 } satisfies NonNullable<TimelineProps["citationRequest"]>;
 
 describe("MessagesTimeline citations", () => {
+  it("shows a whole quote with its reply when the bubble has room, and cuts a longer one to fit", async () => {
+    const question = "Should I rename the settings page and update its tests too?";
+    const reply = (text: string, id: string) =>
+      message(
+        serializeAssistantCitation({ ...CITATION_REQUEST.citation, text, comment: "Yes" }),
+        {},
+        id,
+      );
+    await using screen = await renderTimeline([
+      reply(question, "short"),
+      reply(`${question} `.repeat(8).trim(), "long"),
+    ]);
+    const [short, long] = [
+      ...screen.container.querySelectorAll<HTMLElement>("[data-slot=context-chip-label]"),
+    ];
+    expect(short!.scrollWidth).toBe(short!.clientWidth);
+    expect(long!.scrollWidth).toBeGreaterThan(long!.clientWidth);
+    for (const bubble of screen.container.querySelectorAll("[data-user-message-bubble]")) {
+      expect(bubble.scrollWidth).toBe(bubble.clientWidth);
+    }
+  });
+
   it("moves focus to the cited response so screen readers follow it", async () => {
     await using _screen = await renderTimeline(
       [
