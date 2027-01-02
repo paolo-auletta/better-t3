@@ -1,5 +1,6 @@
 import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
+import * as Atom from "effect/reactivity/Atom";
 import { type ComponentProps, useState } from "react";
 import { createPortal } from "react-dom";
 import { expect, it, vi } from "vite-plus/test";
@@ -8,6 +9,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 
 import { render } from "../../../test/render";
+import { serverEnvironment } from "../../state/server";
 import { type ComposerBannerStackItem, DockNotices } from "./ComposerBannerStack";
 import { ComposerSpeechStatus } from "./ComposerSpeechButton";
 import { ThreadStatusDock } from "./ThreadStatusDock";
@@ -316,4 +318,54 @@ it("a notice takes the pill, with what the agent waits on behind it and its labe
   await main.click();
   await expect.poll(() => frame.querySelector("[data-dock-ghost]")).toBeNull();
   expect(ghosts).toBeGreaterThan(0);
+});
+
+it("an agent on another machine shows the logo of the provider it runs on there", async () => {
+  const startedAt = DateTime.makeUnsafe("2026-11-09T00:00:00Z");
+  const environmentId = EnvironmentId.make("mac");
+  const providers = Atom.make([{ instanceId: "claude", driver: "claudeAgent" }]);
+  const none = Atom.make([]);
+  using _providers = vi
+    .spyOn(serverEnvironment, "providersValueAtom")
+    .mockImplementation((id) => (id === environmentId ? providers : none) as never);
+  const agent = {
+    key: "remote",
+    childThreadId: null,
+    childShell: null,
+    workflowGroup: null,
+    subagent: {
+      driver: "remote",
+      providerInstanceId: "claude",
+      title: "Update the skill",
+      prompt: "",
+      remoteChild: { environmentId, threadId: "remote-thread", label: "MacBook Pro" },
+    },
+    status: "completed",
+    active: false,
+    startedAt,
+    completedAt: DateTime.add(startedAt, { seconds: 16 }),
+  };
+  await using screen = await render(
+    <div className="w-150 pt-40">
+      <ThreadStatusDock
+        environmentId={EnvironmentId.make("local")}
+        threadRef={null}
+        questionHostRef={() => {}}
+        noticeHostRef={() => {}}
+        speechHostRef={() => {}}
+        hasQuestion={false}
+        approvals={[]}
+        respondingRequestIds={[]}
+        canOperateThread
+        onRespondToApproval={async () => {}}
+        onOpenThread={() => {}}
+        activity={{ ...WORKING, agents: [agent] as never }}
+        scroll={null}
+      />
+    </div>,
+  );
+  await screen.getByRole("button", { name: "Working" }).click();
+  const row = screen.getByRole("button", { name: /^Update the skill/ });
+  await expect.element(row).toBeVisible();
+  expect(row.element().querySelector('svg[viewBox="0 0 256 257"]')).not.toBeNull();
 });
