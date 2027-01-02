@@ -206,6 +206,34 @@ function withoutToken(layout: SidebarRowLayout, key: string) {
   return mapLines(layout, (tokens) => tokens.filter((token) => token.key !== key));
 }
 
+/** Chips stay in place during a drag, including when the dragged chip is alone on a line. */
+export function sidebarRowDropIndex(
+  chips: ReadonlyArray<{
+    key: string;
+    rect: { x: number; y: number; width: number; height: number } | undefined;
+  }>,
+  draggedKey: string,
+  point: { x: number; y: number },
+) {
+  // Aim through the nearest visual line, even in the lane padding or a gap between lines.
+  let rowY = point.y;
+  let nearest = Infinity;
+  for (const { rect } of chips) {
+    if (!rect) continue;
+    const distance = Math.max(0, rect.y - point.y, point.y - (rect.y + rect.height));
+    if (distance < nearest) {
+      nearest = distance;
+      rowY = rect.y + rect.height / 2;
+    }
+  }
+  return chips.filter(
+    ({ key, rect }) =>
+      key !== draggedKey &&
+      rect &&
+      (rect.y + rect.height < rowY || (rect.y <= rowY && rect.x + rect.width / 2 < point.x)),
+  ).length;
+}
+
 /**
  * Moves tokens together to `line`, in the order the row shows them. `index` counts only the tokens
  * that stay put. The limits of `moveSidebarRowToken` apply to each.
